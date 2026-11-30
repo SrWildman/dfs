@@ -117,6 +117,15 @@ OWN_STATUS_UNPUBLISHED = "unpublished"
 # construction -- roughly 17-18 of 250 pool players every week, whatever
 # the raw Leverage distribution looks like that week.
 LEVERAGE_FLAG_TOP_SHARE = 0.07
+
+# The SHOWN Ceiling, widened by position (Dec batch, item 9; Sam: TE x1.20). TFFB's TE Ceiling was beaten
+# 21.4% of the time (Weeks 1-11, 299 scored TEs) against the 14% an 86th percentile should be. Walk-forward,
+# the widened one is beaten 15.4% held out, and pinball loss at 0.86 falls 1.841 -> 1.765. Display only:
+# EdgeRaw's `Ceiling` (and `CeilVal`) and the page. Nothing that builds, simulates, saves or scores the model
+# reads it: the simulator and the odds use `CeilM`, the scored tables and Model Check's ceiling check take
+# TFFB's raw Ceiling from the projections snapshots, `CeilPct` / `Leverage` are within-position ranks (a
+# TE-only factor keeps them), and Player Pool's Ceiling is TFFB's (PlayerPoolRaw's lookup into TFFBOptoRaw).
+SHOWN_CEILING_FACTOR: dict[str, float] = {"TE": 1.20}
 # Confirmed against the same slate: 5/744 players (0.7%) clear this today.
 # An absolute ownership percentage, not a percentile -- correctly untouched
 # by the Leverage scale fix. On the fraction scale (Phase 6, Part 2 --
@@ -691,6 +700,14 @@ def _rosterable_pool_mask(proj_pts: pd.Series, position: pd.Series) -> pd.Series
         top_idx = proj_pts.loc[idx].sort_values(ascending=False, na_position="last").index[:n]
         mask.loc[top_idx] = True
     return mask
+
+
+def shown_ceiling(ceiling: pd.Series, position: pd.Series) -> pd.Series:
+    """TFFB's `Ceiling` times `SHOWN_CEILING_FACTOR` at its position (TE x1.20), rounded to 0.01; every other
+    position, and a blank, unchanged."""
+    factor = position.map(SHOWN_CEILING_FACTOR).fillna(1.0)
+    widened = (pd.to_numeric(ceiling, errors="coerce") * factor).round(2)
+    return ceiling.where(factor == 1.0, widened)
 
 
 def _leverage_flag_eligible(leverage: pd.Series, pool_mask: pd.Series) -> pd.Series:
@@ -1388,6 +1405,7 @@ def build_edge_frame(
     val_adj_pts_pct = _percentile_against_pool(merged["ProjPts"], merged["Position"], val_adj_pool)
     val_adj_edge_pct = _percentile_against_pool(val_adj_residual, merged["Position"], val_adj_pool)
     merged["ValAdj"] = _val_adj_blend(val_adj_pts_pct, val_adj_edge_pct)
+    merged["Ceiling"] = shown_ceiling(merged["Ceiling"], merged["Position"])
     merged["CeilVal"] = (merged["Ceiling"] / (merged["Salary"] / 1000)).round(2)
     merged["CeilPct"] = _percentile_within(merged["Ceiling"], merged["Position"]).round(1)
 

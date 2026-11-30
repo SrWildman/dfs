@@ -1703,3 +1703,20 @@ def test_edgeraw_takes_dks_spelling_for_the_same_player_plan_n_joe_milton():
     frame = build_edge_frame(proj, sal).frame.set_index("Id")
     assert frame.loc["1", "Name"] == "Joe Milton III" and frame.loc["1", "NameKey"] == "joe milton"
     assert frame.loc["2", "Name"] == "Gabe Davis"  # a different spelling is never guessed
+
+
+def test_the_shown_te_ceiling_is_widened_and_nothing_else_moves():
+    """Dec batch, item 9: TE x1.20 on the shown Ceiling only; another position and a blank are untouched,
+    and a within-position percentile (CeilPct, so Leverage) cannot move under a factor shared by the whole
+    position."""
+    from dfs import derived
+
+    ceiling = pd.Series([20.0, 15.0, float("nan"), 30.0])
+    position = pd.Series(["TE", "TE", "TE", "WR"])
+    shown = derived.shown_ceiling(ceiling, position)
+    assert (
+        shown.iloc[0] == 24.0 and shown.iloc[1] == 18.0 and pd.isna(shown.iloc[2]) and shown.iloc[3] == 30.0
+    )
+    assert derived.SHOWN_CEILING_FACTOR == {"TE": 1.20}
+    raw_rank = ceiling[:2].rank(pct=True)
+    assert shown[:2].rank(pct=True).equals(raw_rank)

@@ -416,7 +416,8 @@ def q_stars(inp: WeekInputs) -> list[dict]:
 
 
 def pivots_for(inp: WeekInputs, star: dict) -> list[dict]:
-    """The best healthy players at his position within `PIVOT_RANGE` of his salary (no fades), by CalPts."""
+    """The best healthy players at his position within `PIVOT_RANGE` of his salary (no fades), by CalPts, the
+    lower GppOwn first on a tie (Dec batch, item 7: as the inactives check ranks a GPP pivot)."""
     sal = week_plays.salary(star)
     rows = [
         r
@@ -427,7 +428,12 @@ def pivots_for(inp: WeekInputs, star: dict) -> list[dict]:
         and abs(week_plays.salary(r) - sal) <= PIVOT_RANGE
         and not week_plays.has_token(r, FADE)
     ]
-    return sorted(rows, key=lambda r: -(num(r.get("CalPts")) or 0))[:PIVOTS]
+
+    def key(r: dict) -> tuple:
+        own = num(r.get("GppOwn"))
+        return (-round(num(r.get("CalPts")) or 0, 1), own is None, own or 0.0)
+
+    return sorted(rows, key=key)[:PIVOTS]
 
 
 def stack_names(stack: dict) -> list[str]:
