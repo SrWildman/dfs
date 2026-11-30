@@ -67,7 +67,7 @@ def needs_confirmation(command: str) -> bool:
 
 
 def confirm_phrase(command: str) -> str:
-    """What Sam types to confirm: the command without `dfs ` (`week close`, `setup cockpit`)."""
+    """What Sam types to confirm: the command without `dfs ` (`week close`, `setup lineup-columns`)."""
     return command_path(command).removeprefix("dfs ")
 
 

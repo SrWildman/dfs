@@ -48,7 +48,7 @@ These run on the Season sheet, never the weekly one (`dfs season ...` prints its
 
 | Sam says | Run | Report back |
 |---|---|---|
-| "season sync" | `dfs season sync` (all leagues; a few minutes, run it detached with a log) | per league: his odds (playoffs, or survive this week / last man standing), this week's win / survive chance, lineup alerts, the free move first, the best pickup with its bid, the top 3 ideas |
+| "season sync" | `dfs season sync` (all leagues; a few minutes, run it detached with a log) | per league: his odds (playoffs, or survive this week / last man standing), this week's win / survive chance, lineup alerts, the free move first, the best pickup with its bid (the sync finds no trades this season: "find me trades" does, on request) |
 | "playoff odds" / "power rankings" | `dfs season outlook` (a sync writes the same tab) | per league: his playoff odds (and bye / division), where the others stand, his power rank and move, the schedule ease; in Choppa his survival curve; then Overview's "this week across leagues" in order |
 | "check my lineups" | `dfs season check` (read-only; ESPN's game-day feed laid over Sleeper's statuses) | every `SWAP` (empty slot, bye, OUT / Doubtful, with the swap to make) and `LOOK` (Questionable, a better bench option), per league; or that every league is clean |
 | "set my lineups" | `dfs season lineups` (prints; Sam sets them in Sleeper by hand, nothing is written to Sleeper) | per league: the lineup with each starter's floor-ceiling, the close calls and why, the win / median / survive odds, the K/DEF streams |
@@ -58,7 +58,7 @@ These run on the Season sheet, never the weekly one (`dfs season ...` prints its
 | "find me an RB" (in <league>, else every league) | `dfs season trades --get RB [--league <league> \| --all]` | the same, per league |
 | "who'll buy <player>" | `dfs season trades --give "<player>" --league <league>` | the partners and what each gives back |
 | "trades for <player>" | `dfs season trades --get "<player>" --league <league>` | the same |
-| "add X, Y to my buy list" / "take X off my buy list" | edit `buy_list` in season.toml (gitignored, beside config.toml; keep its comment) | the list as it now stands; the next "season sync" / "find me trades" ADDS ideas for it and each league's weakest spot (tagged TARGET) to the standard ones (`--open` leaves them out) |
+| "add X, Y to my buy list" / "take X off my buy list" | edit `buy_list` in season.toml (gitignored, beside config.toml; keep its comment) | the list as it now stands; the next "find me trades" ADDS ideas for it and each league's weakest spot (tagged TARGET) to the standard ones (`--open` leaves them out) |
 | "I want to trade away X, Y, Z" (any leagues) | `dfs season trades --all --give "X, Y, Z"` (a trade that sends any one of them counts; in a league where he owns none of them, that league is skipped and the output says so) | per league: the top ideas that move them, and any name he does not own there |
 | "find me trades for A, B, C and D" (a list, any leagues) | `dfs season trades --all --players "A, B, C, D"` (per league, a name he owns is a sell and one on another roster a buy; names not in a league are skipped there) | per league: which names were sells and which buys, and the top ideas |
 | "analyze trade X for Y + $10 FAAB in <league>" | `dfs season trade "X" "Y + $10 FAAB" --league <league>` (FAAB goes on the side that pays it) | both sides' change, the market line and the verdict; it wrote the Analyzer tab |

@@ -81,6 +81,10 @@ class LiveSheet:
     # the Lineups tab's built lineups (`{"label", "marker", "names"}`), read fresh for the Lock state
     # (blueprint C2; Sam, 2026-11-17); None when no Lineups tab was asked for or it could not be read
     lineups: list[dict] | None = None
+    # the DK Upload tab's entries (`{"entry_id", "fee", "format", "lineup"}`), read fresh for the Lock view's
+    # "Every contest has an entry" check (December batch F10: the Cockpit's FILL count moved to the page);
+    # None when no DK Upload tab was asked for or it could not be read. Read only: the page never writes it.
+    upload: list[dict] | None = None
 
     @property
     def ok(self) -> bool:
@@ -104,6 +108,7 @@ class SheetEdits:
         lock: Callable[..., Any] | None = None,
         title: str = "",
         lineups_tab: str | None = None,
+        upload_tab: str | None = None,
     ):
         self.client = client
         self.edge_tab = edge_tab
@@ -112,6 +117,7 @@ class SheetEdits:
         self.lock = lock or (lambda: run_lock.hold(EDIT_COMMAND, origin_name="button"))
         self.title = title
         self.lineups_tab = lineups_tab
+        self.upload_tab = upload_tab
         self._mutex = threading.Lock()  # one write at a time inside this server, too
 
     # -- logging -----------------------------------------------------------------------------------------
@@ -198,6 +204,7 @@ class SheetEdits:
             rules_found=bool(rows),
             title=self.title,
             lineups=self._lineups(),
+            upload=self._upload(),
         )
 
     def _lineups(self) -> list[dict] | None:
@@ -215,6 +222,30 @@ class SheetEdits:
             {"label": lu.label, "marker": lu.marker, "names": list(lu.names)}
             for lu in found
             if any(str(n).strip() for n in lu.names)
+        ]
+
+    def _upload(self) -> list[dict] | None:
+        """The DK Upload tab's entries as read now (Entry Fee, Format and Lineup found by `sheet_dk_upload`'s
+        header), or None (no tab asked for, none on the sheet, or it could not be read). Never raises."""
+        if not self.upload_tab:
+            return None
+        try:
+            from dfs import sheet_dk_upload as dku
+
+            if hasattr(self.client, "tab_exists") and not self.client.tab_exists(self.upload_tab):
+                return None
+            rows = dku.read_tab_rows(self.client, self.upload_tab)
+            fee_at, fmt_at = dku.column_index("Entry Fee"), dku.column_index(dku.FORMAT_HEADER)
+        except Exception:  # noqa: BLE001 - the pool, rules and lineups still stand
+            return None
+        return [
+            {
+                "entry_id": r.entry_id,
+                "fee": r.raw[fee_at] if fee_at < len(r.raw) else "",
+                "format": r.raw[fmt_at] if fmt_at < len(r.raw) else "",
+                "lineup": r.lineup,
+            }
+            for r in rows.values()
         ]
 
     # -- writing ---------------------------------------------------------------------------------------------

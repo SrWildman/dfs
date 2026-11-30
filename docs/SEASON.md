@@ -47,7 +47,7 @@ league sync, rest-of-season values, team value and needs, a trade analyzer and a
 
 | Command | What it does |
 |---|---|
-| `dfs season sync [--league X \| --all]` | Everything below for every league, written to the sheet |
+| `dfs season sync [--league X \| --all]` | Everything below for every league, written to the sheet, except trade ideas: the sync runs no trade finder for the rest of the season (`season_long.cli.SYNC_FINDS_TRADES`; Sam, December batch), so the Trade Finder tab is left as it is and the Overview's "Best trade idea" is blank |
 | `dfs season trades --league X [--get ..] [--give ..] [--keep ..] [--partner ..] [--shapes ..] [--max-consensus-loss ..]` | The finder; with no filter it reads the Trade Finder tab's targeting box |
 | `dfs season trade "Give A, B + $10 FAAB" "Get C" --league X` | The analyzer; writes the Analyzer tab |
 | `dfs season waivers [--league X] [--player "Name"]` | Best pickups for your team with a FAAB bid guide, handcuffs, a chopped league's bid plan; writes the Waivers tab |

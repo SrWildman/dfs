@@ -451,7 +451,7 @@ class WeekInputs:
     # Plan K1
     bankroll: dict | None = None  # `bankroll_health.save`: the Season / Bankroll tabs and the stake guide
     practice: Any = None  # `practice.WeekPractice` from the raw injury snapshots, or None
-    sheet_lineups: dict | None = None  # the Lineups tab as the last Cockpit refresh read it
+    sheet_lineups: dict | None = None  # the Lineups tab as the last sync read it (`save_sheet_lineups`)
     dup_calibration: dict | None = None  # `sim/dup_calibration.py`'s saved fit and held-out error
     # Plan K2 (`week_review`: saved at the close for the week closed, so this week's page reads last week's)
     field_review: dict | None = None  # what won and how the field built
@@ -636,8 +636,8 @@ def _practice(data_dir: Path, season: int, week: int, now: datetime) -> Any:
 
 
 def save_sheet_lineups(lineups: Any, *, season: int, week: int) -> None:
-    """The Lineups tab's built lineups as the Cockpit read them (`entries.SheetLineup`), for the page's Sunday
-    check when nothing is recorded in `data/entered/` yet."""
+    """The Lineups tab's built lineups as a sync read them (`entries.SheetLineup`), for the page's Sunday
+    check when nothing is recorded in `data/entered/` yet (the served page reads the tab fresh instead)."""
     rows = [
         {"label": lu.label, "marker": lu.marker, "names": list(lu.names)}
         for lu in lineups

@@ -160,3 +160,28 @@ def test_a_stale_header_above_the_ideas_list_is_cleared(monkeypatch):
     assert client.read_range(st.TRADE_FINDER_TAB, f"A{st.IDEAS_HEADER_ROW}:B{st.IDEAS_HEADER_ROW}") == [
         ["League", "#"]
     ]
+
+
+@pytest.mark.slow
+def test_a_sync_with_no_trade_finder_leaves_the_trade_finder_tab_and_blanks_the_best_idea(monkeypatch):
+    """Sam (December batch): trades are done for the year. `season sync` runs no trade finder
+    (`cli.SYNC_FINDS_TRADES`): the Trade Finder list is left as it is, the Overview's "Best trade idea" is
+    blank (not "none found"), and the sync's lines say nothing about trades."""
+    from dataclasses import replace
+
+    from dfs.season_long import cli as season_cli
+
+    assert season_cli.SYNC_FINDS_TRADES is False
+    client = FakeClient()
+    ss.setup(client, ["Test"])
+    first = st.IDEAS_HEADER_ROW
+    client.update_range(st.TRADE_FINDER_TAB, f"A{first + 1}", [["Test", "1", "kept", "from before"]])
+    run = replace(_run(monkeypatch), ideas=[], trades_searched=False)
+    lines = ss.write_sync(client, [run])
+    assert client.read_range(st.TRADE_FINDER_TAB, f"A{first + 1}:D{first + 1}") == [
+        ["Test", "1", "kept", "from before"]
+    ]
+    assert any("left as it is" in ln for ln in lines)
+    row = st.overview_rows([run])[2]
+    assert row[st.OVERVIEW_HEADER.index("Best trade idea")] == ""
+    assert not any("trade" in ln for ln in season_cli._summary(run))

@@ -900,7 +900,6 @@ def sunday_section(inp: WeekInputs) -> Section:
             "slots and the best change it found.",
         ),
         guard_html,
-        note("The Cockpit tab holds the SWAP / LOOK / FILL cues for the same run."),
     ]
     title = week_today.slate_days(inp.edge).name("lock")  # "Sunday", or the slate's own day
     return Section("sunday", title, "".join(body), trust, asof=week_today.when(inp.now, at))
@@ -1989,9 +1988,11 @@ def lock_view(inp: WeekInputs, sheet=None):  # noqa: ANN001, ANN201 - week_write
     cannot be built (the page never fails over it)."""
     from dfs import lock_state
 
-    live = sheet.lineups if sheet is not None and getattr(sheet, "ok", False) else None
+    ok = sheet is not None and getattr(sheet, "ok", False)
+    live = sheet.lineups if ok else None
+    upload = getattr(sheet, "upload", None) if ok else None  # DK Upload, read now (the served page only)
     try:
-        return lock_state.view(inp, live)
+        return lock_state.view(inp, live, upload)
     except Exception as exc:  # noqa: BLE001 - the page never fails over the Lock state
         print(f"Warning: the Lock state was not built ({type(exc).__name__}: {exc}).", file=sys.stderr)
         return None

@@ -145,6 +145,7 @@ class LeagueRun:
     activity: dict = field(default_factory=dict)  # activity.manager_activity
     schedule: object = None  # activity.playoff_schedule
     outlook: object = None  # outlook_run.LeagueOutlook
+    trades_searched: bool = True  # False: the sync ran no trade finder (`cli.SYNC_FINDS_TRADES`)
 
 
 def _standing(view: LeagueView, rid: int) -> int:
@@ -332,7 +333,7 @@ def overview_rows(runs: list[LeagueRun]) -> list[list]:
             f"give {side_text(v, best.analysis.give)} for {side_text(v, best.analysis.get)} "
             f"({lg.team(best.analysis.partner).label}; {gain_text(best.analysis, best.analysis.me)})"
             if best
-            else "none found"
+            else ("none found" if run.trades_searched else "")  # blank when the sync ran no trade finder
         )
         note = "; ".join(run.notes)
         rows.append(
