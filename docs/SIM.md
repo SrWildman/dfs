@@ -1873,7 +1873,7 @@ when he is behind and to get on chalk (*hold position*) when his different piece
 field's own order statistics when an export is loaded, `about top X%` from the measured line offsets (top 1% = field mean + 63.2, top
 10% = + 31.9, Double Up = + 0.6 at about 45%) when it is not), and every swap is headed **LEVERAGE** (the players in are less owned than
 the ones out), **HOLD** (more owned) or **EVEN** (the summed ownership moves under a point), with the in/out ownership; ownership is
-the real %Drafted under `--field`, else Own%. The Cockpit's swap block shows the label and the position. Nothing about the ranking
+the real %Drafted under `--field`, else Own%. Nothing about the ranking
 changed: swaps are still ordered by the change in P(Top 1%); the label only says what kind of swap it is.
 
 **The retro** (`python -m dfs.late_swap_retro --weeks 4,5,6,7`, removed in batch F2, last on main at `42e3362`; the 1 pm state; 2,542 sampled GPP lineups, 739 swaps by today's

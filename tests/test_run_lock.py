@@ -56,7 +56,7 @@ def test_the_commands_named_for_the_lock_take_it():
 
 
 def test_the_deprecated_sheets_spelling_is_the_setup_command():
-    assert run_lock.takes_lock("dfs sheets cockpit")
+    assert run_lock.takes_lock("dfs sheets lineup-columns")
     assert not run_lock.takes_lock("dfs sheets inspect")
     assert run_lock.takes_lock("dfs sync --live")  # options are not part of the name
 

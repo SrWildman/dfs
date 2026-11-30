@@ -149,7 +149,7 @@ The plays model's calls (SHADOW, Plan M): for every rosterable player a cash cal
 | `--week INT` | Override the auto-detected NFL week. |
 | `--season INT` | Override the auto-detected NFL season. |
 | `--no-save` | Print the calls; do not add a version to this week's record. |
-| `--inactives` | The Sunday inactives check: run `dfs sync --live` first (it recomputes the calls and refreshes the Cockpit tab where the sheet has one), then print the calls and what moved up. |
+| `--inactives` | The Sunday inactives check: run `dfs sync --live` first (it recomputes the calls), then print the calls and what moved up. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
 ### `dfs entries fill`
@@ -781,7 +781,16 @@ Phase 3/6, one-time: moves PlayerPoolRaw, Player Pool and Lineups into `sheet_co
 
 ### `dfs setup lineup-columns`
 
-Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, Val, ValAdj, Hit3x%, Boom%, Ceil, Own%, Flags, Edge, Issues, Leverage) and fold every other column into collapsed column groups, found by header. Expand any group by hand with the + above the column letters; the GAME, CEIL, MOVE, WX and USAGE zones stay groups of their own inside. Display only: nothing moves, is renamed or is deleted. Safe to re-run (a tab already folded is left alone); it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
+Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, Val, ValAdj, Hit3x%, Boom%, Ceil, Own%, Flags, Edge, Issues, Leverage) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. Display only: nothing moves, is renamed or is deleted. Safe to re-run (a tab already folded is left alone; one folded the older nested way is flattened); it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
+
+| Option | What it does |
+|---|---|
+| `--sheet-id STR` | Fold a different sheet instead of config.toml's, e.g. the canonical weekly template (always the template first). |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
+### `dfs setup pool-columns`
+
+Show only the Player Pool columns you build from (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. GppOwn and CashOwn show once they are linked onto the tab (it says so while they are not). Display only: nothing moves, is renamed or is deleted. Safe to re-run; it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
 
 | Option | What it does |
 |---|---|
@@ -800,15 +809,6 @@ A3: create (or refresh) Player Pool's own "add a player" row -- a type dropdown 
 ### `dfs setup dk-upload`
 
 Put the entries layout on the DK Upload tab: DK's columns, then Format, a typed Lineup dropdown (L1..L20, pale-yellow, the one cell exempt from the tab's protection), and the grey Suggested and Why columns `dfs entries fill` writes. Safe to re-run: it never touches an entry row's values.
-
-| Option | What it does |
-|---|---|
-| `--sheet-id STR` | Build it on a different sheet instead of config.toml's, e.g. the canonical weekly template (always the template first). |
-| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
-
-### `dfs setup cockpit`
-
-Create the `Cockpit` tab right before Board (to its left), or rebuild it. One read-only page for the last 90 minutes of a game day: new Q / D / OUT among your players, what is still swappable with the best change from the last late-swap run, wind, the Lineups warnings, your exposure, entries without a lineup and the budget. Nothing on it is typed. `dfs sync --live` and `dfs lineups late-swap` keep it fresh from then on (only on a sheet that has the tab). Template first, then the live week; `dfs doctor` after.
 
 | Option | What it does |
 |---|---|
@@ -902,7 +902,7 @@ Rewrite Player Pool's and Lineups' native PlayerPoolRaw lookups (Team, DK Sal, P
 
 ### `dfs setup lineup-chalk`
 
-Rewrites Lineups' Issues formulas and chips (the same step `dfs setup polish` runs) so a complete lineup that holds none of the heavily owned players (projected 16%+ owned, about 20% expected in a double-up; 25%+ for a lineup marked GPP) shows "Chalk: Name N% +k" on its Total row. Nothing else on the tab changes. Template first, then the live sheet; run `dfs doctor` after.
+Rewrites Lineups' Issues formulas and chips (the same step `dfs setup polish` runs) so a complete lineup that holds none of the heavily owned players (projected 16%+ owned, about 20% expected in a double-up; 25%+ for a lineup marked GPP) shows "Chalk: Name N% +k" on its Total row. Nothing else on the tab changes. On a small slate (`[small_slate] max_games` games or fewer, counted from EdgeRaw) the Total row leaves out DST/QB and RB/GAME, since both rules are off there. Template first, then the live sheet; run `dfs doctor` after.
 
 | Option | What it does |
 |---|---|

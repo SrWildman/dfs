@@ -68,7 +68,7 @@ _EXPOSURE_ROWS = 180
 # typed number (Phase 5A, on the pool deck; moved here in Phase 5-removal) that stayed at 6 while Week 6
 # grew to 15 lineups, so Exposure showed a player in 9 of 15 lineups at 150% (2026-10-20). It is now a
 # FORMULA, never typed: the number of Lineups name blocks that hold at least one player
-# (`lineups_built_formula`), the same count the Cockpit divides by (`entries.SheetLineup.built`).
+# (`lineups_built_formula`), the same count the Week page divides by (`entries.SheetLineup.built`).
 LINEUP_COUNT_CELL = "H1"
 
 

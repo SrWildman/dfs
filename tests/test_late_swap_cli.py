@@ -133,7 +133,7 @@ def test_a_lineup_with_every_slot_locked_is_skipped(cfg, capsys, monkeypatch):
     assert len(LINEUP) == len(ROSTER_SLOTS)
 
 
-def test_the_run_is_saved_for_the_cockpit(cfg, capsys):
+def test_the_run_is_saved_for_the_week_page(cfg, capsys):
     from dfs import late_swap_store
 
     _run(cfg, capsys, pool=["Better RB"])
@@ -145,7 +145,7 @@ def test_the_run_is_saved_for_the_cockpit(cfg, capsys):
     assert saved.for_lineup(2) is None  # only built lineups with an open slot are recorded
 
 
-def test_a_run_with_nothing_open_still_saves_so_the_cockpit_knows_when_it_ran(cfg, capsys, monkeypatch):
+def test_a_run_with_nothing_open_still_saves_so_the_page_knows_when_it_ran(cfg, capsys, monkeypatch):
     from dfs import late_swap_store
 
     monkeypatch.setattr(cli.store, "load_current", lambda name: _edge().assign(GameStart=EARLY))
@@ -153,16 +153,9 @@ def test_a_run_with_nothing_open_still_saves_so_the_cockpit_knows_when_it_ran(cf
     assert late_swap_store.load().lineups == ()
 
 
-def test_the_cockpit_is_refreshed_from_the_edge_the_run_used(cfg, capsys, monkeypatch):
-    from dfs import sheet_cockpit
-
+def test_the_run_saves_the_lineups_tab_for_the_week_page(cfg, capsys, monkeypatch):
+    """Removal F10: the Cockpit refresh used to save the Lineups tab for the page; the run does it itself."""
     seen = {}
-
-    def fake_refresh(client, config, *, edge, previous_edge=None, now=None):
-        seen.update(edge=edge, now=now)
-        return True, "Cockpit: built (60 rows)"
-
-    monkeypatch.setattr(sheet_cockpit, "refresh_if_present", fake_refresh)
-    out = _run(cfg, capsys, pool=["Better RB"])
-    assert seen["now"] == NOW and "Better RB" in set(seen["edge"]["Name"])
-    assert "Cockpit: built (60 rows)" in out
+    monkeypatch.setattr(cli, "_save_sheet_lineups", lambda config, client, *, now=None: seen.update(now=now))
+    _run(cfg, capsys, pool=["Better RB"])
+    assert seen["now"] == NOW

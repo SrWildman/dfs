@@ -4,8 +4,10 @@
 
 A Python CLI (`dfs`) and a local Week page for one DraftKings NFL player, Sam. It pulls projections, salaries,
 odds and derived signals into a Google Sheet, reads finished lineups back out for DraftKings upload, and
-reconciles the bankroll. **The sheet is the source of truth**: lineups are built there, by hand. The code's job
-is to keep it fed with correct data and never corrupt its structure.
+reconciles the bankroll. **The sheet is the source of truth**: lineups are built there, by hand, from Player Pool
+and Lineups (both folded to the columns he builds from). **The Week page leads**: it is where each day starts,
+what changed, and Sunday's lock screen. The code's job is to keep both fed with correct data and never corrupt
+the sheet's structure.
 
 **The product principle (Sam's words):** "The tool gives me the information that matters most, in the easiest
 digest possible, so I can make the call and have the biggest edge over the field." The tool informs and Sam
@@ -39,9 +41,9 @@ locks, edits and typed values always win over the tool.
 11. **Nothing changes a build or a shown number without proof and Sam's yes.** New signals ship shadow or
     default off. Report results as they are, "not proven" included.
 12. **Your numbers are a copy.** The rules box's `Adjust` and `Ownership` lines (`my_frame.py`) make a framed
-    copy of the slate (`MyPts`) for builds, `--iterate`, late swap, the simulator's field, chalk watch and the
-    Cockpit. Never hand it to anything that saves or scores the model (`data/current/edge.csv`, Model Check),
-    and never apply it twice (the Cockpit applies it itself).
+    copy of the slate (`MyPts`) for builds, `--iterate`, late swap, the simulator's field and chalk watch.
+    Never hand it to anything that saves or scores the model (`data/current/edge.csv`, Model Check), and never
+    apply it twice (each lineup command applies it once, itself, from the rules box).
 13. **Season-long:** nothing is ever written to Sleeper, and the Season sheet (`season.toml`) is never the
     weekly sheet.
 14. **The served page (`dfs week serve`) keeps its guards:** this Mac only (`127.0.0.1`), a token and a

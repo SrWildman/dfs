@@ -113,17 +113,19 @@ def _columns_from_header(header: list[str], names: tuple[str, ...] | None, *, sk
     return {i: h for i, h in enumerate(header) if h in names}
 
 
-def formula_ranges(cfg: Config, headers_by_tab: dict[str, list[str]]) -> list[FormulaRange]:
-    """Every range worth guarding, for the tabs present in `headers_by_tab`."""
+def formula_ranges(cfg: Config, headers_by_tab: dict[str, list[str]], client=None) -> list[FormulaRange]:  # noqa: ANN001
+    """Every range worth guarding, for the tabs present in `headers_by_tab`. With `client`, Results' range is
+    grown by the slate rows inserted above its last row (`results_rows.span`: a "12 Thu" row pushes weeks
+    12-18 and the blank formula row under Week 18 down one), so that blank row is still checked; without it
+    (or when the labels cannot be read) the range is config's."""
     ranges: list[FormulaRange] = []
     hub_last_row = max(end for _, end in PLAYER_POOL_RAW_BLOCK)
     hub_first_row = min(start for start, _ in PLAYER_POOL_RAW_BLOCK)
 
     if cfg.results.tab in headers_by_tab:
         cols = _columns_from_header(headers_by_tab[cfg.results.tab], RESULTS_FORMULA_HEADERS)
-        ranges.append(
-            FormulaRange(cfg.results.tab, cols, cfg.results.first_row, cfg.results.last_row, guarded=True)
-        )
+        last_row = results_last_row(client, cfg) if client is not None else cfg.results.last_row
+        ranges.append(FormulaRange(cfg.results.tab, cols, cfg.results.first_row, last_row, guarded=True))
     if cfg.season.tab in headers_by_tab:
         cols = _columns_from_header(headers_by_tab[cfg.season.tab], SEASON_FORMULA_HEADERS)
         ranges.append(FormulaRange(cfg.season.tab, cols, SEASON_FIRST_ROW, SEASON_LAST_ROW))
@@ -139,6 +141,16 @@ def formula_ranges(cfg: Config, headers_by_tab: dict[str, list[str]]) -> list[Fo
             )
         )
     return ranges
+
+
+def results_last_row(client, cfg: Config) -> int:  # noqa: ANN001
+    """Results' blank formula row under Week 18, found by the week labels (`results_rows.span`)."""
+    from dfs.results_rows import span  # results_rows imports this module
+
+    try:
+        return span(client, cfg.results).last_row
+    except Exception:  # noqa: BLE001 - a doctor check never fails on reading the labels: config's range
+        return cfg.results.last_row
 
 
 def _grid_cell(grid: list[list], row_offset: int, col: int) -> str:
@@ -213,7 +225,7 @@ def repair_formula_ranges(client, cfg: Config, headers_by_tab: dict[str, list[st
     clear stale formulas past the last row on the hub tabs. Returns one report line per
     action. Rewrites only cells `find_gaps` flagged; healthy cells are never touched."""
     report: list[str] = []
-    for spec in formula_ranges(cfg, headers_by_tab):
+    for spec in formula_ranges(cfg, headers_by_tab, client):
         gaps = find_gaps(client, spec)
         if gaps:
             grid = read_range_grid(client, spec)

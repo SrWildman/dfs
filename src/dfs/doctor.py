@@ -19,7 +19,6 @@ from dataclasses import dataclass
 
 from dfs import sheet_bankroll_other as bankroll_other
 from dfs import sheet_dk_upload as dk_upload
-from dfs.cockpit import COCKPIT_TAB
 from dfs.config import Config
 from dfs.derived import ALL_PCT_COLUMNS, EDGE_SHEET_ORDER, edge_sheet_letter
 from dfs.edge_finder_tab import EDGE_FINDER_TAB
@@ -585,23 +584,11 @@ def _check_stakes_block(client: DoctorClient, cfg: Config, tab_titles: set[str])
     ]
 
 
-def _check_cockpit_tab(tab_titles: set[str]) -> list[DoctorIssue]:
-    """The Cockpit tab (`cockpit.py`) must exist: `dfs sync --live` and `late-swap` only refresh a sheet that
-    has one, so a sheet without it (the template before `dfs setup cockpit --sheet-id <template>` ran) has
-    drifted from one with it. Nothing on the tab is typed, so existence is the whole check."""
-    if COCKPIT_TAB in tab_titles:
-        return []
-    return [
-        DoctorIssue(
-            "cockpit-tab",
-            f"no {COCKPIT_TAB!r} tab -- `dfs setup cockpit` creates it right before Board (template first)",
-        )
-    ]
-
-
-# Tabs removed from the code (removal F9, 2026-11-17): nothing writes or reads them any more. A sheet that
-# still has one has drifted from the template; Sam deletes it by hand (template first, then the live week).
-RETIRED_TABS = ("Player", "Compare", "PlayerCardRaw", "PlayerCardRows")
+# Tabs removed from the code: nothing writes or reads them any more (removal F9, 2026-11-17: Player, Compare
+# and their two raw tabs; removal F10, December 2026: Cockpit, whose Sunday view is the Week page's Lock
+# state). A sheet that still has one has drifted from the template; Sam deletes it by hand (template first,
+# then the live week).
+RETIRED_TABS = ("Player", "Compare", "PlayerCardRaw", "PlayerCardRows", "Cockpit")
 
 
 def _check_retired_tabs(tab_titles: set[str]) -> list[DoctorIssue]:
@@ -610,8 +597,8 @@ def _check_retired_tabs(tab_titles: set[str]) -> list[DoctorIssue]:
     return [
         DoctorIssue(
             "retired-tab",
-            f"{tab!r} is no longer written or read (removal F9): delete the tab by hand, template first, "
-            "then the live week",
+            f"{tab!r} is no longer written or read (removal {'F10' if tab == 'Cockpit' else 'F9'}): "
+            "delete the tab by hand, template first, then the live week",
         )
         for tab in RETIRED_TABS
         if tab in tab_titles
@@ -780,7 +767,7 @@ def _check_formula_ranges(
     pointing at another row. Both a missing DkSalClean formula and a blank Results
     column went unnoticed through several sessions before this existed."""
     issues = []
-    for spec in formula_ranges(cfg, headers_by_tab):
+    for spec in formula_ranges(cfg, headers_by_tab, client):
         if not spec.columns:
             issues.append(
                 DoctorIssue(
@@ -885,10 +872,13 @@ def _check_column_visibility(
             for i, name in enumerate(header)
             if i < len(hidden) and hidden[i] and i not in grouped and name not in helpers
         ]
+        # On Lineups and Player Pool a helper inside a column group is folded away (`lineup_columns` puts the
+        # helpers in USAGE's group); it shows only while Sam has that group open, which is fine.
+        folded = grouped if tab in (cfg.lineups.player_pool_tab, cfg.lineups.builder_tab) else set()
         shown = [
             f"{column_letter(i)} {name}"
             for i, name in enumerate(header)
-            if name in helpers and not (i < len(hidden) and hidden[i])
+            if name in helpers and not (i < len(hidden) and hidden[i]) and i not in folded
         ]
         if stray:
             issues.append(
@@ -1075,7 +1065,6 @@ def run_doctor(
     issues += _check_stakes_block(client, cfg, tab_titles)
     issues += _check_other_sports(client, cfg, tab_titles, headers_by_tab)
     issues += _check_literal_lookups(client, tab_titles, headers_by_tab)
-    issues += _check_cockpit_tab(tab_titles)
     issues += _check_retired_tabs(tab_titles)
     issues += _check_stacks_tab(tab_titles)
     issues += _check_lineup_count_cell(client, cfg, tab_titles)

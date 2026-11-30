@@ -318,7 +318,7 @@ def link_edge_columns(
 def zone_column_ranges(header: list[str]) -> list[tuple[int, int]]:
     """The collapsed zones' column ranges in `header` (0-indexed, inclusive): GAME, CEILING DETAIL, MOVEMENT,
     WEATHER and USAGE, each only where its members sit contiguous, and ranges that touch merged into one (see
-    `link_edge_columns`). Pure; `sheet_lineup_columns` nests these inside the Lineups fold."""
+    `link_edge_columns`). Pure."""
     zone_ranges: list[tuple[int, int]] = []
     for group in (GAME, CEILING_DETAIL, MOVEMENT, WEATHER, USAGE):
         indices = sorted(header.index(name) for name in group if name in header)

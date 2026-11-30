@@ -380,16 +380,20 @@ USAGE label columns). Which columns are numbers comes from `sheet_style.FIELD_FO
 column that is blank today aligns correctly when it fills (`sheet_style.column_alignment`).
 `Issues` is text with chips and is left like any other text. Applies to PlayerPoolRaw too.
 
-**Lineups in one window (audit item 1, Thanksgiving 2026 on):** `Lineups` shows 17 columns: `Name`, `Pos.`,
-`Team`, `Opp.`, `DK Sal`, `Pts`, `CalPts`, `Val`, `ValAdj`, `Hit3x%`, `Boom%`, `Ceil`, `Own%`, `Flags`, `Edge`,
-`Issues`, `Leverage` (the audit's 13, plus the four scoreboard columns `Val`..`Boom%` that hold Typical / Big
-night / Cash % / Top 1% on each Total row, and `Issues`; Sam, Nov 23). Every other column is folded into a
-collapsed column group (the + above the column letters; expand any by hand), found by header, never by letter
-(`lineup_columns.VISIBLE` / `fold_runs`). The GAME / CEIL / MOVE / WX / USAGE zones stay groups of their own,
-one level deeper inside the folds; CEIL is split around `Leverage` (`CeilPct` | `OwnStatus`..`CeilM`).
-`dfs setup lineup-columns` applies it (idempotent, reads it back); `dfs setup link-edge` / `reorder-columns`
-re-apply it, since they rebuild the tab's groups. Display only: no column moved, renamed or deleted. Player Pool
-and PlayerPoolRaw are unchanged.
+**Lineups and Player Pool in one window (audit item 1, Thanksgiving 2026; December batch items 1-2):** `Lineups`
+shows 17 columns: `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `Pts`, `CalPts`, `Val`, `ValAdj`, `Hit3x%`, `Boom%`,
+`Ceil`, `Own%`, `Flags`, `Edge`, `Issues`, `Leverage` (the audit's 13, plus the four scoreboard columns `Val`..`Boom%`
+that hold Typical / Big night / Cash % / Top 1% on each Total row, and `Issues`; Sam, Nov 23). `Player Pool` shows
+`Pool`, `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `CalPts`, `ValAdj`, `Ceil`, `Own%`, `GppOwn`, `CashOwn`, `Flags`,
+`Edge`, `Used`, `In` (`GppOwn` / `CashOwn` once they are linked onto the tab; until then the command names them as
+absent). On both, every other column is folded into a collapsed column group, found by header, never by letter
+(`lineup_columns.LINEUPS` / `POOL`, `fold_runs`), **one level deep**: the GAME / CEIL / MOVE / WX / USAGE label columns
+stay visible and each zone opens with the single + on its label (`set_column_group_control_before`); the columns
+between zones open with the + above them. The hidden helpers after USAGE (`Id`, `Flag`, the `%ile` columns, `Player
+Key` / `Overflow`) share USAGE's group. CEIL on Lineups is split around `Leverage` (two groups, each with a +). `dfs
+setup lineup-columns` and `dfs setup pool-columns` apply it (idempotent, flatten an older nested fold, read it back);
+`dfs setup link-edge` / `reorder-columns` re-apply both, since they rebuild the tabs' groups. Display only: no column
+moved, renamed or deleted. PlayerPoolRaw is unchanged.
 
 Where you actually build lineups. `Lineups` is still typed: type a
 player's name into the `Name` column of a roster slot, and every other
@@ -664,35 +668,16 @@ ownership, the last five games game by game, matchup, this week's prop lines, th
 compare tray (`week_compare.SECTIONS`, the Compare tab's rows and directions); every number is also an EdgeRaw column.
 Their last layout is on main at `1535519` and in `CONTRIBUTING.md`'s structural changelog.
 
-### Cockpit
+### Cockpit (removed)
 
-Sunday's last 90 minutes on one **read-only** page, right before `Board` (to its left) in the tab strip (`sheet_style.WEEK_ORDER`, family `decide`). Nothing on it is
-typed and it holds no formula: Python rewrites it whole (`cockpit.build_layout`, pure; `sheet_cockpit` reads the inputs and writes it), so it cannot disturb
-Board, Exposure or anything Sam types, and it has warning-only protection (`sheet_protection.FULLY_PROTECTED_TABS`). **Created by `dfs setup cockpit`** (template first, then the live
-week; `dfs doctor` flags a sheet without the tab, check `cockpit-tab`); **refreshed** by `dfs sync --live` and `dfs lineups late-swap`, and only on a sheet that already has it
-(a refresh never creates or moves a tab, and never fails the command that ran it: a problem prints a yellow line and `dfs setup cockpit` rebuilds it).
-
-**Layout.** Eight narrow columns (about 62 characters of text: lines overflow to the right across empty cells) so it fits beside the sheet in a split screen. **Column A is
-the action cue, left of the player**: `SWAP` (act now: a player is out, or a better lineup exists), `LOOK` (check it), `FILL` (an entry needs a Lineup), `ok` (nothing to do). Row 1 is the
-title with the Eastern clock of the refresh, row 2 the sheet title, then **NEXT LOCK** (the next kickoff window, the countdown, how many games and how many of your slots
-lock then, and the later windows). Seven blocks, most urgent first:
-
-1. **News in your lineups.** Q / D / OUT / IR among the players in built lineups whose game has not started: new since the previous sync (`Avail` now against the sync before it,
-   "OUT (was Q)"), escalated by ESPN's game-day feed in the last `late-swap --refresh-injuries` run ("· ESPN"), or standing. `SWAP` for OUT / IR, `LOOK` otherwise; which lineups hold him and his kickoff.
-2. **Still swappable.** Per built lineup, the slots whose game has not started (counted now) and the best change from the last `late-swap` run: who goes out and in, and the change in
-   Cash % and Top 1% in percentage points (or the projection gain when the simulator could not score it). A lineup edited since the run, a run from an earlier day (12 hours,
-   `late_swap_store.STALE_AFTER`), or a game that locked since the run is shown as `LOOK` ("re-run late-swap"), never as current. Fully locked lineups collapse to one line (`L1-L3 L6`). The note
-   gives the run's time.
-3. **Weather.** The games of your open slots, windy first (`WIND` flag at `derived.WIND_FLAG_THRESHOLD_MPH`), wind, roof, your slots, kickoff.
-4. **Lineup warnings.** The Lineups tab's checks in one list: players in more than half of your lineups (`lineup_watch.overused`, five listed), the GPP ownership meter (`lineup_watch.own_meter`, GPP-marked lineups only; on a small slate the slate's own band, `lineup_watch.band_for`),
-   and heavy chalk in none of your cash / GPP lineups (`chalk_watch.missing_chalk`; a blank marker counts as cash).
-5. **Exposure, top 10.** Most-held players across built lineups: lineups, share, the Exposure tab's typed Target (read only), Own%, CalPts.
-6. **DK Upload.** Entries without a Lineup picked (`FILL`, with the format and fee mix), entries pointing at a lineup that is not built. Nothing is picked or assigned for you.
-7. **Budget.** What the picked entries cost against the Bankroll tab's Weekly Budget and `[stakes]` (the same plan the STAKES block shows, `stakes.make_plan`), what entering all of them would cost, the largest entry fee against `max_entry_fee_pct`, and the plan's warnings.
-
-A block whose input could not be read says so and why ("DK Upload could not be read: ...") instead of going blank. **Inactives** here means `Avail` from the last sync plus ESPN's game-day injury feed when
-`late-swap --refresh-injuries` last ran; it is not DraftKings' or the NFL's official inactive list. The late-swap result is kept in `data/cockpit/late_swap.json` (`late_swap_store`, gitignored with `data/`);
-each late-swap run replaces it, and `dfs sync --live` shows it without a new search.
+Removed in December 2026 (removal F10): nothing writes or reads the tab, and `dfs doctor` reports it as `retired-tab`
+until Sam deletes it by hand (template first, then the live week). Sunday's last 90 minutes are the Week page's Sunday
+view (`dfs week serve`; `docs/WEEK_PAGE.md`): what changed among your players, the inactives with their pivots, the
+open slots with the last `late-swap` run's best change, and the checks before lock. The late-swap result is still kept
+in `data/cockpit/late_swap.json` (`late_swap_store`; the folder keeps the old name). Every sync, `late-swap` and `week
+new` save the Lineups tab's built lineups for the page (`cli._save_sheet_lineups`, live sheet only, never failing the
+command); the Cockpit's refresh used to be what saved them. Its last layout is on main at `0b91565` and in
+`CONTRIBUTING.md`'s structural changelog.
 
 ### Edge Finder
 
@@ -784,7 +769,7 @@ open spot with its candidates as differences (label in Slot, text in Team; read-
 **Lineup Tools > Copy builds to Lineups** (`Code.gs`) asks which builds (`1,4,6` or `all`, in the order typed) and copies each one's nine names into the next lineup block with no name in it, in block order, setting that block's Cash / GPP marker; it asks before it writes and then reports which build went into which lineup and which had no empty block left. How the
 builds are chosen: `docs/CALCULATIONS.md` ("Suggested lineups"). `dfs sync --live` does not refresh it (Sam: only when he asks).
 
-**Iterate layout (Week 7; Cash % dropped in Phase A).** Columns: `Slot | 🔒 | Name | Team | Opp | Salary | CalPts | Kickoff | Own% | Typical | Big night | Top 1%`, then two hidden helpers (`GameID`, `Yours`); every position derives from `sheet_suggested.COLUMNS` (`LOCK_INDEX`, `NAME_INDEX`, `TITLE_INDEX`), and Code.gs v7 keeps copies a test compares. A build's bar is `Build N | Cash/GPP (over the lock column) | decision (over Name) | title`; a note row under the Total says what changed (red when an edit was refused). Above the builds: the status line (`Round N  ·  ...`), the how-to and the RULES box (one row per label in column A, the typed text in the Name column). Below: the run's notes and a History block (one line per round). Typed cells (pale yellow): the lock ticks, the decision cells, the rules lines and any name typed over a player; the lock column and the Name column are carved out of the tab's warning-only protection as whole columns (`dfs setup protect` / `dfs setup suggested-controls`; `dfs doctor` checks `suggested-lock-protected` and `suggested-decision-protected`). A typed-in name is tinted mint (`YOUR_PICK_TINT`, a rule of its own above the correlation tints). **Rules box** (eight typed lines above the builds; items separated by commas, semicolons or line breaks; a name is a full name or any part that matches one player): `Always use` (`Bijan, Nacua`: every new or rebuilt build holds them, unless the locks leave no room), `Never use` (`Kyren`), `Max exposure` (`Stafford: 4`: in at most 4 GPP builds and new ones are steered to reach 4; `more Stafford`: no cap, preferred), `Stack rules` (`LAR: no bring-back`, `DET: QB+RB ok` = DET stacks must be exactly that make-up, several allowed on separate items, `no stacks from GB`) and `Builds wanted` (`cash 3, gpp 8`; blank = as many of each as the tab holds, an empty tab 3 cash and 8 GPP). An item it cannot read is printed and written under the builds, never guessed. **Your projections and builder rules (three more lines, `my_frame.py`):** `Adjust` (`Nacua +2` adds points, `Kyren -15%` takes a percent of his projection (the sign is required), `Stafford 24` sets the value; never below 0) changes his **MyPts**, the projection every build, the simulator and `late-swap` use (`CalPts`, `ProjPts` where CalPts is blank); `Ownership` (`Kyren 40%`) replaces his projected Own% for the builds, the duplicate estimates, the field the odds are measured against, chalk watch and the Cockpit (it waits, with a note, while Own% has not published for the slate); `Build rules` holds `min unique 2` (a new build differs from every other build by at least 2 players; the default is 3, and the rule is never relaxed) and `max from one game 5` (no new build holds more than 5 players from one game). Adjust and Ownership are your view of the slate, so every run applies them (a plain `suggest` included, and `late-swap` and the Cockpit read them off this tab); the other lines steer only `--iterate`. A build's note names who in it is yours (`Nacua +2 (yours)`), the status notes list the active frame, and the Cockpit's top line (`YOUR FRAME`) does too. Model Check and EdgeRaw keep the raw numbers.
+**Iterate layout (Week 7; Cash % dropped in Phase A).** Columns: `Slot | 🔒 | Name | Team | Opp | Salary | CalPts | Kickoff | Own% | Typical | Big night | Top 1%`, then two hidden helpers (`GameID`, `Yours`); every position derives from `sheet_suggested.COLUMNS` (`LOCK_INDEX`, `NAME_INDEX`, `TITLE_INDEX`), and Code.gs v7 keeps copies a test compares. A build's bar is `Build N | Cash/GPP (over the lock column) | decision (over Name) | title`; a note row under the Total says what changed (red when an edit was refused). Above the builds: the status line (`Round N  ·  ...`), the how-to and the RULES box (one row per label in column A, the typed text in the Name column). Below: the run's notes and a History block (one line per round). Typed cells (pale yellow): the lock ticks, the decision cells, the rules lines and any name typed over a player; the lock column and the Name column are carved out of the tab's warning-only protection as whole columns (`dfs setup protect` / `dfs setup suggested-controls`; `dfs doctor` checks `suggested-lock-protected` and `suggested-decision-protected`). A typed-in name is tinted mint (`YOUR_PICK_TINT`, a rule of its own above the correlation tints). **Rules box** (eight typed lines above the builds; items separated by commas, semicolons or line breaks; a name is a full name or any part that matches one player): `Always use` (`Bijan, Nacua`: every new or rebuilt build holds them, unless the locks leave no room), `Never use` (`Kyren`), `Max exposure` (`Stafford: 4`: in at most 4 GPP builds and new ones are steered to reach 4; `more Stafford`: no cap, preferred), `Stack rules` (`LAR: no bring-back`, `DET: QB+RB ok` = DET stacks must be exactly that make-up, several allowed on separate items, `no stacks from GB`) and `Builds wanted` (`cash 3, gpp 8`; blank = as many of each as the tab holds, an empty tab 3 cash and 8 GPP). An item it cannot read is printed and written under the builds, never guessed. **Your projections and builder rules (three more lines, `my_frame.py`):** `Adjust` (`Nacua +2` adds points, `Kyren -15%` takes a percent of his projection (the sign is required), `Stafford 24` sets the value; never below 0) changes his **MyPts**, the projection every build, the simulator and `late-swap` use (`CalPts`, `ProjPts` where CalPts is blank); `Ownership` (`Kyren 40%`) replaces his projected Own% for the builds, the duplicate estimates, the field the odds are measured against, and chalk watch (it waits, with a note, while Own% has not published for the slate); `Build rules` holds `min unique 2` (a new build differs from every other build by at least 2 players; the default is 3, and the rule is never relaxed) and `max from one game 5` (no new build holds more than 5 players from one game). Adjust and Ownership are your view of the slate, so every run applies them (a plain `suggest` included, and `late-swap` and the Cockpit read them off this tab); the other lines steer only `--iterate`. A build's note names who in it is yours (`Nacua +2 (yours)`), the status notes list the active frame, and the Cockpit's top line (`YOUR FRAME`) does too. Model Check and EdgeRaw keep the raw numbers.
 
 ### Stacks
 
@@ -874,15 +859,15 @@ a pivot-style count of how many times each `EdgeRaw`-sourced player name
 appears across `Lineups`, how concentrated your week's lineups are on a
 given player. `Exposure = # Lineups / MAX(1, H1)`, and **`H1` is the number of lineups you have built,
 counted by a formula** (`sheet_views.lineups_built_formula`: one `COUNTIF(<block's nine name cells>, "?*") > 0` term per
-`weekly_reset.LINEUPS_NAME_BLOCKS` entry, so a lineup counts the moment you type a player into it). The Cockpit's
-exposure block divides by the same count (`cockpit.exposure_divisor`). An empty Lineups tab reads 0%, never `#DIV/0!`.
+`weekly_reset.LINEUPS_NAME_BLOCKS` entry, so a lineup counts the moment you type a player into it;
+`entries.SheetLineup.built` counts the same way). An empty Lineups tab reads 0%, never `#DIV/0!`.
 
 `H1` was a typed number ("how many lineups this week", default 6) until 2026-10-20. It stayed at 6 while Week 6
 grew to 15 lineups, so a player in 9 of 15 read 150%; a typed divisor can go stale, a counted one cannot, so the
 typed cell and its 1..20 rule are gone (a note on `H1` says it is counted). `dfs setup build-views` rewrites a typed `H1`
 left on an older sheet; `dfs doctor` flags one (check `lineup-count-cell`) and a formula that no longer has a term
 per lineup block. There is no override. Exposure's **only** typed input is now `Target` (column F; typed as `60%`,
-`0.6` or `60`, all read as 60%; the Cockpit shows it beside the share), read back before `build-views` rewrites the
+`0.6` or `60`, all read as 60%), read back before `build-views` rewrites the
 tab and re-placed into the fresh copy by player name. The tab's protection is whole-tab except column F.
 
 ### Instructions

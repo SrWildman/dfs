@@ -1,6 +1,6 @@
 """Read the inputs for, compute, and write the `Stacks` tab (`stacks_tab.build_layout` is the pure middle).
 
-Like the Cockpit, the tab is Python's end to end: nothing on it is typed and it holds no formula, so it is
+The tab is Python's end to end: nothing on it is typed and it holds no formula, so it is
 rewritten whole on every refresh and cannot disturb Suggested or anything Sam types. `dfs stacks` builds it
 (and is what `dfs setup stacks` runs once to create and place it right after Suggested); `dfs sync` refreshes
 it only where it already exists (`refresh_if_present`), so a structural change to the tab strip is always a

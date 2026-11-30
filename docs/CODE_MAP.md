@@ -146,10 +146,12 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   that is the tab's track record (`data/model_cache/stacks_retro.json`, several minutes; run it after `dfs week close`). Math in `stacks.py`
   (pure), layout `stacks_tab.py`, I/O `sheet_stacks.py`, retro `sim/stacks_retro.py`, live inputs `stacks_inputs.py`. A plain `dfs sync` refreshes the tab
   (about a minute; never on `--live`, never fails the sync); `dfs week new` refreshes it on the new sheet after its sync. An information view: the verdict on its leverage signal (`tested` / `weak` / `untested`) is on the tab.
-- `dfs setup lineup-columns [--sheet-id <id>]` -- folds Lineups down to its 17 build columns (`lineup_columns.VISIBLE`)
-  with collapsed column groups found by header, the five zones nested one level deeper inside (`lineup_columns`, pure;
-  `sheet_lineup_columns.fold`, I/O: idempotent, reads back). `setup link-edge` and `setup reorder-columns` re-apply it
-  (`cli._refold_lineup_columns`, fails soft). Template first, then each live sheet (`--slate thu` for a secondary slate's).
+- `dfs setup lineup-columns` / `dfs setup pool-columns [--sheet-id <id>]` -- fold Lineups down to its 17 build columns
+  (`lineup_columns.LINEUPS`) and Player Pool to its 16 (`lineup_columns.POOL`; `GppOwn` / `CashOwn` optional until linked)
+  with collapsed column groups found by header, one level deep: the zone label columns stay visible and carry each
+  zone's + (`lineup_columns`, pure; `sheet_lineup_columns.fold`, I/O: idempotent, flattens an older nested fold, reads
+  back). `setup link-edge` and `setup reorder-columns` re-apply both (`cli._refold_lineup_columns`, fails soft). Template
+  first, then each live sheet (`--slate thu` for a secondary slate's).
 - `dfs setup stacks [--sheet-id <id>]` -- creates (or rebuilds) the Stacks tab right after Suggested. Template first, then live, `dfs doctor` after
   (check `stacks-tab`). Needs `dfs stacks --refit` once.
 
@@ -171,15 +173,14 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   touched. `dfs entries print` lists every lineup as `Name (ID)` (CalPts, ProjPts, Own% first). Needs
   `dfs setup dk-upload` (DK Upload's layout: `lineups.DK_UPLOAD_SHEET_HEADER`; template first) once per sheet.
 
-## Sunday tabs: the Cockpit
+## Sunday: the Week page (the Cockpit tab is retired)
 
-- `dfs setup cockpit [--sheet-id <id>]` -- creates (or rebuilds) the read-only **Cockpit** tab right before Board (to its left): Sunday's last 90
-  minutes on one page (new Q / D / OUT in his lineups, open slots with the best change from the last `late-swap` run, wind, the Lineups
-  warnings, exposure top 10, DK Upload entries without a Lineup, budget). Nothing on it is typed; column A is the cue (`SWAP`, `LOOK`,
-  `FILL`, `ok`). `dfs sync` (plain and `--live`) and `dfs lineups late-swap` refresh it, **only on a sheet that already has the tab** (they never create it
-  and never fail over it); `late-swap` saves its run to `data/cockpit/late_swap.json` for it (`late_swap_store`). Template first, then live,
-  `dfs doctor` after (check `cockpit-tab`). `dfs week new` rebuilds it on the new sheet after the sync
-  (fail-soft, only if the copied template has the tab) so the template's stale render never survives. Layout: `cockpit.py` (pure), I/O: `sheet_cockpit.py`.
+- The Cockpit tab was removed in December 2026 (removal F10; `cockpit.py` and `sheet_cockpit.py` are gone, `dfs setup
+  cockpit` with them, and `dfs doctor` lists a leftover tab as `retired-tab`). Sunday's last 90 minutes are the Week
+  page's Sunday view (`lock_state.py`, `week_sunday.py`; `docs/WEEK_PAGE.md`). `late-swap` still saves its run to
+  `data/cockpit/late_swap.json` (`late_swap_store`) for the page, and every sync, `late-swap` and `week new` save the
+  Lineups tab's built lineups for it (`cli._save_sheet_lineups` -> `week_inputs.save_sheet_lineups`; the live sheet in
+  config.toml with a week in its title only, fail-soft). `stacks_tab.clock` is the Eastern clock the Cockpit used to own.
 
 ## Contests, tiers and money
 
@@ -278,7 +279,7 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   chalk and any contradicted label ("no call: label under review", `plays.held_back`). Weights are a ridge fit toward a prior, walk-forward, saved in
   `data/research/calls_weights/`. Every `dfs sync` (and `week new`'s) adds a timestamped version to
   `data/week/inputs/<season>-wk<NN>-calls.json` and prints the "new must-plays" (calls that moved up). `--inactives` runs
-  `dfs sync --live` first (which refreshes the Cockpit). Never writes a sheet. The Week page shows only the
+  `dfs sync --live` first. Never writes a sheet. The Week page shows only the
   AVOID and FADE calls, shadow, with their records (Model vs sources, Saturday's Fades, the Overview; `docs/WEEK_PAGE.md`),
   with the hold-back above; CORE / PLAY / TARGET / LEVERAGE are still computed and scored but left the page in Removal F8.
   Backtest: `python -m dfs.research.plays_backtest run` (report in `docs/research/plays/`, gitignored). Flashback:
@@ -289,7 +290,7 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
 ## Sheet set-up and `dfs doctor`
 
 - `dfs doctor [--sheet-id <id>]` -- read-only structural check (tabs
-  exist, the Cockpit and Stacks tabs are there, the Suggested tab is in the current layout (lock column, rules box; an old one
+  exist, the Stacks tab is there, a retired tab (Player, Compare, Cockpit) is not, the Suggested tab is in the current layout (lock column, rules box; an old one
   says to run a plain `dfs lineups suggest`), `Exposure!H1` is the formula that counts built lineups (not a typed number), EdgeRaw's header matches `EDGE_COLUMNS`, `LINKED_EDGE_COLUMNS` is
   linked exactly once, Lineups' header repeats are where
   `LINEUPS_NAME_BLOCKS` expects, DK Upload's entries layout with its
