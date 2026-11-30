@@ -2013,6 +2013,22 @@ Bankroll tab (Week 8: $16.33). `dfs week new` and the next `dfs week close` re-r
 previous week's Bankroll (`season.read_week_close`) and rewrite its row, printing what
 moved (`season.season_row_changes`).
 
+**Sam's hand edits to Season win** (Dec batch, item 2; `season_edits.py`). Every Season cell the tool writes is
+recorded (`data/contests/season_written.json`, by season and row label, each value it has written there on any
+sheet). A later write leaves a cell alone when it holds anything else (not blank, not 0, not a value the tool
+wrote): "Season 11 Betting Net: yours 40.00, the Bankroll says 39.30 (kept yours)". A row written before the
+record existed is rewritten as before, with the change printed. `dfs bankroll carry` re-reads the slate it
+carried from onto this sheet's Season tab (Week 12 main's `"12 Thu"` row), the same way.
+
+**The reconcile, Weeks 1-12 (Nov 29).** The Season tab and the contest log agree on Cash every week. GPP differs on
+one week: Week 8, Season -$48.00 on $101.00 against the log's -$53.50 on $104.00 (Sam zeroed a $3 promo fee and
+corrected a $10 win to $12.50 on his Bankroll tab: his numbers win). What looked like disagreements were timing:
+Week 11's own STAKES block said cash -24.6% because it was built at `week new` from the log through Week 10 and
+nothing rebuilt it at the close (the close now does), beside a Season tab at -10.6%; Week 11's Season row said
+$383.40 because the close took it before Sam settled and added bets on Week 11's Bankroll (betting 27.58 ->
+39.30, GPP 83.00 -> 82.00: $394.12), which the next `week new` re-read; Week 10's $1.80 betting gap was the same
+(the close's -11.22, the Bankroll's -9.42 after his edit), fixed by that re-read.
+
 ## Contest plan and effective rake (`contest_plan.py`, `dfs contests plan`; Plan D item 3)
 
 Each paid NFL entry in the contest log falls under one plan line (`plan_bucket`): **Showdown**;
@@ -2082,6 +2098,18 @@ the round's cash builds hold him. Display only.
 ## Stake sizing (`stakes.py`, the Bankroll tab's STAKES block)
 
 Arithmetic on Sam's own contest log and his own `[stakes]` rules; nothing here predicts anything and nothing is advice.
+
+**One source of truth** (Dec batch, item 2): the money is the Season tab's. The table's THIS SEASON Cash, GPP and All
+formats rows take Net and Risked from the Season tab's played rows (found by header; ROI = Net / Risked); entries,
+cash rate and weekly SD, and every format row, stay the contest log's. Every played Season row whose Cash or GPP net
+or risked differs from the log's by a cent is listed under the table (the Season tab is kept), and the log's
+labels with paid entries and no played Season row ("12 Thu" before its row is filled) are named. With no Season tab
+the block is the log alone, as before.
+
+**Spend against the limits** (Dec batch, item 3; `stakes.spend_lines`): the week's spend (the Weekly Cost cell) and
+its largest entry, each against `max_pct_bankroll_per_week` / `max_entry_fee_pct` of the Starting Bankroll when the
+rule is set, else against the proposal's value labelled "proposed, not set". Information only: a rule a week
+breaks is a plain note (never a red WARNING row), and nothing is capped.
 
 **His numbers**, per format and for the Cash and GPP totals (Cash = `series.CASH_FORMATS`: H2H, 50/50, Double Up), over
 the current season and over every season in `data/contests/contest_log.csv`: `ROI = (winnings - fees) / fees` (blank when

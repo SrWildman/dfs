@@ -91,14 +91,70 @@ def test_unset_rules_say_so_and_show_the_plan_with_them_off():
     assert layout.warning_rows == [] and plan.spend == 200.0
 
 
-def test_set_rules_show_their_arithmetic_and_a_broken_rule_is_a_warning_row():
+def test_set_rules_show_their_arithmetic_and_a_broken_rule_is_a_plain_note_never_a_warning():
+    """Dec batch, item 3: the limits are information. A budget above a rule is said in a note, never a
+    red WARNING row."""
     cfg = StakesConfig(betting_pct=0, max_pct_bankroll_per_week=10, max_entry_fee_pct=2)
     _, plan, layout = build(cfg)
     flat = " ".join(texts(layout))
     assert "10% x $1,000.00 = $100.00" in flat and "2% x $1,000.00 = $20.00" in flat
     assert "min($200.00, $100.00): the weekly rule is lower" in flat
-    assert layout.warning_rows
-    assert layout.rows[layout.warning_rows[0] - 1][0].startswith("WARNING: Your weekly budget $200.00")
+    assert not layout.warning_rows and "WARNING" not in flat
+    note = next(
+        layout.rows[r - 1][0] for r in layout.note_rows if layout.rows[r - 1][0].startswith("Your weekly")
+    )
+    assert note.startswith("Your weekly budget $200.00")
+
+
+def test_spend_is_shown_against_the_rules_or_the_proposal_never_capped():
+    """This week's spend and largest entry against the rule when it is set, else against the proposal's
+    value on this bankroll, labelled not set."""
+    inputs = ss.SheetInputs(budget=200.0, bankroll=1000.0, spent=150.0, largest_entry=25.0)
+    cfg = StakesConfig(betting_pct=0, max_pct_bankroll_per_week=10)
+    _, plan, layout = build(cfg, inputs)
+    flat = " ".join(texts(layout))
+    assert "Spent this week: $150.00 against $100.00 (your rule), 150% of it" in flat
+    long_log = typed_log(*[(2025, w, "Double Up", 10.0, 20.0 if w % 2 else 0.0, 3, 5) for w in range(1, 11)])
+    proposal = stakes.propose(long_log, 1000.0)
+    lines = stakes.spend_lines(plan, proposal, spent=150.0, largest=25.0)
+    assert lines[1].source == f"proposed {proposal.max_entry_fee_pct:g}%, not set"
+    assert lines[1].limit == pytest.approx(1000.0 * proposal.max_entry_fee_pct / 100)
+    assert plan.amounts[stakes.CASH] is not None  # the plan is the same arithmetic: nothing is capped
+
+
+def season_week(label, cash_net, cash_risked, gpp_net, gpp_risked):
+    return stakes.SeasonWeek(label, cash_net, cash_risked, gpp_net, gpp_risked)
+
+
+SLATE_LOG = typed_log(
+    (2026, 8, "Double Up", 10.0, 20.0, 1, 5),
+    (2026, 8, "SE GPP", 3.0, 0.0, 30, 10),
+    (2026, 8, "SE GPP", 10.0, 2.5, 30, 10),
+    (2026, 12, "SE GPP", 15.0, 0.0, 30, 10),
+).assign(slate_key=["main", "main", "main", "thu"])
+
+
+def test_this_seasons_totals_come_from_the_season_tab_and_the_log_differences_are_listed():
+    """Week 8: Sam zeroed a $3 promo fee and corrected a $2.50 win to $5 on his Bankroll tab, so the Season
+    tab says GPP -$5.00 on $10 where DraftKings' log says -$10.50 on $13. The Season tab is the money; the
+    log's difference is listed, never fixed."""
+    weeks = [season_week("8", 10.0, 10.0, -5.0, 10.0), season_week("12 Thu", 0.0, 0.0, 0.0, 0.0)]
+    inputs = ss.SheetInputs(budget=200.0, bankroll=1000.0, spent=None, largest_entry=None, season_weeks=weeks)
+    rows, _, layout = build(inputs=inputs, typed=SLATE_LOG)
+    gpp = next(r for r in rows if r.label == "GPP")
+    assert (gpp.season.net, gpp.season.fees, gpp.season.roi) == (-5.0, 10.0, -0.5)
+    assert gpp.season.entries == 3  # entry counts stay the log's
+    flat = " ".join(texts(layout))
+    assert "totals from your Season tab" in flat
+    assert "8 GPP: Season -$5.00 on $10.00; contest log -$10.50 on $13.00" in flat
+    assert "not on your Season tab yet" in flat and "12 Thu" in flat  # Thanksgiving's row still reads $0
+
+
+def test_the_log_alone_when_the_season_tab_is_not_read():
+    rows, _, layout = build(typed=SLATE_LOG)
+    gpp = next(r for r in rows if r.label == "GPP")
+    assert gpp.season.net == -25.5
+    assert "totals from your Season tab" not in " ".join(texts(layout))
 
 
 def test_the_split_table_shows_why_a_floored_bucket_gets_nothing():
@@ -358,7 +414,7 @@ def test_week_new_never_fails_over_the_stakes_block(monkeypatch, capsys):
     assert "STAKES block not rebuilt" in out and "dfs bankroll stakes" in out
 
 
-def test_week_new_prints_the_block_summary_and_its_warnings(monkeypatch, capsys):
+def test_week_new_prints_the_block_summary_and_its_notes(monkeypatch, capsys):
     from dfs import cli
 
     stat = stakes.Stat(300, 1.0, 0.1, 0.1, 0.5, 5.0, 8)
@@ -371,7 +427,8 @@ def test_week_new_prints_the_block_summary_and_its_warnings(monkeypatch, capsys)
     monkeypatch.setattr(ss, "refresh_block", lambda *_a, **_kw: ("Bankroll: STAKES block written", plan))
     cli._refresh_stakes_block(None, None)
     out = capsys.readouterr().out
-    assert "STAKES block written" in out and "WARNING" in out
+    assert "STAKES block written" in out and "Your weekly budget $200.00" in out
+    assert "WARNING" not in out  # information, never a warning (Dec batch, item 3)
 
 
 def test_no_cell_of_the_block_is_cut_off_at_the_widths_it_is_written_with():

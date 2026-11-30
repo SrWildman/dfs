@@ -21,10 +21,10 @@ import textwrap
 from dataclasses import dataclass, field
 
 from dfs import stakes
-from dfs.config import BankrollConfig, StakesConfig
+from dfs.config import BankrollConfig, SeasonConfig, StakesConfig
 from dfs.sheet_column_notes import STAKES_NOTES
 from dfs.sheets import SheetsClient, column_index, column_letter
-from dfs.stakes import NOT_ADVICE, Plan, Stat, StatRow, money
+from dfs.stakes import NOT_ADVICE, Plan, Proposal, SeasonWeek, SpendLine, Stat, StatRow, WeekDifference, money
 from dfs.week import BANKROLL_STARTING_CELL, BANKROLL_WEEKLY_BUDGET_CELL, BANKROLL_WEEKLY_COST_CELL
 
 STAKES_FIRST_COLUMN = "N"  # M is the spacer after the hidden L; the ledgers end at J
@@ -122,6 +122,11 @@ def build_layout(
     first_season: int,
     last_season: int,
     log_entries: int,
+    from_season_tab: bool = False,
+    differences: list[WeekDifference] | None = None,
+    unbooked: list[str] | None = None,
+    spend: list[SpendLine] | None = None,
+    proposal: Proposal | None = None,
 ) -> Layout:
     b = _Builder()
     lay = b.layout
@@ -136,9 +141,8 @@ def build_layout(
     )
 
     b.section("YOUR NUMBERS BY FORMAT")
-    lay.group_rows.append(
-        b.add(["", f"THIS SEASON ({season})", "", "", "", f"ALL SEASONS ({first_season}-{last_season})"])
-    )
+    this_season = f"THIS SEASON ({season})" + (": totals from your Season tab" if from_season_tab else "")
+    lay.group_rows.append(b.add(["", this_season, "", "", "", f"ALL SEASONS ({first_season}-{last_season})"]))
     lay.header_rows.append(b.add(TABLE_HEADER))
     for r in rows:
         row = b.add([r.label, *_fmt_stat(r.season), *_fmt_stat(r.overall)])
@@ -157,6 +161,28 @@ def build_layout(
         "Cash = H2H, 50/50 and Double Up; GPP = every other format.",
         lay.note_rows,
     )
+    if from_season_tab:
+        b.lines(
+            "One source of truth: the money is your Season tab's (built from each week's Bankroll tab, where "
+            "your own edits win). This season's Cash, GPP and All formats ROI are its Net / Risked; the "
+            "format rows, entries, cash rates and weekly SDs are DraftKings' contest log.",
+            lay.note_rows,
+        )
+        if differences:
+            b.lines(
+                "Where the contest log differs from your Season tab (the Season tab is kept):",
+                lay.note_rows,
+            )
+            for d in differences:
+                b.lines(f"  {d.line()}", lay.note_rows)
+        else:
+            b.lines("Every played week of your Season tab matches the contest log.", lay.note_rows)
+        if unbooked:
+            b.lines(
+                "In the contest log but not on your Season tab yet (a week not closed, or entries booked to "
+                f"another row): {', '.join(unbooked)}.",
+                lay.note_rows,
+            )
 
     b.section("THIS WEEK'S PLAN  -  your rules, as arithmetic")
 
@@ -224,8 +250,10 @@ def build_layout(
         lay.money_cells.append((row, 1))
     b.blank()
     b.lines(stakes.plan_line(plan), lay.verdict_rows)
-    for warning in plan.warnings:
-        b.lines(f"WARNING: {warning}", lay.warning_rows)
+    for line in spend or []:
+        b.lines(line.text(), lay.note_rows)
+    for note in plan.warnings:
+        b.lines(note, lay.note_rows)
     unset = stakes.unset_rules(cfg)
     if unset:
         b.lines(
@@ -234,6 +262,12 @@ def build_layout(
             "worked out from your own bankroll and weekly volatility (nothing is written).",
             lay.note_rows,
         )
+        if proposal is not None and proposal.max_pct_bankroll_per_week is not None:
+            b.lines(
+                f"Proposed (not set): max_pct_bankroll_per_week = {proposal.max_pct_bankroll_per_week:g}, "
+                f"max_entry_fee_pct = {proposal.max_entry_fee_pct:g}. Information only: nothing is capped.",
+                lay.note_rows,
+            )
 
     b.section("HOW THE DEFAULT SPLIT IS WORKED OUT")
     lay.header_rows.append(b.add(SPLIT_HEADER))
@@ -317,13 +351,55 @@ class SheetInputs:
     bankroll: float | None
     spent: float | None
     largest_entry: float | None
+    season_weeks: list[SeasonWeek] | None = None  # the Season tab's rows; None when it was not read
+
+
+def read_season_weeks(client: SheetsClient, cfg: SeasonConfig) -> list[SeasonWeek] | None:
+    """Every week row of the Season tab (found by its label in column A, `slate_chain.parse_label`) with its
+    Cash / GPP net and risked, read by header. None when the tab or a header is missing."""
+    from dfs import slate_chain
+    from dfs.sheet_season_view import label_rows
+
+    header = client.read_range(cfg.tab, f"A{cfg.header_row}:Z{cfg.header_row}")
+    names = [str(c).strip() for c in (header[0] if header else [])]
+    wanted = ("Cash Net", "Cash Risked", "GPP Net", "GPP Risked")
+    if not all(n in names for n in wanted):
+        return None
+    labels = label_rows(client, cfg.tab, cfg.first_row)
+    if not labels:
+        return []
+    first, last = labels[0][0], labels[-1][0]
+    grid = client.read_range_unformatted(cfg.tab, f"A{first}:Z{last}")
+    out = []
+    for r, text in labels:
+        if slate_chain.parse_label(text) is None:
+            continue
+        row = grid[r - first] if r - first < len(grid) else []
+
+        def cell(name: str, row: list = row) -> float | None:
+            i = names.index(name)
+            return _number(row[i]) if i < len(row) else None
+
+        label = str(text).strip()
+        out.append(
+            SeasonWeek(
+                label[:-2] if label.endswith(".0") else label,
+                cell("Cash Net"),
+                cell("Cash Risked"),
+                cell("GPP Net"),
+                cell("GPP Risked"),
+            )
+        )
+    return out
 
 
 ENTRY_FEE_HEADER = "Entry Fee"  # Cash/GPP ledgers (`bankroll._entry_row`'s column F)
 BET_ENTERED_HEADER = "Entered"  # the Betting ledger (`sheet_bankroll_view.BETTING_LEDGER_HEADER`)
 
 
-def read_inputs(client: SheetsClient, cfg: BankrollConfig) -> SheetInputs:
+def read_inputs(
+    client: SheetsClient, cfg: BankrollConfig, season_cfg: SeasonConfig | None = None
+) -> SheetInputs:
     tab = cfg.tab
     fees = []
     for table, label in (
@@ -338,7 +414,17 @@ def read_inputs(client: SheetsClient, cfg: BankrollConfig) -> SheetInputs:
         bankroll=_cell(client, tab, BANKROLL_STARTING_CELL),
         spent=_cell(client, tab, BANKROLL_WEEKLY_COST_CELL),
         largest_entry=max(fees) if fees else None,
+        season_weeks=_season_weeks_or_none(client, season_cfg),
     )
+
+
+def _season_weeks_or_none(client: SheetsClient, season_cfg: SeasonConfig | None) -> list[SeasonWeek] | None:
+    if season_cfg is None:
+        return None
+    try:
+        return read_season_weeks(client, season_cfg)
+    except Exception:  # noqa: BLE001 - no Season tab (a template, a test sheet): the block uses the log alone
+        return None
 
 
 # ---- writing ---------------------------------------------------------------------------------------
@@ -471,6 +557,9 @@ def load_typed():  # noqa: ANN201
 def compute(cfg: StakesConfig, typed, inputs: SheetInputs, season: int) -> tuple[list[StatRow], Plan, Layout]:
     """The table, the plan and the block's layout from the log, the sheet's own inputs and the rules."""
     rows = stakes.build_stats(typed, season)
+    weeks = inputs.season_weeks
+    if weeks:
+        rows = stakes.with_season_totals(rows, weeks)
     plan = stakes.make_plan(
         cfg,
         budget=inputs.budget,
@@ -480,6 +569,7 @@ def compute(cfg: StakesConfig, typed, inputs: SheetInputs, season: int) -> tuple
         largest_entry_so_far=inputs.largest_entry,
     )
     seasons = typed["season"].dropna()
+    proposal = stakes.propose(typed, inputs.bankroll) if stakes.unset_rules(cfg) and not typed.empty else None
     layout = build_layout(
         rows,
         plan,
@@ -488,6 +578,11 @@ def compute(cfg: StakesConfig, typed, inputs: SheetInputs, season: int) -> tuple
         first_season=int(seasons.min()) if len(seasons) else season,
         last_season=int(seasons.max()) if len(seasons) else season,
         log_entries=len(typed),
+        from_season_tab=bool(weeks) and any(w.played for w in weeks),
+        differences=stakes.season_differences(weeks, typed, season) if weeks else None,
+        unbooked=stakes.unbooked_log_labels(weeks, typed, season) if weeks else None,
+        spend=stakes.spend_lines(plan, proposal, spent=inputs.spent, largest=inputs.largest_entry),
+        proposal=proposal,
     )
     return rows, plan, layout
 
@@ -495,6 +590,6 @@ def compute(cfg: StakesConfig, typed, inputs: SheetInputs, season: int) -> tuple
 def refresh_block(client: SheetsClient, cfg, season: int) -> tuple[str, Plan]:
     """Rebuild the STAKES block on `client`'s sheet from the log (`cfg` is the whole `Config`). Returns the
     write summary and the plan."""
-    inputs = read_inputs(client, cfg.bankroll)
+    inputs = read_inputs(client, cfg.bankroll, cfg.season)
     _, plan, layout = compute(cfg.stakes, load_typed(), inputs, season)
     return write_stakes(client, layout, cfg.bankroll.tab), plan

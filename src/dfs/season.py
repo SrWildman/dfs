@@ -295,11 +295,115 @@ def read_week_close(
     return WeekClose(totals, betting, ending if isinstance(ending, (int, float)) else None)
 
 
+def _close_cells(close: WeekClose, *, other_columns: bool) -> dict[str, object]:
+    """Column letter -> the value `write_week_close` puts there (only the cells it writes)."""
+    t = close.totals
+    cells: dict[str, object] = {
+        CASH_NET_COLUMN: t.cash_net,
+        GPP_NET_COLUMN: t.gpp_net,
+        CASH_RISKED_COLUMN: t.cash_risked,
+        GPP_RISKED_COLUMN: t.gpp_risked,
+    }
+    if other_columns:
+        cells[OTHER_NET_COLUMN] = t.other_net
+        cells[OTHER_RISKED_COLUMN] = t.other_risked
+    if close.betting is not None:
+        b = close.betting
+        cells[BETTING_NET_COLUMN] = b.net
+        cells[BETTING_RISKED_COLUMN] = b.entered
+        cells[BETTING_WINS_COLUMN] = b.wins
+        cells[BETTING_LOSSES_COLUMN] = b.losses
+        cells[BETTING_PUSHES_COLUMN] = b.pushes
+        cells[BETTING_EXPECTED_WINS_COLUMN] = b.expected_wins
+    if close.ending_bankroll is not None:
+        cells[ENDING_BANKROLL_COLUMN] = close.ending_bankroll
+    return cells
+
+
+def _guarded(
+    client: SheetsClient,
+    cfg: SeasonConfig,
+    close: WeekClose,
+    *,
+    other_columns: bool,
+    season: int,
+    kept: list,
+) -> WeekClose | None:
+    """`close` with every Season cell Sam changed by hand put back to what he typed (`season_edits`), so the
+    write leaves it as it is; each such cell is added to `kept`. Records what the tool now holds in the row.
+    None when the tab has no row for the week."""
+    import dataclasses
+
+    from dfs import season_edits
+    from dfs.sheets import column_index
+    from dfs.slate_chain import season_label
+
+    t = close.totals
+    row = read_season_row(client, cfg, t.week, t.key)
+    if not row:
+        return None
+    label = str(row[0]).strip() if str(row[0]).strip() else season_label(t.week, t.key)
+    if label.endswith(".0"):
+        label = label[:-2]
+    current = {c: (row[column_index(c)] if column_index(c) < len(row) else "") for c in season_edits.HEADERS}
+    record = season_edits.load()
+    _, edits = season_edits.decide(
+        label,
+        current,
+        _close_cells(close, other_columns=other_columns),
+        record.get(season_edits.key(season, label)),
+    )
+    kept.extend(edits)
+    keep = {e.column: e.yours for e in edits}
+
+    def value(column: str, default: object) -> object:
+        return keep.get(column, default)
+
+    totals = dataclasses.replace(
+        t,
+        cash_net=value(CASH_NET_COLUMN, t.cash_net),
+        gpp_net=value(GPP_NET_COLUMN, t.gpp_net),
+        cash_risked=value(CASH_RISKED_COLUMN, t.cash_risked),
+        gpp_risked=value(GPP_RISKED_COLUMN, t.gpp_risked),
+        other_net=value(OTHER_NET_COLUMN, t.other_net),
+        other_risked=value(OTHER_RISKED_COLUMN, t.other_risked),
+    )
+    betting = close.betting
+    if betting is not None:
+        betting = dataclasses.replace(
+            betting,
+            net=value(BETTING_NET_COLUMN, betting.net),
+            entered=value(BETTING_RISKED_COLUMN, betting.entered),
+            wins=value(BETTING_WINS_COLUMN, betting.wins),
+            losses=value(BETTING_LOSSES_COLUMN, betting.losses),
+            pushes=value(BETTING_PUSHES_COLUMN, betting.pushes),
+            expected_wins=value(BETTING_EXPECTED_WINS_COLUMN, betting.expected_wins),
+        )
+    guarded = WeekClose(totals, betting, value(ENDING_BANKROLL_COLUMN, close.ending_bankroll))
+    holds = {c: v for c, v in _close_cells(guarded, other_columns=other_columns).items() if c not in keep}
+    season_edits.save(season_edits.remember(record, season, label, holds))
+    return guarded
+
+
 def write_week_close(
-    client: SheetsClient, cfg: SeasonConfig, close: WeekClose, *, other_columns: bool
+    client: SheetsClient,
+    cfg: SeasonConfig,
+    close: WeekClose,
+    *,
+    other_columns: bool,
+    season: int | None = None,
+    kept: list | None = None,
 ) -> bool:
     """Writes the whole row for `close.totals.week` (B:D, F:M, and R:S when the tab has them). False when the
-    tab has no row for that week."""
+    tab has no row for that week.
+
+    With `season` and `kept` (a list), Sam's hand edits win (`season_edits`): a Season cell he changed by hand
+    is left as he typed it and added to `kept` (`season_edits.KeptEdit`) for the caller to report."""
+    if season is not None and kept is not None:
+        guarded = _guarded(client, cfg, close, other_columns=other_columns, season=season, kept=kept)
+        if guarded is None:
+            return False
+        close = guarded
     written = write_season_cash_gpp(
         client, cfg, {close.totals.week: close.totals}, other_columns=other_columns
     )

@@ -5485,8 +5485,8 @@ def _refresh_stakes_block(cfg: Config, client: SheetsClient) -> None:
         )
         return
     console.print(f"[green]OK[/green] {summary}")
-    for warning in plan.warnings:
-        console.print(f"[yellow]WARNING:[/yellow] {escape(warning)}")
+    for note in plan.warnings:  # information only: nothing is capped or blocked (Dec batch, item 3)
+        console.print(f"  {escape(note)}")
 
 
 def _opening_lines_line(ctx: SyncContext) -> str:
@@ -5575,6 +5575,10 @@ def week_close(
     _keep_dk_files_before_scoring(cfg, csv)
     _score_results_after_close(cfg)  # before the contests step: its post-mortem reads the week's scored table
     _contests_after_close(cfg, csv)
+    # The STAKES block reads the contest log and the Season tab, both of which now hold the closed week:
+    # rebuilt here so a closed sheet's block covers the same weeks as its Season tab (Week 11's said cash
+    # -24.6%, built at week new from the log through Week 10, beside a Season tab at -10.6%).
+    _refresh_stakes_block(cfg, SheetsClient(cfg.google_sheets))
     closed = _closed_week(cfg, week)
     _contest_plan_after_close(cfg, closed)
     _entered_record_warning(closed)
@@ -6108,7 +6112,8 @@ def bankroll_carry(
     Run it when Week 12 main was set up before Thanksgiving was closed; the Week 12 main close runs it first
     on its own. Reads the previous sheet and never writes it; the typed inputs (Budget, Deposited, Withdrawn,
     Weekly Budget) are this sheet's own and are never touched. The STAKES block is rebuilt when the start
-    changed.
+    changed, and that sheet's row on this sheet's Season tab ("12 Thu") is re-read from its Bankroll (a
+    Season cell you changed by hand is kept and said).
     """
     from dfs import slate_chain
 
@@ -6138,6 +6143,23 @@ def bankroll_carry(
         raise typer.Exit(code=1)
     if not _carry_from_previous(cfg, client, prev, write=not dry_run):
         raise typer.Exit(code=1)
+    if not dry_run:
+        # The sheet it carried from has its own row on this sheet's Season tab ("12 Thu"): re-read from that
+        # sheet's Bankroll, so the row stops reading $0 once Thanksgiving is closed (Sam's hand edits win).
+        try:
+            other_columns = has_other_columns(client, cfg.season)
+        except SheetsError as e:
+            console.print(f"[yellow]Season: could not read its header ({escape(str(e))}).[/yellow]")
+        else:
+            _refresh_closed_week_row(
+                cfg,
+                _client_for(cfg, prev.sheet_id),
+                client,
+                old_title=prev.title,
+                other_columns=other_columns,
+                week=prev.week,
+                key=prev.key,
+            )
 
 
 @bankroll_app.command("build-betting-ledger")
@@ -6217,7 +6239,7 @@ def bankroll_stakes(
     is touched (it refuses if its area holds anything that is not a STAKES block)."""
     from dfs.nfl_calendar import current_season
     from dfs.sheet_stakes import StakesError, compute, load_typed, read_inputs, write_stakes
-    from dfs.stakes import NOT_ADVICE
+    from dfs.stakes import NOT_ADVICE, season_differences, spend_lines
     from dfs.stakes import plan_line as stakes_plan_line
     from dfs.stakes import propose as propose_rules
 
@@ -6227,7 +6249,7 @@ def bankroll_stakes(
     try:
         title, url = client.describe()
         console.print(f"Stakes on: [bold]{title}[/bold]\n{url}\n")
-        inputs = read_inputs(client, cfg.bankroll)
+        inputs = read_inputs(client, cfg.bankroll, cfg.season)
         typed = load_typed()
         season = current_season()
         _, plan, layout = compute(cfg.stakes, typed, inputs, season)
@@ -6237,8 +6259,19 @@ def bankroll_stakes(
             console.print("\nNothing was written. Put the values you choose under [stakes] in config.toml.")
             return
         console.print(escape(stakes_plan_line(plan)))
-        for warning in plan.warnings:
-            console.print(f"[yellow]WARNING:[/yellow] {escape(warning)}")
+        proposal = propose_rules(typed, inputs.bankroll) if not typed.empty else None
+        for line in spend_lines(plan, proposal, spent=inputs.spent, largest=inputs.largest_entry):
+            console.print(escape(line.text()))
+        for note in plan.warnings:  # information only: nothing is capped or blocked
+            console.print(escape(note))
+        if inputs.season_weeks:
+            diffs = season_differences(inputs.season_weeks, typed, season)
+            console.print(
+                "Season tab against the contest log: "
+                + ("every played week matches." if not diffs else f"{len(diffs)} difference(s), Season kept:")
+            )
+            for d in diffs:
+                console.print(f"  {escape(d.line())}")
         console.print(NOT_ADVICE)
         if no_sheet:
             return
@@ -6399,12 +6432,21 @@ def _refresh_closed_week_row(
                 console.print(f"[green]OK[/green] {escape(line)}")
         before = read_season_row(target, cfg.season, week, key)
         close = read_week_close(closed, cfg.bankroll, week, key)
-        if not write_week_close(target, cfg.season, close, other_columns=other_columns):
+        kept: list = []
+        if not write_week_close(
+            target,
+            cfg.season,
+            close,
+            other_columns=other_columns,
+            season=nfl_calendar.current_season(),
+            kept=kept,
+        ):
             return
         after = read_season_row(target, cfg.season, week, key)
     except (SheetsError, ValueError, SeasonSlateRowError) as e:
         console.print(f"[yellow]Season: could not refresh {name}'s row ({e}).[/yellow]")
         return
+    _print_kept_season_edits(kept)
     changed = season_row_changes(before, after)
     if changed:
         console.print(
@@ -6413,6 +6455,13 @@ def _refresh_closed_week_row(
         )
     else:
         console.print(f"[green]OK[/green] {cfg.season.tab!r} {name} matches {old_title!r}'s Bankroll")
+
+
+def _print_kept_season_edits(kept: list) -> None:
+    """One line per Season cell Sam changed by hand and the write left alone (`season_edits`): his edits win,
+    and the difference from his Bankroll tab is said, never fixed."""
+    for edit in kept:
+        console.print(f"[yellow]{escape(edit.line())}[/yellow]")
 
 
 def _client_for(cfg: Config, sheet_id: str) -> SheetsClient:
@@ -6703,10 +6752,19 @@ def _sync_bankroll_from_csv(cfg: Config, csv: Path, *, week: int | None = None, 
         if not close:
             week_close.betting = None
             week_close.ending_bankroll = None
-        season_written = write_week_close(client, cfg.season, week_close, other_columns=other_columns)
+        kept: list = []
+        season_written = write_week_close(
+            client,
+            cfg.season,
+            week_close,
+            other_columns=other_columns,
+            season=nfl_calendar.current_season(),
+            kept=kept,
+        )
     except (SheetsError, SeasonSlateRowError) as e:
         console.print(f"[red]Could not write {cfg.season.tab!r}:[/red] {e}")
         raise typer.Exit(code=1) from e
+    _print_kept_season_edits(kept)
     if season_written:
         t = week_close.totals
         line = f"cash {t.cash_net:+.2f}, GPP {t.gpp_net:+.2f}"
