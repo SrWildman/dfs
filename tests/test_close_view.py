@@ -190,9 +190,17 @@ def test_calibration_is_overstated_when_the_shown_chance_runs_two_se_high():
     rows = [{"week": w, "shown": 0.75, "cashed": str(i % 4 == 0)} for w in (7, 8, 9) for i in range(12)]
     card = scorecard.calibration_card(rows, 9)
     assert card["status"] == scorecard.OVERSTATED and card["gap"] == pytest.approx(0.75 - 9 / 36, abs=1e-4)
-    fair = [{"week": w, "shown": 0.5, "cashed": str(i % 2 == 0)} for w in (7, 8, 9) for i in range(12)]
-    assert scorecard.calibration_card(fair, 9)["status"] == scorecard.PROVEN
     assert scorecard.calibration_card([], 9)["status"] == scorecard.NEW
+
+
+def test_calibration_says_within_noise_until_it_could_see_a_five_point_gap():
+    """December batch A item 4: 36 fair builds are not proof; "Proven" waits until a 5-point gap would stand
+    out at 2 SE (400 builds at a 50% cash rate). Overstated is unchanged."""
+    assert scorecard.detect_n(0.5) == 400 and scorecard.detect_n(0.42) == 390
+    fair = [{"week": w, "shown": 0.5, "cashed": str(i % 2 == 0)} for w in (7, 8, 9) for i in range(12)]
+    assert scorecard.calibration_card(fair, 9)["status"] == "Within noise (n=36)"
+    many = [{"week": w, "shown": 0.5, "cashed": str(i % 2 == 0)} for w in range(1, 10) for i in range(45)]
+    assert scorecard.calibration_card(many, 9)["status"] == scorecard.PROVEN  # 405 builds
 
 
 def test_the_four_cards_in_order():
