@@ -1023,6 +1023,7 @@ def test_dropping_the_entries_file_recognises_its_lineups_and_tiers_the_spend(ma
             "label": "Record these entries",
             "command": "dfs entries record",
             "values": {"csv": str(downloads / "DKEntries.csv")},
+            "direct": True,  # runs from the drop card, which shows it running and then its result
         }
     ]
     tiers = got["tiers"]

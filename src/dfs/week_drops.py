@@ -18,7 +18,9 @@ is accepted, and how it is checked:
   saved into the Downloads folder (`[contests] downloads_dir`), where `dfs entries record` and
   `dfs week close` already look, under its own name (a number is added rather than overwrite anything).
   Files are never deleted and nothing here runs a command: the page shows what was recognised and offers the
-  matching command to run.
+  matching command to run. The entries file's **Record these entries** runs at once from the drop card (the
+  served page's job runner), says it is running, then its one-line result (`record_line`: "10 lineups
+  recorded · 2 changed since the last record") or the error, and the status lines refresh after it.
 
 For the entries file the page also shows the **spend so far by tier** (`contest_tiers`) against the week's
 plan, so what is over can still be withdrawn before lock.
@@ -62,7 +64,7 @@ class Dropped:
     kind: str  # entries | history | standings
     saved: Path
     summary: list[str]
-    runs: list[dict[str, Any]] = field(default_factory=list)  # {"label", "command", "values"}
+    runs: list[dict[str, Any]] = field(default_factory=list)  # {"label", "command", "values"[, "direct"]}
     tiers: dict[str, Any] | None = None
     warnings: list[str] = field(default_factory=list)
 
@@ -332,6 +334,9 @@ def receive(
                     "label": "Record these entries",
                     "command": "dfs entries record",
                     "values": {"csv": str(target)},
+                    # runs at once from the drop card, which shows it running and then its result line
+                    # (`record_line`); the other runs open the run form first
+                    "direct": True,
                 }
             ]
         elif kind == "history":
@@ -363,6 +368,39 @@ def receive(
         target.unlink(missing_ok=True)
         raise
     return Dropped(kind, target, summary, runs, tiers, warnings)
+
+
+RECORD_COMMAND = "dfs entries record"
+
+
+def record_line(season: int, week: int, path: Path | None = None) -> str | None:
+    """The one line a Record shows when it is done (December batch item 3): `10 lineups recorded · 2 changed
+    since the last record`, from the week's saved versions (`entered.versions`, oldest first). None when the
+    week has no record."""
+    versions = entered.versions(season, week, path)
+    if not versions:
+        return None
+    last = versions[-1]
+    n = len(last.lineups)
+    head = f"{n} lineup{'s' if n != 1 else ''} recorded"
+    if len(versions) < 2:
+        return f"{head} · the first record this week"
+    changed = [ln for ln in entered.changes(versions[-2], last) if not ln.rstrip().endswith(": unchanged")]
+    k = len(changed)
+    return f"{head} · {k if k else 'none'} changed since the last record"
+
+
+def job_result(season: int, week: int) -> Any:
+    """`week_jobs.JobRunner`'s result hook for the served page: a finished `dfs entries record` (not a dry
+    run) says what it recorded; every other job keeps its own last line."""
+
+    def result(job: Any) -> str | None:
+        words = str(job.command).split()
+        if job.returncode != 0 or " ".join(words[:3]) != RECORD_COMMAND or "--dry-run" in words:
+            return None
+        return record_line(season, week)
+
+    return result
 
 
 def default_downloads(configured: str | None) -> Path:

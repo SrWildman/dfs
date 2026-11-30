@@ -234,6 +234,15 @@ def _pts(lo: float, hi: float) -> str:
     return f"{lo:.1f}" if abs(hi - lo) < 0.05 else f"{lo:.1f}-{hi:.1f}"
 
 
+NO_DOUBLE_UPS = "No double-ups on this slate"  # December batch item 5: not "no standings (download them)"
+
+
+def no_double_ups(c: Mapping | None) -> bool:
+    """True when the closed week (or slate) had no double-up entry at all (`du_entered` 0), so a missing line
+    is not a missing download. A `close` input saved before `du_entered` existed says nothing: False."""
+    return bool(c) and "du_entered" in c and not int(c.get("du_entered") or 0)
+
+
 def week_line(c: Mapping | None) -> str:
     """The Close view's first line (and the review's headline), plain text."""
     if not c:
@@ -244,7 +253,8 @@ def week_line(c: Mapping | None) -> str:
     tail = f"week net {_money(float(net))}" if net is not None else ""
     cash = c.get("cash")
     if not cash:
-        return " · ".join(x for x in ("No double-up standings for this week, so no line", tail) if x)
+        head = NO_DOUBLE_UPS if no_double_ups(c) else "No double-up standings for this week, so no line"
+        return " · ".join(x for x in (head, tail) if x)
     lo, hi = cash["points_lo"], cash["points_hi"]
     head = f"Cash lineup{'s' if abs(hi - lo) >= 0.05 else ''} {_pts(lo, hi)} pts"
     if cash.get("line_lo") is not None:

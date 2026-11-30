@@ -402,13 +402,20 @@ def pivot_html(p: ina.Pivot, by: str, inp: WeekInputs) -> str:
     return pn(p.name, p.team, pid) + e(rest) + add
 
 
+def inactives_title(inp: WeekInputs) -> str:
+    """`Sunday inactives and pivots`, with the slate's own lock day (`week_today.slate_days`)."""
+    from dfs import week_today
+
+    return f"{week_today.slate_days(inp.edge).name('lock')} inactives and pivots"
+
+
 def inactives_section(inp: WeekInputs) -> Section:
     trust = TRUST["inactives"]
     sources, where = inactive_sources(inp)
     if not inp.edge:
         return Section(
             "inactives",
-            "Sunday inactives and pivots",
+            inactives_title(inp),
             not_run("Nothing is synced", say="sync", command="dfs sync"),
             trust,
             ran=False,
@@ -416,7 +423,7 @@ def inactives_section(inp: WeekInputs) -> Section:
     if not sources:
         return Section(
             "inactives",
-            "Sunday inactives and pivots",
+            inactives_title(inp),
             not_run(
                 "No entered lineups yet: record them at lock (or the Cockpit reads the Lineups tab on the "
                 "next "
@@ -488,7 +495,7 @@ def inactives_section(inp: WeekInputs) -> Section:
 
     return Section(
         "inactives",
-        "Sunday inactives and pivots",
+        inactives_title(inp),
         "".join(body),
         trust,
         asof=f"as of the sync {week_today.when(inp.now, stamp)}" if stamp else "",

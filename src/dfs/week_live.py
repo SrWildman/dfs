@@ -427,6 +427,10 @@ function openForm(command, values, note) {
   const vals = Object.assign({}, weekly ? weekly.defaults : {}, fromCmd, values || {});
   for (const b of $$('#run-menu button')) b.classList.toggle('on', b.dataset.command === path);
   const form = $('#run-form'); form.replaceChildren(); form.hidden = false;
+  // the run panel is a view of its own (More > Run a command): a form opened from another view (a drop's
+  // Close the week, This week's Close) shows that view, so it is never filled in out of sight
+  const panel = form.closest('section');
+  if (panel && panel.offsetParent === null && window.dfsViews) window.dfsViews.show('run');
   const h = el('h4', null, weekly ? weekly.label : path); h.title = spec.help; form.append(h);
   const first = (t) => { const m = String(t || '').match(/^.*?(?:[.:;](?=\s)|\s--\s|$)/); return (m ? m[0] : t).replace(/[\s:;-]+$/, '').slice(0, 160); };
   form.append(el('p', 'when', (weekly ? weekly.when + ' · ' : '') + first(spec.label || spec.help)));
@@ -544,10 +548,12 @@ async function loadHistory() {
    draws the same state again. */
 const ACT = new Map();   // key -> {state: 'running' | 'done' | 'failed', label, opt, started, ended, line, link}
 const actKey = (b) => b.matches('button.runbtn') ? 'run:' + b.dataset.command
+  : b.matches('button.dropbtn') ? 'drop:' + b.dataset.drop
   : b.matches('button.lockbtn') ? 'lock:' + b.dataset.row : b.dataset.key ? 'dec:' + b.dataset.key : null;
 function actNodes(key) {
   const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)], q = CSS.escape(id);
   if (kind === 'run') return $$('button.runbtn[data-command="' + q + '"]');
+  if (kind === 'drop') return $$('button.dropbtn[data-drop="' + q + '"]');
   if (kind === 'lock') return $$('[data-row="' + q + '"]:is(button.lockbtn, .answered)');
   return $$('button[data-key="' + q + '"]:is(.opt, .undo, .pivot), .answer[data-key="' + q + '"]');
 }
@@ -727,9 +733,18 @@ async function upload(file) {
     for (const w of j.warnings) card.append(el('div', 'bad', w));
     if (j.tiers) card.append(tierTable(j.tiers));
     for (const run of j.runs) {
-      const b = el('button', 'primary', run.label); b.style.marginRight = '8px';
-      b.onclick = () => openForm(run.command, run.values, 'From your drop: ' + j.name);
-      card.append(b);
+      const b = el('button', 'primary', run.label); b.type = 'button'; b.style.marginRight = '8px';
+      if (run.direct) {
+        /* December batch item 3: the entries file's Record runs here, says it is running, then its one
+           line ("10 lineups recorded · 2 changed since the last record") or the error; the job's end
+           refreshes the sections, so the status line's Entered fact follows */
+        b.classList.add('dropbtn'); b.dataset.drop = j.name + ':' + run.command;
+        b.onclick = () => { if (!act.running(actKey(b))) startJob(run.command, run.values, actKey(b)); };
+        const box = el('span', 'opts'); box.append(b); card.append(box);
+      } else {
+        b.onclick = () => openForm(run.command, run.values, 'From your drop: ' + j.name);
+        card.append(b);
+      }
     }
   } catch (e) { card.replaceChildren(el('div', 'bad', file.name + ': ' + e.message)); }
 }

@@ -16,8 +16,8 @@ and they exist. Nothing on this screen asks him to record them.
 
 **The baseline** (`baseline`; Sam, 2026-11-17): the newest `lineups suggest` round his lineups came from (8 or
 more of 9 players in one of its builds, `entered.py`'s rule); none from a build, the latest round; no build
-this week, Saturday 9:00 pm ET. The spec said "the latest round": Week 9's latest was a Sunday 12:11 pm
-rebuild, 14 minutes after Pickens went OUT, and it hid him.
+this week, 9:00 pm ET the night before the slate's day (`Baseline.since`). The spec said "the latest round":
+Week 9's latest was a Sunday 12:11 pm rebuild, 14 minutes after Pickens went OUT, and it hid him.
 
 **A live problem is never hidden** (Sam, 2026-11-17): a player in one of those lineups, the Default cash
 lineup or the pool whose CURRENT status is OUT, IR, Doubtful or Questionable is a row whatever time his status
@@ -143,6 +143,15 @@ def state(now: datetime, kickoffs: Sequence[datetime], closed: datetime | None) 
 class Baseline:
     at: datetime
     label: str  # "since the build your lineups came from (round 3, Sat 2:51 pm)"
+    round: int | None = None  # the build round it is, None for the night before the slate (no build)
+
+    @property
+    def since(self) -> str:
+        """`since your build`, or `since Wed night` (the night before the slate's own day, no build): the
+        baseline in words, with no hard-coded day (December batch item 1)."""
+        if self.round is not None:
+            return "since your build"
+        return f"since {self.at.astimezone(EASTERN):%a} night"
 
 
 MATCH_MIN = (
@@ -192,11 +201,12 @@ def baseline(
     found = [n for names in lineups if (n := source_round(names, rounds)) is not None]
     if found:
         n = max(found)
-        return Baseline(at[n], f"since the build your lineups came from (round {n}, {when(at[n])})")
+        return Baseline(at[n], f"since the build your lineups came from (round {n}, {when(at[n])})", n)
     if at:
         n = max(at)
-        return Baseline(at[n], f"since your last build (round {n}, {when(at[n])})")
-    return Baseline(saturday_night(first_kickoff, now), "since Saturday 9:00 pm ET (no build this week)")
+        return Baseline(at[n], f"since your last build (round {n}, {when(at[n])})", n)
+    night = saturday_night(first_kickoff, now)
+    return Baseline(night, f"since {night:%A} 9:00 pm ET (no build this week)")
 
 
 # -- netting changes.csv ------------------------------------------------------------------------------------

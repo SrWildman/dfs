@@ -32,6 +32,64 @@ DAY_THEME = {
 
 MAX_STEPS = 5
 
+# -- the slate's own days (December batch item 1) ------------------------------------------------------------
+# The day views are Build / Lock / Close, each with the slate's own day, so no line on the page says
+# "Saturday" on a Thanksgiving slate. Lock is the day of the slate's first kickoff (Eastern); Build the day
+# before it; Close the day the week is closed: Tuesday on the main slate (the NFL week rolls over then and Sam
+# runs `dfs week close` after Monday night), the day after its last game on a secondary slate.
+
+SHORT_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+VIEW_WORDS = {"build": "Build", "lock": "Lock", "close": "Close"}
+
+
+@dataclass(frozen=True)
+class SlateDays:
+    build: int  # weekdays, 0 = Monday
+    lock: int
+    close: int
+
+    def day(self, view: str) -> int:
+        return {"build": self.build, "lock": self.lock, "close": self.close}[view]
+
+    def name(self, view: str) -> str:
+        """`Saturday` for the main slate's build day, `Wednesday` on Thanksgiving's."""
+        return DAY_NAMES[self.day(view)]
+
+    def short(self, view: str) -> str:
+        return SHORT_DAYS[self.day(view)]
+
+    def tab(self, view: str) -> str:
+        """The day view's label: `Sat · Build`, `Thu · Lock`."""
+        return f"{self.short(view)} · {VIEW_WORDS[view]}"
+
+
+def own_publishes(gpp: bool = False) -> str:
+    """When ownership usually publishes, for a "not out yet" line: TFFB's main-slate days (double-up
+    ownership Thursday to Friday, GPP Friday or Saturday); on a secondary slate no day is named, since its
+    schedule is its own."""
+    from dfs import slate
+
+    if not slate.is_main():
+        return "before the slate locks"
+    return "~Fri/Sat" if gpp else "usually Thursday to Friday"
+
+
+def slate_days(edge: list[dict] | None = None) -> SlateDays:
+    """The running slate's Build / Lock / Close days (`slate.py` says which slate): from its kickoffs in
+    `edge` (the page's EdgeRaw rows), else from its key alone (Sunday on the main slate, its own day on a
+    secondary one). Pure apart from reading the active slate's key."""
+    from zoneinfo import ZoneInfo
+
+    from dfs import slate
+
+    eastern = ZoneInfo(kickoff.KICKOFF_TIMEZONE)
+    parsed = (kickoff.parse_kickoff(r.get("GameStart")) for r in edge or [])
+    starts = sorted(k.astimezone(eastern) for k in parsed if k is not None)
+    main = slate.is_main()
+    lock = starts[0].weekday() if starts else (SUN if main else slate.DAYS[slate.current()])
+    close = TUE if main else ((starts[-1].weekday() if starts else lock) + 1) % 7
+    return SlateDays((lock - 1) % 7, lock, close)
+
 
 @dataclass(frozen=True)
 class StepSpec:
@@ -79,6 +137,16 @@ _TRADES = StepSpec(
     "dfs season trades --league <league>",
     "The trade finder's top ideas for one league (or say 'find me trades for A, B, C and D').",
 )
+# Season-long trades are done for the year (Sam, 2026-11-28): the page neither lists the trade finder's step
+# nor shows its ideas (`week_page.season_section`). Waivers are unchanged. True brings both back.
+SEASON_TRADES = False
+_SEASON_SYNC = StepSpec(
+    "season sync",
+    "dfs season sync",
+    "Your season-long leagues: odds, this week's lineup alerts and the free move.",
+)
+# midweek, the trade finder's place goes to the season sync (its lineup alerts before the week's games)
+_MIDWEEK = [_SYNC_WED, _PICKUPS, _TRADES if SEASON_TRADES else _SEASON_SYNC, _PLAN]
 
 PLANS: dict[int, list[StepSpec]] = {
     MON: [
@@ -95,7 +163,7 @@ PLANS: dict[int, list[StepSpec]] = {
         StepSpec(
             "season sync",
             "dfs season sync",
-            "Your season-long leagues: odds, this week's lineup alerts, the free move and the top ideas.",
+            "Your season-long leagues: odds, this week's lineup alerts and the free move.",
         ),
     ],
     TUE: [
@@ -108,13 +176,13 @@ PLANS: dict[int, list[StepSpec]] = {
         StepSpec(
             "season sync",
             "dfs season sync",
-            "Your season-long leagues: odds, lineup alerts, the free move and the top ideas.",
+            "Your season-long leagues: odds, lineup alerts and the free move.",
         ),
         _PICKUPS,
     ],
-    WED: [_SYNC_WED, _PICKUPS, _TRADES, _PLAN],
-    THU: [_SYNC_WED, _PICKUPS, _TRADES, _PLAN],
-    FRI: [_SYNC_WED, _PICKUPS, _TRADES, _PLAN],
+    WED: list(_MIDWEEK),
+    THU: list(_MIDWEEK),
+    FRI: list(_MIDWEEK),
     SAT: [
         _SYNC_SAT,
         _PLAN,

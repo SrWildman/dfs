@@ -3,6 +3,7 @@ the real builder end to end (it prints and writes, rounds and `--iterate`, the c
 ones that check only what the command does around it hand it one real report built once per session
 (`builder_helpers.stub_builder`)."""
 
+import re
 import sys
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -259,4 +260,11 @@ def test_the_saved_round_keeps_the_calibrated_cash_percent_as_p_cash_shown(cfg, 
     assert all("p_cash_shown" not in b.metrics for b in rnd.builds if b.kind == "gpp")
     assert all(b.metrics.get("p_cash") != 0.42 for b in rnd.builds if b.kind == "cash")
     assert rnd.cash_core["default"]["band"]["word"] == "under"
-    assert "42%" not in out and "Default cash lineup:" in out
+    # never printed, checked where it would show: the cash build's header line and the Default's band line
+    # (not the whole output: a phase time's share or an ownership sum can read "42%" by chance)
+    lines = out.splitlines()
+    default = next(ln for ln in lines if ln.startswith("Default cash lineup:"))
+    cash_heads = [ln for ln in lines if re.match(r"Build \d+\s+CASH\b", ln)]
+    assert cash_heads, out
+    for line in [default, *cash_heads]:
+        assert "42%" not in line and "Cash %" not in line, line

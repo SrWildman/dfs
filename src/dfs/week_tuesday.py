@@ -99,7 +99,11 @@ def decided_html(c: dict) -> str:
         + "</div>"
         if rows
         else '<div class="sec-b">'
-        + note("No double-up standings for this week, so nothing to separate cashers from the rest.")
+        + note(
+            close_view.NO_DOUBLE_UPS + "."
+            if close_view.no_double_ups(c)
+            else "No double-up standings for this week, so nothing to separate cashers from the rest."
+        )
         + "</div>"
     )
     return card(DECIDED_ID, "What decided it", body, sub="the players who split cashers from the rest")

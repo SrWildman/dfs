@@ -11,6 +11,7 @@ Skipped where an engine is not installed, as on CI. Nothing here touches a real 
 
 from __future__ import annotations
 
+import os
 import time
 
 import pytest
@@ -22,13 +23,21 @@ pytestmark = [pytest.mark.browser, pytest.mark.slow]
 pytest.importorskip("playwright.sync_api")
 
 FRAME_LIMIT_MS = 200
+# Under xdist (`pytest -n 6`) five other workers share the CPU, and one software-rasterised frame now and then
+# passes 200 ms with no page work in it (250 ms seen, December batch item 7). There, and only there, a frame
+# over the limit is allowed `XDIST_SPIKES` times, each under `XDIST_CEILING_MS`: the freeze this test exists
+# for was 2.4 s (Chromium) and 11 s (Firefox), and a page that misses the limit on every write would still
+# fail. A serial run keeps the plain rule: no frame over 200 ms.
+XDIST_SPIKES = 2
+XDIST_CEILING_MS = 2 * FRAME_LIMIT_MS
 SHEET_LATENCY_S = 0.15  # each sheet read or write: a write is read, write, read back (about 0.45 s)
 
 # Installed before the clicks: the longest gap between two animation frames (and Chromium's longest task).
 PROBE = """(() => {
-  const m = {gap: 0, long: 0, frames: 0}; let last = performance.now();
+  const m = {gap: 0, long: 0, frames: 0, over: []}; let last = performance.now();
   const tick = (t) => {
-    m.gap = Math.max(m.gap, t - last); last = t; m.frames++; if (!m.stop) requestAnimationFrame(tick);
+    const g = t - last; m.gap = Math.max(m.gap, g); if (g > %LIMIT%) m.over.push(Math.round(g));
+    last = t; m.frames++; if (!m.stop) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   try {
@@ -36,7 +45,16 @@ PROBE = """(() => {
       .observe({type: 'longtask', buffered: false});
   } catch (e) {}
   window.__frames = m;
-})()"""
+})()""".replace("%LIMIT%", str(FRAME_LIMIT_MS))
+
+
+def frames_ok(m: dict, under_xdist: bool) -> tuple[bool, str]:
+    """Whether the frames measured pass, and why not (see `XDIST_SPIKES`)."""
+    over = list(m.get("over") or [])
+    why = f"frames over {FRAME_LIMIT_MS} ms: {over} (longest task {m.get('long', 0):.0f} ms)"
+    if not under_xdist:
+        return not over, why
+    return len(over) <= XDIST_SPIKES and all(g <= XDIST_CEILING_MS for g in over), why
 
 
 BOARD_IDS = "[...new Set([...document.querySelectorAll('#board .seg[data-id]')].map(s => s.dataset.id))]"
@@ -106,8 +124,8 @@ def test_quick_pool_clicks_all_land_without_freezing_the_page(browser, big):
     # longest long task is reported, not asserted: in headless Chromium, which rasterises in software, the
     # first paint of the board after the pointer reaches it is a ~120 ms browser frame with no page work in it
     # (traced), and it passes 200 ms when the machine is loaded by a parallel test run.
-    longest = f"longest task {m['long']:.0f} ms"
-    assert m["gap"] <= FRAME_LIMIT_MS, f"a frame froze for {m['gap']:.0f} ms ({longest})"
+    ok, why = frames_ok(m, under_xdist=bool(os.environ.get("PYTEST_XDIST_WORKER")))
+    assert ok, why
     assert pg.locator(".toast.bad").count() == 0
     ctx.close()
     assert errors == []
@@ -132,3 +150,14 @@ def test_a_click_while_the_refresh_after_a_write_runs_still_lands(browser, big):
     names = {r["Id"]: r["Name"] for r in big.rows}
     assert big.pool(names[a]) == "GPP" and big.pool(names[b]) == "Cash"
     ctx.close()
+
+
+def test_the_frame_rule_allows_a_spike_under_load_but_never_a_freeze():
+    """The rule itself, no browser: a serial run allows no frame over 200 ms; under xdist two short spikes
+    pass, a real freeze (Week 11's 2.4 s) or a page that is slow on every write does not."""
+    assert frames_ok({"over": []}, under_xdist=False)[0]
+    assert not frames_ok({"over": [250]}, under_xdist=False)[0]
+    assert frames_ok({"over": [250]}, under_xdist=True)[0]
+    assert frames_ok({"over": [250, 310]}, under_xdist=True)[0]
+    assert not frames_ok({"over": [2400]}, under_xdist=True)[0]
+    assert not frames_ok({"over": [250, 260, 270]}, under_xdist=True)[0]

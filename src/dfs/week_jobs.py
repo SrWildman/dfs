@@ -148,10 +148,11 @@ class Weekly:
 
 
 # Sam's standard week, in the day's order (Plan O item 1b). The options up front are the ones his weekly
-# shortcuts use (docs/SHORTCUTS.md): `sync --live` on Sunday, the late swap's ESPN injury refresh and
-# `--field auto`, `week close --research`, an entries file by hand.
+# shortcuts use (docs/SHORTCUTS.md): `sync --live` on game day, the late swap's ESPN injury refresh and
+# `--field auto`, `week close --research`, an entries file by hand. `{build}`, `{lock}` and `{close}` in a
+# `when` are the slate's own days (`week_today.slate_days`; `panel` fills them in).
 WEEKLY: tuple[Weekly, ...] = (
-    Weekly("Sync", "dfs sync", "Saturday, and after any news", ("live", "props")),
+    Weekly("Sync", "dfs sync", "{build}, and after any news", ("live", "props")),
     Weekly("Contest plan", "dfs contests plan", "before entering", ("budget",)),
     Weekly("Build me lineups", "dfs lineups suggest", "after the sync", ("iterate", "round_", "cash", "gpp")),
     Weekly(
@@ -163,19 +164,19 @@ WEEKLY: tuple[Weekly, ...] = (
     Weekly(
         "Late swap",
         "dfs lineups late-swap",
-        "Sunday, before the late games",
+        "{lock}, before the late games",
         ("refresh_injuries", "field", "state"),
         (("refresh_injuries", True),),
     ),
     Weekly(
         "Inactives check",
         "dfs plays",
-        "Sunday, after inactives",
+        "{lock}, after inactives",
         ("inactives", "position"),
         (("inactives", True),),
     ),
     Weekly("Season sync", "dfs season sync", "any day", ("league", "no_sheet")),
-    Weekly("Close the week", "dfs week close", "Monday", ("csv", "research"), (("research", True),)),
+    Weekly("Close the week", "dfs week close", "{close}", ("csv", "research"), (("research", True),)),
 )
 
 # A short label per option name, where the command's own help is a sentence (the full help is the tooltip).
@@ -217,7 +218,7 @@ SHORT_LABELS = {
     "league": "League (blank: all)",
     "all_leagues": "Every league",
     "open_search": "Leave out the buy-list ideas",
-    "research": "Then run Monday's studies",
+    "research": "Then run the close's studies",
     "yes": "Skip the confirmation",
     "output": "File to write",
     "write": "Also write the upload file",
@@ -255,7 +256,11 @@ def panel(known: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """The run panel: the weekly buttons (each with its options up front and its defaults), then every other
     command, then the advanced ones. A weekly button whose command is not registered is left out (a renamed
     command fails `tests/test_week_jobs`'s check, not the page)."""
+    from dfs import week_today
+
     known = known or forms()
+    days = week_today.slate_days()
+    words = {k: days.name(k) for k in ("build", "lock", "close")}
     weekly = []
     for w in WEEKLY:
         spec = known.get(w.command)
@@ -266,7 +271,7 @@ def panel(known: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
             {
                 "label": w.label,
                 "command": w.command,
-                "when": w.when,
+                "when": w.when.format(**words),
                 "common": [n for n in w.common if n in names],
                 "defaults": {k: v for k, v in w.defaults if k in names},
                 "tip": spec["help"],
@@ -367,6 +372,7 @@ class JobRunner:
         week_is_closed: Callable[[], bool] = lambda: False,
         log: Callable[[str], None] = lambda line: None,
         on_done: Callable[[Job], None] = lambda job: None,
+        result: Callable[[Job], str | None] = lambda job: None,
         cwd: Path | None = None,
         python: str | None = None,
         history_path: Path | None = None,
@@ -375,6 +381,7 @@ class JobRunner:
         self.week_is_closed = week_is_closed
         self.log = log
         self.on_done = on_done
+        self.result = result  # a finished job's one-line result, added as its last line (`_finish`)
         self.cwd = cwd or paths.REPO_ROOT
         self.python = python or sys.executable
         self._history_path = history_path
@@ -449,6 +456,15 @@ class JobRunner:
 
     def _finish(self, job: Job, code: int) -> None:
         job.returncode = code
+        # The one-line result (`result`, e.g. "10 lineups recorded · 2 changed since the last record") goes in
+        # as the job's last line before it ends, so the button that ran it shows it (the client's `last`).
+        try:
+            line = self.result(job)
+        except Exception as exc:  # noqa: BLE001 - a result line never fails a job
+            line = None
+            self.log(f"job result failed: {type(exc).__name__}")
+        if line:
+            job.add(line)
         # History first, then `done`: whoever sees the job end (the page reloading "Recent runs", a test) must
         # find its line already written. The other order left a window where a finished job was not listed.
         self._remember(job)

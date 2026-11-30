@@ -677,13 +677,16 @@ def progress(inp: WeekInputs, pool: dict[str, str]) -> list[Step]:
     closed = week_closed(inp)
     if closed is not None:
         done["Close"] = f"done {day_label(now, closed)}"
+    from dfs import week_today
+
+    days = week_today.slate_days(inp.edge)  # the slate's own days, never a hard-coded Sunday
     todo = {
         "Pool": "0 players",
         "Contest plan": "not yet",
         "Builds": "not yet",
         "Entries recorded": "at lock",
-        "Late swap": "Sunday",
-        "Close": "Monday",
+        "Late swap": days.name("lock"),
+        "Close": days.name("close"),
     }
     saved = {
         "Contest plan": plan_at,

@@ -401,13 +401,14 @@ def tier_plan_html(inp: WeekInputs) -> str:
         "(<code>dfs contests plan</code> reads it from the Bankroll tab) or type it on the live page.</p>"
     )
     day = inp.now.astimezone().weekday()
+    days = week_today.slate_days(inp.edge)  # the slate's own build and lock days
     reminder = ""
-    if day == 5:
-        reminder = "Saturday: set the plan before you build, and enter against it."
-    elif day == 6:
+    if day == days.build:
+        reminder = f"{days.name('build')}: set the plan before you build, and enter against it."
+    elif day == days.lock:
         reminder = (
-            "Sunday morning: check the lobby for late-released small fields and for overlay (a guaranteed "
-            "contest under ~80% full within 2 hours of lock)."
+            f"{days.name('lock')} morning: check the lobby for late-released small fields and for overlay (a "
+            "guaranteed contest under ~80% full within 2 hours of lock)."
         )
     return (
         "<h4>This week's plan, by tier</h4>"
@@ -846,11 +847,11 @@ def sunday_section(inp: WeekInputs) -> Section:
     trust = TRUST["sunday"]
     guard = (
         "Yes: `dfs sync --live` merges and never blanks a started player's numbers, so it is safe to run "
-        "any time on Sunday."
+        "any time on game day."
         if sync_guard_merged()
         else "Not confirmed. Plan C's guard (a game-day sync never wipes data) is not merged, so "
-        "`dfs sync --live` can still blank started players' numbers: until then, treat Sunday's "
-        "projections as Saturday's."
+        "`dfs sync --live` can still blank started players' numbers: until then, treat game day's "
+        "projections as the build's."
     )
     guard_html = f"<p><b>Safe game-day sync:</b> {rich(guard)}</p>"
     swap = inp.late_swap
@@ -860,7 +861,7 @@ def sunday_section(inp: WeekInputs) -> Section:
         what = "Late swap has not run this week" if swap else "No late-swap run is saved"
         return Section(
             "sunday",
-            "Sunday",
+            week_today.slate_days(inp.edge).name("lock"),
             not_run(
                 what,
                 say="late swap",
@@ -901,7 +902,8 @@ def sunday_section(inp: WeekInputs) -> Section:
         guard_html,
         note("The Cockpit tab holds the SWAP / LOOK / FILL cues for the same run."),
     ]
-    return Section("sunday", "Sunday", "".join(body), trust, asof=week_today.when(inp.now, at))
+    title = week_today.slate_days(inp.edge).name("lock")  # "Sunday", or the slate's own day
+    return Section("sunday", title, "".join(body), trust, asof=week_today.when(inp.now, at))
 
 
 _EMPTY_SLOT = re.compile(r"^SWAP (\S+) \(empty\): nobody in this slot(?: -> (.*))?$")
@@ -984,7 +986,7 @@ def season_section(inp: WeekInputs) -> Section:
                 f"<h5>Top pickups and bids {_chip('season_pickups')}</h5>"
                 + bullets([e(p) for p in lg["pickups"]])
             )
-        if lg.get("ideas"):
+        if lg.get("ideas") and week_today.SEASON_TRADES:  # trades are done for the year (Sam, 2026-11-28)
             parts.append(
                 f"<h5>Trade finder, top 3 {_chip('season_trades')}</h5>"
                 + bullets([e(i) for i in lg["ideas"]])
@@ -1176,10 +1178,12 @@ def tools_html(inp: WeekInputs, tools: list[week_tools.Tool]) -> str:
             + f'</div><p class="note">{e(log_line)}</p>'
         )
     groups = []
+    days = week_today.slate_days(inp.edge)
     for group in week_tools.DAY_GROUPS:
         in_group = [t for t in tools if t.group == group]
         if not in_group:
             continue
+        label = week_tools.group_label(group, days)
         rows = []
         for t in in_group:
             says = "<br>".join(code('"' + s + '"', "say") for s in t.says) or '<span class="dim">-</span>'
@@ -1197,10 +1201,10 @@ def tools_html(inp: WeekInputs, tools: list[week_tools.Tool]) -> str:
         )
         if group == week_tools.REFERENCE:
             groups.append(
-                f"<details><summary><h4>{e(group)} ({len(in_group)})</h4></summary>{body}</details>"
+                f"<details><summary><h4>{e(label)} ({len(in_group)})</h4></summary>{body}</details>"
             )
         else:
-            groups.append(f"<h4>{e(group)}</h4>{body}")
+            groups.append(f"<h4>{e(label)}</h4>{body}")
     return (
         '<section class="card" id="tools"><div class="card-head"><h2>Your tools</h2></div>'
         '<p class="note">Generated from the CLI and docs/SHORTCUTS.md, so it lists every command and every '
@@ -1645,7 +1649,7 @@ def unknowns_into_sunday(sunday: Section, unknowns: Section) -> Section:
     build), which used to be a section of its own."""
     return Section(
         sunday.id,
-        "Sunday and the unknowns",
+        f"{sunday.title} and the unknowns",  # the slate's lock day: "Sunday", "Thursday"
         sunday.body + "<h4>Questionable, Doubtful and OUT</h4>" + unknowns.body,
         sunday.trust,
         ran=sunday.ran or unknowns.ran,

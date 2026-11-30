@@ -15,7 +15,7 @@ import json
 import re
 
 from dfs import week_board as wb
-from dfs import week_charts, week_explorer, week_plays
+from dfs import week_charts, week_explorer, week_plays, week_today
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import add_button, caption, chip_html, how_html
 from dfs.week_plays import POSITIONS, num
@@ -741,7 +741,7 @@ def role_chips(r: wb.BoardRow, practice: str = "") -> str:
 
 def own_td(value: float | None, pending: bool, chalk: float = wb.CHALK) -> str:
     if pending:
-        return '<td class="n dim" title="ownership publishes ~Fri/Sat">-</td>'
+        return f'<td class="n dim" title="ownership publishes {week_today.own_publishes(gpp=True)}">-</td>'
     if value is None:
         return '<td class="n">-</td>'
     hot = " hot" if value >= chalk else ""
@@ -855,7 +855,7 @@ def board_html(
             )
         body.append("</tbody>")
     pending = (
-        f'<p class="flag">{e(week_plays.OWN_NOT_OUT[0].upper() + week_plays.OWN_NOT_OUT[1:])}: the ownership '
+        f'<p class="flag">Ownership publishes {e(week_today.own_publishes(gpp=True))}: the ownership '
         "columns fill then.</p>"
         if b.cash_pending or b.gpp_pending
         else ""
@@ -924,7 +924,8 @@ def charts_html(edge: list[dict] | None, ownership_out: bool) -> str:
     elif value:
         parts.append(
             '<section class="card" id="leverage-map"><div class="card-head"><h2>Leverage map</h2></div>'
-            '<p class="dim">Appears once GPP ownership publishes (~Fri/Sat).</p></section>'
+            '<p class="dim">Appears once GPP ownership publishes '
+            f"({week_today.own_publishes(gpp=True)}).</p></section>"
         )
     return "".join(parts)
 

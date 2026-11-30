@@ -47,7 +47,6 @@ TOTAL_MOVED = 2.0  # a game total that moved this far since the opening snapshot
 LINE_MOVED = 1.0  # a total or spread that moved this far since the last sync is listed
 CALPTS_MOVED = 2.0  # a CalPts move this large since the last sync is listed
 MATTERS = 5.0  # ...for a player whose CalPts is at least this on either side (or who is yours): no backups
-OWN_NOT_OUT = "ownership publishes ~Fri/Sat"
 FADE = "FADE↓"
 SHADOW_TOKENS = ("Proj ▼", "USAGE↓")  # shown apart, as shadow signals
 STARTERS = {
