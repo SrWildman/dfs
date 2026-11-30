@@ -1970,6 +1970,45 @@ def setup_native_lookups(
         raise typer.Exit(code=1) from e
 
 
+@setup_app.command("header-lookups", short_help="Rewrite the hand-typed VLOOKUP column numbers by header.")
+def setup_header_lookups(
+    sheet_id: str = typer.Option(
+        None, "--sheet-id", help="Rewrite a different sheet -- template first, then live."
+    ),
+) -> None:
+    """Rewrite the sheet's hand-built VLOOKUPs that carry a typed column number (PlayerPoolRaw's Pts, Ceil,
+    Own%, Venue from TFFBOptoRaw and O/U, Spread, Team Implied from oddsFinal; OppPosRank from SoSComb;
+    oddsFinal's three from oddsraw; SoSComb's five from the SoS tabs) as INDEX/MATCH lookups that find each
+    column by its header (`sheet_literal_lookups`), so a column a writer moves is still found by name. A cell
+    is rewritten only while it still holds the old VLOOKUP; a tab with any other formula there is left alone.
+    It re-reads before writing, writes each tab in one request, and reads back: every value must be what it
+    was, or that tab is written back to the VLOOKUPs. Safe to re-run. Template first, then the live week;
+    `dfs doctor` after (check `literal-lookups`)."""
+    from dfs.sheet_header_lookups import HeaderLookupError, rewrite
+
+    cfg = _load_config_or_exit()
+    if sheet_id and sheet_id == cfg.google_sheets.previous_sheet_id:
+        console.print("[red]That is last week's sheet (previous_sheet_id): a closed week is read only.[/red]")
+        raise typer.Exit(code=1)
+    gs_cfg = cfg.google_sheets.model_copy(update={"sheet_id": sheet_id}) if sheet_id else cfg.google_sheets
+    client = SheetsClient(gs_cfg)
+    try:
+        title, url = client.describe()
+        console.print(f"Header lookups on: [bold]{title}[/bold]\n{url}\n")
+        results = rewrite(client)
+    except HeaderLookupError as e:
+        console.print(f"[red]{escape(str(e))}[/red]")
+        raise typer.Exit(code=1) from e
+    except SheetsError as e:
+        console.print(f"[red]Sheets error:[/red] {e}")
+        raise typer.Exit(code=1) from e
+    for result in results or []:
+        colour = "yellow" if result.skipped else "green"
+        console.print(f"[{colour}]{'--' if result.skipped else 'OK'}[/{colour}] {escape(result.line())}")
+    if not results:
+        console.print("[yellow]None of PlayerPoolRaw, oddsFinal or SoSComb is on this sheet.[/yellow]")
+
+
 @setup_app.command("audit-style", short_help="Check that polish actually landed everywhere it should.")
 def sheets_audit_style(
     sheet_id: str = typer.Option(

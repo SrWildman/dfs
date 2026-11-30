@@ -117,11 +117,10 @@ class FakeDoctorClient:
         first, last = int(m.group(2)), int(m.group(4))
         width = column_index(m.group(3)) + 1
         grid = [[f"=X{r}"] * width for r in range(first, last + 1)]
-        if first == sll.FORMULA_ROW and tab_name in (sll.PLAYER_POOL_RAW, sll.ODDS_FINAL):
-            header = self._tabs.get(tab_name, [])
-            for lu in sll.ALL_LOOKUPS:  # a healthy sheet holds the hand-built lookups as written
-                if lu.tab == tab_name and lu.header in header and header.index(lu.header) < width:
-                    grid[0][header.index(lu.header)] = lu.formula
+        header = self._tabs.get(tab_name, [])
+        for lu in sll.lookups_for(tab_name):  # a healthy sheet holds the hand-built lookups by header
+            if lu.first_row == first and lu.header in header and header.index(lu.header) < width:
+                grid[0][header.index(lu.header)] = lu.formula_at(first)
         return grid
 
 
@@ -1095,20 +1094,44 @@ def test_run_doctor_flags_a_tab_removal_f9_retired_and_passes_a_sheet_without_th
     assert len(flagged) == 4 and all("delete the tab by hand" in i.detail for i in flagged)
 
 
-def test_a_hand_built_lookup_that_changed_on_the_sheet_is_reported():
-    """Plan D item 7: PlayerPoolRaw's typed VLOOKUP column numbers are checked against the writers' order by a
-    test; doctor checks the sheet still holds those exact formulas."""
-    header = _ALL_GOOD_TABS[PLAYER_POOL_RAW_TAB]
-    width = header.index("Team Implied")
-    row = ["=X2"] * (width + 1)
-    for lu in sll.PLAYER_POOL_RAW_LOOKUPS:
-        row[header.index(lu.header)] = lu.formula
-    row[header.index("Pts")] = row[header.index("Pts")].replace(",4,", ",5,")  # a column moved upstream
+def _row2(form: str) -> tuple[str, list[str]]:
+    """PlayerPoolRaw's row 2 with every hand-built lookup in `form` ("formula" or "legacy")."""
     from dfs.sheets import column_letter
 
-    rng = f"A2:{column_letter(width)}2"
+    header = _ALL_GOOD_TABS[PLAYER_POOL_RAW_TAB]
+    width = max(header.index(lu.header) for lu in sll.PLAYER_POOL_RAW_LOOKUPS)
+    row = ["=X2"] * (width + 1)
+    for lu in sll.PLAYER_POOL_RAW_LOOKUPS:
+        row[header.index(lu.header)] = getattr(lu, f"{form}_at")(2)
+    return f"A2:{column_letter(width)}2", row
+
+
+def test_a_hand_built_lookup_that_changed_on_the_sheet_is_reported():
+    """December batch item 3: PlayerPoolRaw's, oddsFinal's and SoSComb's hand-built lookups are found by
+    header; doctor checks the sheet holds exactly those formulas."""
+    rng, row = _row2("formula")
+    header = _ALL_GOOD_TABS[PLAYER_POOL_RAW_TAB]
+    row[header.index("Pts")] = row[header.index("Pts")].replace('"ProjPts"', '"Ceiling"')
     client = FakeDoctorClient(dict(_ALL_GOOD_TABS), formulas={(PLAYER_POOL_RAW_TAB, rng): [row]})
     issues = doctor._check_literal_lookups(client, set(_ALL_GOOD_TABS), dict(_ALL_GOOD_TABS))
     assert [i.check for i in issues] == ["literal-lookups"] and "'Pts'" in issues[0].detail
     healthy = FakeDoctorClient(dict(_ALL_GOOD_TABS))
     assert doctor._check_literal_lookups(healthy, set(_ALL_GOOD_TABS), dict(_ALL_GOOD_TABS)) == []
+
+
+def test_the_old_typed_column_vlookups_are_named_with_their_fix():
+    rng, row = _row2("legacy")
+    client = FakeDoctorClient(dict(_ALL_GOOD_TABS), formulas={(PLAYER_POOL_RAW_TAB, rng): [row]})
+    (issue,) = doctor._check_literal_lookups(client, set(_ALL_GOOD_TABS), dict(_ALL_GOOD_TABS))
+    assert "'PlayerPoolRaw'" in issue.detail and "dfs setup header-lookups" in issue.detail
+    assert "Pts" in issue.detail and "OppPosRank" in issue.detail and "template first" in issue.detail
+
+
+def test_soscomb_is_read_from_its_own_first_formula_row():
+    tabs = {**_ALL_GOOD_TABS, sll.SOS_COMB: ["", "", *sll.SOS_TABS]}
+    healthy = FakeDoctorClient(tabs)
+    assert doctor._check_literal_lookups(healthy, set(tabs), tabs) == []
+    legacy = [["", "", *(lu.legacy_at(3) for lu in sll.SOS_COMB_LOOKUPS)]]
+    client = FakeDoctorClient(tabs, formulas={(sll.SOS_COMB, "A3:G3"): legacy})
+    (issue,) = doctor._check_literal_lookups(client, set(tabs), tabs)
+    assert "'SoSComb' QB, RB, WR, TE, DST" in issue.detail

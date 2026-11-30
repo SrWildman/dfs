@@ -220,6 +220,7 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
         [
             "dfs setup repair-formula-ranges",
             "dfs setup native-lookups",
+            "dfs setup header-lookups",
             "dfs setup lineup-chalk",
             "dfs setup guard-empty-states",
             "dfs setup other-sports",

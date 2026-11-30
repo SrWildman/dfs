@@ -46,6 +46,7 @@ WRITERS = frozenset(
         "dfs bankroll build-betting-ledger",
         "dfs bankroll carry",
         "dfs setup native-lookups",
+        "dfs setup header-lookups",
         "dfs bankroll stakes",
         "dfs bankroll sync",
         "dfs contests analyze",

@@ -354,17 +354,24 @@ this table and `sheet_columns.py` together.
 The sheet's own hub tab: one row per player, aligned 1:1 with `DkSalClean`
 (row 2 here = row 2 there), pulling from every raw tab so `Player Pool`
 and `Lineups` only ever need one VLOOKUP target. **This is the tab where
-the Phase 8 formula-corruption bug happened** (see CONTRIBUTING.md) --
-its own formulas use hardcoded column-index integers into `TFFBOptoRaw`
-and elsewhere, which don't auto-update if a column gets inserted upstream.
+the Phase 8 formula-corruption bug happened** (see CONTRIBUTING.md): its
+own formulas used hardcoded column-index integers into `TFFBOptoRaw` and
+elsewhere, which don't auto-update if a column gets inserted upstream. Since
+December 2026 (`dfs setup header-lookups`) they find each column by its
+header instead: `INDEX(<tab>, MATCH(<key>, <key column by header>, 0),
+MATCH("<header>", <header row>, 0))` (`sheet_literal_lookups`), and so do
+oddsFinal's three lookups into `oddsraw` (by row 1, `Cover` / `Total Points` /
+`Team Points`, keyed on row 2's `Team`) and SoSComb's five into the SoS tabs
+(`Rank` by `Team`). SoSComb's row 2 (the typed numbers 1-6 the old
+`OppPosRank` read) is no longer read by anything.
 
 | Column | Source |
 |---|---|
 | `Name`, `Pos.`, `Team`, `DK Sal` | `DkSalClean` (this week's slate, row-aligned). |
-| `O/U`, `Spread`, `Team Implied` | `oddsFinal`, VLOOKUP by team. |
+| `O/U`, `Spread`, `Team Implied` | `oddsFinal`, by team (its `O/U` / `Spread` / `Implied` headers). |
 | `Opp.` | `DkSalClean`. |
-| `Venue` | `TFFBOptoRaw`, VLOOKUP by Name (DST rows look up against `TFFBOptoRaw`'s Team column instead of Name, since DK's DST name doesn't match TFFB's own Name field for DST -- the same mismatch `EdgeRaw` fixes at its source instead). |
-| `OppPosRank` | `SoSComb`, this player's opponent's strength-of-schedule rank at this position -- `VLOOKUP`'d by `Opp.` (see `sheet_pool_raw_sos.py`; fixed 2026-09-16 -- the formula had been keyed on `Team` instead for as long as it existed, measuring a player's own defense rather than their opponent's, invisible until real SoS data existed to expose it). |
+| `Venue` | `TFFBOptoRaw`, looked up by Name (DST rows look up against `TFFBOptoRaw`'s Team column instead of Name, since DK's DST name doesn't match TFFB's own Name field for DST -- the same mismatch `EdgeRaw` fixes at its source instead). |
+| `OppPosRank` | `SoSComb`, this player's opponent's strength-of-schedule rank at this position -- looked up by `Opp.` and the position's header (see `sheet_pool_raw_sos.py`; fixed 2026-09-16 -- the formula had been keyed on `Team` instead for as long as it existed, measuring a player's own defense rather than their opponent's, invisible until real SoS data existed to expose it). |
 | `Pts`, `Ceil` | `TFFBOptoRaw`'s `ProjPts`/`Ceiling`, same DST special-casing as `Venue`. |
 | `Val` | `Pts / (DK Sal / 1000)`, computed in-sheet (independent of `EdgeRaw`'s own `Val`, though they should agree). |
 | `Own%` | `TFFBOptoRaw`'s `ProjOwn`, already a 0-1 fraction here (unlike `EdgeRaw`'s own `Own%`, which needed a Part 2 rescale to match -- see EdgeRaw's column docs above). |
