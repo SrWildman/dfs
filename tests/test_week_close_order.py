@@ -13,6 +13,7 @@ def test_the_dk_files_are_kept_before_model_check_is_scored_and_the_contests_ste
     monkeypatch.setattr(cli, "_keep_dk_files_before_scoring", lambda *a, **k: calls.append("keep"))
     monkeypatch.setattr(cli, "_score_results_after_close", lambda *a, **k: calls.append("score"))
     monkeypatch.setattr(cli, "_contests_after_close", lambda *a, **k: calls.append("contests"))
+    monkeypatch.setattr(cli, "_stakes_after_close", lambda *a, **k: calls.append("stakes"))
     monkeypatch.setattr(cli, "_contest_plan_after_close", lambda *a, **k: calls.append("plan"))
     monkeypatch.setattr(cli, "_entered_record_warning", lambda *a, **k: calls.append("record?"))
     monkeypatch.setattr(cli, "_cash_postmortem_after_close", lambda *a, **k: calls.append("postmortem"))
@@ -23,7 +24,8 @@ def test_the_dk_files_are_kept_before_model_check_is_scored_and_the_contests_ste
     # the plan line reads the log the contests step just updated; the bankroll curve and the copies
     # calibration read what the close wrote; the cash band's line is refitted before the review (Phase A)
     assert calls == [
-        "bankroll", "keep", "score", "contests", "plan", "record?", "postmortem", "du-line", "plan-k"
+        "bankroll", "keep", "score", "contests", "stakes", "plan",
+        "record?", "postmortem", "du-line", "plan-k",
     ]  # fmt: skip
 
 

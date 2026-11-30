@@ -5578,7 +5578,7 @@ def week_close(
     # The STAKES block reads the contest log and the Season tab, both of which now hold the closed week:
     # rebuilt here so a closed sheet's block covers the same weeks as its Season tab (Week 11's said cash
     # -24.6%, built at week new from the log through Week 10, beside a Season tab at -10.6%).
-    _refresh_stakes_block(cfg, SheetsClient(cfg.google_sheets))
+    _stakes_after_close(cfg)
     closed = _closed_week(cfg, week)
     _contest_plan_after_close(cfg, closed)
     _entered_record_warning(closed)
@@ -5865,6 +5865,17 @@ def _contests_after_close(cfg: Config, csv: Path) -> None:
         )
     except Exception as e:  # noqa: BLE001 - the bankroll side already succeeded; never fail the close over this
         console.print(f"[yellow]Contests not updated ({e}); run `dfs contests update` later.[/yellow]")
+
+
+def _stakes_after_close(cfg: Config) -> None:
+    """Rebuild the Bankroll tab's STAKES block once the contest log and the Season tab hold the closed week.
+    NEVER fails the close."""
+    try:
+        _refresh_stakes_block(cfg, SheetsClient(cfg.google_sheets))
+    except Exception as e:  # noqa: BLE001 - the close already succeeded; never fail it over this
+        console.print(
+            f"[yellow]STAKES block not rebuilt ({escape(str(e))}); run `dfs bankroll stakes`.[/yellow]"
+        )
 
 
 def _closed_week(cfg: Config, week: int | None) -> int | None:
