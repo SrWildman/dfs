@@ -116,7 +116,7 @@ def test_repair_rewrites_each_gap_from_the_nearest_healthy_row_above(monkeypatch
     tab[4][0] = "=DKSalRaw!A99"  # and a wrong-row cell in column A
     client = FakeClient({DKSALCLEAN_TAB: tab})
     spec = _dksalclean(tab)
-    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers: [spec])
+    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers, client=None: [spec])
     report = repair_formula_ranges(client, _cfg(), {})
     assert (DKSALCLEAN_TAB, "A4:A4", [["=DKSalRaw!A4"]]) in client.updates  # from row 3
     b = [u for u in client.updates if u[1] == "B7:B10"][0]
@@ -130,7 +130,7 @@ def test_repair_clears_stale_formulas_below_the_last_row_but_leaves_typed_values
     tab[12] = {0: "=DKSalRaw!A3084", 1: "typed value"}
     client = FakeClient({DKSALCLEAN_TAB: tab}, row_counts={DKSALCLEAN_TAB: 12})
     spec = _dksalclean(tab)
-    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers: [spec])
+    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers, client=None: [spec])
     report = repair_formula_ranges(client, _cfg(), {})
     assert client.updates == []
     assert (DKSALCLEAN_TAB, ["A11:A12"]) in client.cleared
@@ -176,7 +176,7 @@ def test_repair_guards_an_unguarded_row_in_place_and_guards_rows_it_rewrites(mon
     tab = {2: {6: '=IF(E2="","",IFERROR(F2/E2,""))'}, 3: {6: "=F3/E3"}, 4: {}}
     client = FakeClient({"Results": tab})
     spec = _results(tab)
-    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers: [spec])
+    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers, client=None: [spec])
     repair_formula_ranges(client, _cfg(), {})
     written = {a1: rows for _, a1, rows in client.updates}
     assert written["G3:G3"] == [['=IF(E3="","",IFERROR(F3/E3,""))']]
@@ -202,7 +202,7 @@ def test_a_cash_results_formula_that_misses_a_tie_is_flagged_and_repaired_in_pla
     assert [(g.kind, g.rows) for g in gaps] == [("strict-tie", (3, 4))]
     assert "count a tie at the cash line as a miss" in describe_gap(gaps[0])
     client = FakeClient({"Results": tab})
-    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers: [spec])
+    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers, client=None: [spec])
     repair_formula_ranges(client, _cfg(), {})
     assert [(a1, rows) for _, a1, rows in client.updates] == [
         ("D3:D4", [['=IF(B3, B3>=C3, "")'], ['=IF(B4, B4>=C4, "")']])
@@ -212,3 +212,52 @@ def test_a_cash_results_formula_that_misses_a_tie_is_flagged_and_repaired_in_pla
 def test_a_tie_aware_cash_results_range_has_no_gaps():
     tab = {r: {3: f'=IF(B{r}, B{r}>=C{r}, "")'} for r in range(2, 5)}
     assert find_gaps(FakeClient({"Results": tab}), _cash_results()) == []
+
+
+class LabelledResults(FakeClient):
+    """Results with a secondary slate's row (`12 Thu`) inserted at 13: weeks 12-18 sit at 14-20 and the blank
+    formula row under Week 18 at 21 (config's `last_row` is still 20)."""
+
+    def __init__(self, *, blank_row_formula: bool):
+        labels = [str(w) for w in range(1, 12)] + ["12 Thu"] + [str(w) for w in range(12, 19)]
+        rows: dict[int, dict[int, str]] = {}
+        for i, label in enumerate(labels, start=2):
+            rows[i] = {0: label, 3: f'=IF(B{i},B{i}>=C{i},"")', 6: f'=IF(E{i}="","",IFERROR(F{i}/E{i},""))'}
+        last = 2 + len(labels)  # 21
+        rows[last] = (
+            {3: f'=IF(B{last},B{last}>=C{last},"")', 6: f'=IF(E{last}="","",IFERROR(F{last}/E{last},""))'}
+            if blank_row_formula
+            else {}
+        )
+        super().__init__({"Results": rows})
+
+    def read_range(self, tab, a1):
+        import re
+
+        m = re.fullmatch(r"A(\d+):A(\d+)", a1)
+        return [[self.tabs[tab].get(r, {}).get(0, "")] for r in range(int(m.group(1)), int(m.group(2)) + 1)]
+
+
+_RESULTS_HEADER = {
+    "Results": ["Week", "Cash Pts", "Cash Line", "Cash Results", "H2H Entered", "H2H Win", "H2H %"]
+}
+
+
+def test_results_range_grows_by_a_slate_row_so_the_blank_row_under_week_18_is_still_checked():
+    client = LabelledResults(blank_row_formula=False)
+    (spec,) = formula_ranges(_cfg(), _RESULTS_HEADER, client)
+    assert (spec.first_row, spec.last_row) == (2, 21)
+    gaps = find_gaps(client, spec)
+    assert {(g.header, g.rows, g.kind) for g in gaps} == {
+        ("Cash Results", (21,), "missing"),
+        ("H2H %", (21,), "missing"),
+    }
+    # without the client (config's range) row 21 would never be looked at
+    (plain,) = formula_ranges(_cfg(), _RESULTS_HEADER)
+    assert plain.last_row == 20 and find_gaps(client, plain) == []
+
+
+def test_results_with_a_slate_row_and_every_formula_in_place_is_clean():
+    client = LabelledResults(blank_row_formula=True)
+    (spec,) = formula_ranges(_cfg(), _RESULTS_HEADER, client)
+    assert spec.last_row == 21 and find_gaps(client, spec) == []

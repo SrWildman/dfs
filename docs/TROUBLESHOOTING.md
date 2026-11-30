@@ -413,16 +413,9 @@ It is a shadow column: Model Check scores it where it exists.
 
 **`dfs doctor` says `retired-tab`.**
 The sheet still has the Player, Compare, `PlayerCardRaw` or `PlayerCardRows` tab, removed from the code in November
-(batch F9). Nothing reads or writes them. Delete each by hand (right-click the tab, Delete), template first, then the
-live week, and run `dfs doctor` on both. One player in full is the Week page's player drawer and its compare tray.
-
-**The Cockpit says "no late-swap result", "lineup changed since the late-swap run" or "open slots differ from the run".**
-Not a fault. Its best-change lines are from the last `dfs lineups late-swap` run (kept in `data/cockpit/late_swap.json`), and a lineup you edited since, a run from an earlier day, or a
-game that locked since the run is shown as `LOOK`, never as current. Run `dfs lineups late-swap` (it refreshes the tab).
-
-**`dfs sync --live` or `late-swap` did not touch the Cockpit.**
-They only refresh a sheet that already has the tab. `dfs doctor` says `cockpit-tab` when it is missing; `dfs setup cockpit` creates it (template first). A yellow "Cockpit not refreshed (...)" line means
-the refresh itself failed (a Sheets error, usually); the sync or late-swap result above it still stands. `dfs setup cockpit` rebuilds it.
+(batch F9), or the Cockpit tab, removed in December (F10). Nothing reads or writes them. Delete each by hand
+(right-click the tab, Delete), template first, then the live week, and run `dfs doctor` on both. One player in full is
+the Week page's player drawer and its compare tray; Sunday's last 90 minutes are the Week page's Sunday view.
 
 **The Stacks tab shows `-` in Field %, Boom % and Lev.**
 Not a fault. TFFB has not published ownership yet (usually midweek), so the generated field is built from a CalPts stand-in and the numbers that depend on the field's make-up are left out; the list sorts by the simulated Top 1% until the next `dfs sync` after ownership is out.

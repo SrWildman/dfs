@@ -1,35 +1,44 @@
-"""The Lineups tab in one window: which columns stay visible, and the collapsed column groups that fold the
-rest.
+"""Lineups and Player Pool in one window: which columns stay visible, and the collapsed column groups that
+fold the rest, one level deep.
 
 Audit item 1 (Nov 2026, Sam approved it for Thanksgiving on): with Lineups in one half of a split screen, only
 the columns he builds from show. Every other column folds into a collapsed column group (the +/- above the
 column letters), so he can open any of them by hand. **Display only:** nothing moves, nothing is renamed and
-nothing is deleted.
+nothing is deleted. December batch item 1 does the same for Player Pool (`POOL`).
 
-**Visible** (`VISIBLE`): the audit's 13 (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, ValAdj, Ceil, Own%,
-Flags, Edge, Leverage), plus two Sam added on Nov 23 when the audit's letters turned out to hide them:
+**Visible on Lineups** (`VISIBLE`): the audit's 13 (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, ValAdj, Ceil,
+Own%, Flags, Edge, Leverage), plus two Sam added on Nov 23 when the audit's letters turned out to hide them:
 
 - the scoreboard's columns (`sheet_lineup_sim.SIM_SLOT_HEADERS`: Val, ValAdj, Hit3x%, Boom%). Typical, Big
   night, Cash % and Top 1% sit on each Total row in those four columns, so folding them would hide the
   scoreboard ("Keep K-N visible");
 - `Issues`, the one column that says a lineup is broken ("Keep Issues visible").
 
-**Folds** (`fold_runs`): every run of other columns, found by header, never by letter, so a column inserted
-later folds with its neighbours instead of shifting the fold onto the wrong columns. Each run is one depth-1
-group; the visible columns between runs keep them apart (Sheets merges touching groups of the same depth).
+**Visible on Player Pool** (`POOL_VISIBLE`, December batch item 1): Pool, Name, Pos., Team, Opp., DK Sal,
+CalPts, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In. `GppOwn` and `CashOwn` are not linked onto
+Player Pool today (`derived.FIELD_OWN_COLUMNS` lives on EdgeRaw only), so they are `optional`: shown when the
+tab has them, named as absent when it does not, never a reason to stop.
 
-**The zones stay** (`group_plan`): GAME, CEIL, MOVE, WX and USAGE (`sheet_links.zone_column_ranges`) are
-still groups of their own, one level deeper inside the fold that holds them, so expanding a fold shows the
-zone labels with each zone still shut. `Leverage` is a CEIL zone member and stays visible, so CEIL is split
-around it: `CeilPct` on its left, `OwnStatus`..`CeilM` on its right.
+**One level of folds** (December batch item 2, "nested groups read as hidden data"): every group is depth 1.
+The zone labels (`derived.ZONE_LABELS`: GAME, CEIL, MOVE, WX, USAGE) stay visible on both tabs: each is the
+narrow header-only column right before its zone, and the zone's + sits on it
+(`set_column_group_control_before`), so each zone opens with one click, under its own name. They are also what
+keeps one zone's group from touching the next (Sheets merges touching groups of one depth into one).
 
-`sheet_lineup_columns` reads the header, applies this plan and reads it back.
-"""
+**Folds** (`fold_runs`): every run of columns that is neither visible nor a zone label, found by header, never
+by letter, so a column inserted later folds with its neighbours instead of shifting the fold onto the wrong
+columns. A zone split by a visible column (Lineups' CEIL around `Leverage`) is two groups, each with its own
++. The hidden helpers after USAGE (`Id`, `Flag`, the `%ile` columns, `Player Key` / `Overflow`) have no label
+of their own, so they share USAGE's group: one + opens both.
+
+`sheet_lineup_columns` reads the header, applies this plan and reads it back."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
+from dfs.derived import ZONE_LABELS
 from dfs.sheet_lineup_sim import SIM_SLOT_HEADERS
 from dfs.sheets import column_letter
 
@@ -53,31 +62,78 @@ ISSUES_HEADER = "Issues"
 # What stays visible: the audit's 13, the scoreboard's columns and Issues (Sam, Nov 23).
 VISIBLE: tuple[str, ...] = tuple(dict.fromkeys((*AUDIT_VISIBLE, *SIM_SLOT_HEADERS, ISSUES_HEADER)))
 
+# Player Pool's visible columns (Sam, December batch item 1), by the tab's own header names: "Pos" is
+# `Pos.`, "Opp" `Opp.`, "Salary" `DK Sal`, "Ceiling" `Ceil`; `Edge` is the chips column, not the `Edge ↗`
+# link.
+POOL_VISIBLE: tuple[str, ...] = (
+    "Pool",
+    "Name",
+    "Pos.",
+    "Team",
+    "Opp.",
+    "DK Sal",
+    "CalPts",
+    "ValAdj",
+    "Ceil",
+    "Own%",
+    "GppOwn",
+    "CashOwn",
+    "Flags",
+    "Edge",
+    "Used",
+    "In",
+)
+POOL_OPTIONAL: tuple[str, ...] = ("GppOwn", "CashOwn")  # EdgeRaw-only today: shown once linked
+
 # One group: 0-indexed first and last column (inclusive), depth (1 = outermost), collapsed.
 Group = tuple[int, int, int, bool]
 
 
+@dataclass(frozen=True)
+class FoldSpec:
+    """One tab's fold: the columns that stay visible, and those of them that may be absent."""
+
+    name: str  # for messages: "Lineups" / "Player Pool"
+    visible: tuple[str, ...]
+    optional: tuple[str, ...] = ()
+
+    @property
+    def shown(self) -> frozenset[str]:
+        """Every header that stays out of the folds: the visible columns and the zone labels."""
+        return frozenset((*self.visible, *ZONE_LABELS))
+
+
+LINEUPS = FoldSpec("Lineups", VISIBLE)
+POOL = FoldSpec("Player Pool", POOL_VISIBLE, POOL_OPTIONAL)
+
+
 class LineupColumnsError(ValueError):
-    """The Lineups header is missing a column that should stay visible (nothing is written)."""
+    """The header is missing a column that should stay visible (nothing is written)."""
 
 
-def missing_visible(header: Sequence[str]) -> list[str]:
-    """The `VISIBLE` names the header does not have."""
+def missing_visible(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str]:
+    """The required visible names (not `optional`) the header does not have."""
     names = {str(h).strip() for h in header}
-    return [name for name in VISIBLE if name not in names]
+    return [name for name in spec.visible if name not in names and name not in spec.optional]
 
 
-def fold_runs(header: Sequence[str]) -> list[tuple[int, int]]:
-    """Each run of columns to fold (0-indexed, inclusive): every header cell not in `VISIBLE`, blank ones
-    included, grouped into contiguous runs. Raises `LineupColumnsError` when a visible column is missing,
-    since the runs would then swallow it silently."""
-    missing = missing_visible(header)
+def absent_optional(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str]:
+    """The `optional` visible names the header does not have (shown once the tab has them)."""
+    names = {str(h).strip() for h in header}
+    return [name for name in spec.optional if name not in names]
+
+
+def fold_runs(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[tuple[int, int]]:
+    """Each run of columns to fold (0-indexed, inclusive): every header cell that is neither visible nor a
+    zone label, blank ones included, grouped into contiguous runs. Raises `LineupColumnsError` when a required
+    visible column is missing, since the runs would then swallow it silently."""
+    missing = missing_visible(header, spec)
     if missing:
         raise LineupColumnsError(
-            f"the Lineups header has no {', '.join(missing)} column; nothing folded (`dfs doctor` checks the "
-            "column order)"
+            f"the {spec.name} header has no {', '.join(missing)} column; nothing folded (`dfs doctor` checks "
+            "the column order)"
         )
-    keep = set(VISIBLE)
+    keep = spec.shown
     runs: list[tuple[int, int]] = []
     for i, name in enumerate(header):
         if str(name).strip() in keep:
@@ -89,32 +145,20 @@ def fold_runs(header: Sequence[str]) -> list[tuple[int, int]]:
     return runs
 
 
-def group_plan(header: Sequence[str], zones: Sequence[tuple[int, int]]) -> list[Group]:
-    """Every column group Lineups should have: each fold run at depth 1, collapsed, and each zone's part
-    inside a fold at depth 2, collapsed (a zone part that would cover its whole fold is left out: it would
-    just be a second click). Zone parts that touch inside one fold are merged, as Sheets would merge them."""
-    folds = fold_runs(header)
-    plan: list[Group] = [(first, last, 1, True) for first, last in folds]
-    inner: list[tuple[int, int]] = []
-    for fold_first, fold_last in folds:
-        parts = sorted(
-            (max(zone_first, fold_first), min(zone_last, fold_last))
-            for zone_first, zone_last in zones
-            if max(zone_first, fold_first) <= min(zone_last, fold_last)
-        )
-        merged: list[tuple[int, int]] = []
-        for first, last in parts:
-            if merged and first <= merged[-1][1] + 1:
-                merged[-1] = (merged[-1][0], max(last, merged[-1][1]))
-            else:
-                merged.append((first, last))
-        inner += [part for part in merged if part != (fold_first, fold_last)]
-    plan += [(first, last, 2, True) for first, last in inner]
-    return sorted(plan, key=lambda g: (g[2], g[0]))
+def group_plan(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[Group]:
+    """Every column group the tab should have: each fold run, depth 1, collapsed. No group sits inside
+    another, and no two touch (a visible column or a zone label is always between them)."""
+    return [(first, last, 1, True) for first, last in fold_runs(header, spec)]
+
+
+def visible_names(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str]:
+    """The header names the plan leaves showing, in the tab's order."""
+    keep = spec.shown
+    return [str(name).strip() for name in header if str(name).strip() in keep]
 
 
 def span_text(header: Sequence[str], first: int, last: int) -> str:
-    """`G AggPts` for one column, `X-AN Games..CeilPct (17)` for a run."""
+    """`G AggPts` for one column, `X-Z Games..Edge ↗ (3)` for a run."""
     if first == last:
         return f"{column_letter(first)} {header[first]}"
     return (
@@ -125,4 +169,4 @@ def span_text(header: Sequence[str], first: int, last: int) -> str:
 def visible_columns(header: Sequence[str], hidden: Sequence[bool]) -> list[str]:
     """The header names whose column is not hidden (`hidden` is index-aligned; a missing entry counts as
     shown)."""
-    return [str(name) for i, name in enumerate(header) if not (i < len(hidden) and hidden[i])]
+    return [str(name).strip() for i, name in enumerate(header) if not (i < len(hidden) and hidden[i])]

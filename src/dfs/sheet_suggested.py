@@ -515,7 +515,7 @@ def read_state(client: SheetsClient) -> TabState:
 
 def read_my_frame(client: SheetsClient, edge: pd.DataFrame, metric: str = "CalPts"):  # noqa: ANN201
     """Your frame (`my_frame.py`) for the sheet's current rules box: `(MyFrame, notes)`. The rules box is read
-    straight off the Suggested tab, so what late-swap and the Cockpit use is what Suggested shows. A tab that
+    straight off the Suggested tab, so what late-swap uses is what Suggested shows. A tab that
     cannot be read means no adjustments (and a note saying so), never a failed command."""
     from dfs.suggest_state import frame_from_rules
 

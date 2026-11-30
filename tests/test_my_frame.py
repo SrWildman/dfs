@@ -1,6 +1,6 @@
 """Your projections and builder rules (my_frame.py, the Adjust / Ownership / Build rules lines): parsing, the
 frame transform, builds that change because of an adjustment, min unique and max from one game honoured, late
-swap and the simulator reading MyPts, the Cockpit line, and Model Check left alone. Synthetic slates only."""
+swap and the simulator reading MyPts, and Model Check left alone. Synthetic slates only."""
 
 import sys
 from collections import Counter
@@ -15,7 +15,7 @@ sys.path.insert(0, "tests")
 import builder_helpers as syn  # noqa: E402
 import test_late_swap_cli as lsc  # noqa: E402
 
-from dfs import cli, cockpit, my_frame  # noqa: E402
+from dfs import cli, my_frame  # noqa: E402
 from dfs import lineup_iterate as li  # noqa: E402
 from dfs import suggest_state as st  # noqa: E402
 from dfs.late_swap_sim import SimSettings  # noqa: E402
@@ -229,7 +229,7 @@ def test_max_from_one_game_holds_in_every_new_build(edge):
     assert li.most_from_one_game(capped.report.builds[0].players) <= 3
 
 
-# --- the simulator, late swap, Cockpit, Model Check ------------------------------------------------
+# --- the simulator, late swap, Model Check ------------------------------------------------
 
 
 def test_the_simulator_reads_mypts_and_my_ownership(edge):
@@ -247,7 +247,7 @@ class FrameClient(lsc.StubClient):
         self.grid = [["Adjust", *[""] * (NAME_INDEX - 1), adjust]]
 
     def tab_exists(self, tab):
-        return tab == "Suggested"  # no Cockpit
+        return tab == "Suggested"
 
     def read_tab(self, tab):
         return self.grid
@@ -275,15 +275,6 @@ def lsc_cfg():
 @pytest.fixture(autouse=False)
 def late_edge(monkeypatch):
     monkeypatch.setattr(cli.store, "load_current", lambda name: lsc._edge())
-
-
-def test_the_cockpit_names_the_active_adjustments(edge):
-    from test_cockpit import inputs
-
-    layout = cockpit.build_layout(inputs(adjustments=("Nacua +2", "Kyren 40% owned")))
-    line = next(r for r in layout.rows if r[1] == "YOUR FRAME")
-    assert "Nacua +2, Kyren 40% owned" in line[2]
-    assert not any("YOUR FRAME" in str(c) for r in cockpit.build_layout(inputs()).rows for c in r)
 
 
 def test_model_check_and_the_stored_slate_keep_raw_calpts():

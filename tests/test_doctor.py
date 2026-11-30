@@ -68,7 +68,8 @@ class FakeDoctorClient:
 
     def get_column_widths(self, tab_name: str, last_col_a1: str) -> list[dict]:
         """Default: a healthy layout -- exactly the tab's helper columns hidden (by header name), plus the
-        columns inside its groups. A test that wants a fault passes its own `hidden_names` / `groups`."""
+        columns inside its collapsed groups. A test that wants a fault passes its own `hidden_names` /
+        `groups`."""
         header = self._tabs[tab_name]
         if tab_name in self._hidden_names:
             hidden = self._hidden_names[tab_name]
@@ -76,7 +77,9 @@ class FakeDoctorClient:
             hidden = set(EDGE_HIDDEN_HELPERS if tab_name == "EdgeRaw" else INTERNAL)
             if tab_name == "Lineups":
                 hidden.add(LINEUP_KEY_HEADER)
-        in_group = {i for a, b, _ in self.get_column_groups(tab_name) for i in range(a, b + 1)}
+        in_group = {
+            i for a, b, collapsed in self.get_column_groups(tab_name) if collapsed for i in range(a, b + 1)
+        }
         return [{"hiddenByUser": name in hidden or i in in_group} for i, name in enumerate(header)]
 
     def get_column_groups(self, tab_name: str) -> list[tuple[int, int, bool]]:
@@ -183,7 +186,6 @@ _ALL_GOOD_TABS = {
     "Edge Finder": [],
     "Suggested": [],
     "Contests": [],
-    "Cockpit": [],
     "Stacks": [],
     EXPOSURE_TAB: [],
 }
@@ -864,6 +866,18 @@ def test_doctor_flags_edgeraw_groups_at_the_old_letters():
     assert any("belong at" in i.detail for i in issues)
 
 
+def test_a_lineups_helper_inside_an_open_fold_is_fine_but_one_outside_every_group_is_not():
+    """December batch item 2: the Lineups / Player Pool fold puts the helpers in USAGE's group, so one shows
+    while Sam has that group open. Outside every group, a showing helper is still reported."""
+    header = _ALL_GOOD_TABS["Lineups"]
+    key = header.index(LINEUP_KEY_HEADER)
+    showing = {"Lineups": set(INTERNAL)}  # Player Key showing
+    open_fold = {"Lineups": [(key, key, False)]}
+    assert _visibility_issues(hidden_names=showing, groups=open_fold) == []
+    issues = _visibility_issues(hidden_names=showing)
+    assert len(issues) == 1 and LINEUP_KEY_HEADER in issues[0].detail
+
+
 def test_doctor_leaves_an_expanded_group_alone():
     expanded = [(a, b, False) for a, b in edge_group_spans()]
     assert (
@@ -1061,12 +1075,13 @@ def test_run_doctor_flags_a_sheet_with_no_stacks_tab_and_passes_one_with_it():
     assert not [i for i in issues if i.check == "stacks-tab"]
 
 
-def test_run_doctor_flags_a_sheet_with_no_cockpit_tab_and_passes_one_with_it():
+def test_run_doctor_says_the_cockpit_is_retired_by_removal_f10():
     rows = _lineups_rows()
-    without = {t: h for t, h in _ALL_GOOD_TABS.items() if t != "Cockpit"}
-    issues = run_doctor(FakeDoctorClient(tabs=without, rows=rows), _base_config(), title="Week 1")
-    assert any(i.check == "cockpit-tab" and "dfs setup cockpit" in i.detail for i in issues)
-    issues = run_doctor(FakeDoctorClient(tabs=_ALL_GOOD_TABS, rows=rows), _base_config(), title="Week 1")
+    issues = run_doctor(
+        FakeDoctorClient(tabs={**_ALL_GOOD_TABS, "Cockpit": []}, rows=rows), _base_config(), title="Week 1"
+    )
+    (found,) = [i for i in issues if i.check == "retired-tab"]
+    assert "'Cockpit'" in found.detail and "removal F10" in found.detail and "template first" in found.detail
     assert not [i for i in issues if i.check == "cockpit-tab"]
 
 

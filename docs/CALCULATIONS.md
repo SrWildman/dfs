@@ -2141,7 +2141,7 @@ Read from the sheet by header and label, never by position: the Season tab's `We
   `contest_tiers.plan_dollars` (about 60 / 30 / at most 10%). No new rule.
 - **Budget left this week**: `Weekly Budget - Weekly Cost`; the season's `% Budget Remaining` is shown beside it.
 
-## Sunday inactives and pivots (`inactives.py`; Week page and Cockpit block 8; Plan K item 2)
+## Sunday inactives and pivots (`inactives.py`; Week page; Plan K item 2)
 
 Lineups: `data/entered/<season>-wk<NN>.json` (`dfs entries record`), else the Lineups tab's built lineups. Flagged: `Avail` in
 OUT / IR / D / Q from the last sync, game not started (`GameStart` read as Eastern wall time). A lineup's kind is its
@@ -2686,7 +2686,7 @@ everywhere below.
   Before the slate's ownership publishes, the fixed fallback line (the main slate's typed cash line) still ranks the
   builds, but it is said to be "small slate: line not calibrated", never shown as this slate's line
   (`sim_inputs.SMALL_FALLBACK_NOTE`).
-- **The GPP ownership meter** (`lineup_watch`; the `lineups suggest` warnings and the Cockpit's lineup warnings). On a
+- **The GPP ownership meter** (`lineup_watch`; the `lineups suggest` warnings). On a
   main slate a GPP-marked lineup is warned outside 125%-145% summed `Own%`, a band around the field's average lineup
   (`field_own_sum` = `sum(Own%^2)`: 0.97-1.68 on the 2026 main slates, median `MAIN_FIELD_OWN_SUM` = 1.31). On a small
   slate the band is the slate's own: both ends times `field_own_sum / 1.31`, never under the fixed band (`gpp_band`),

@@ -305,8 +305,9 @@ CORE_NOTES = {
     "% of Cap": "His salary as a share of the cap (config.toml [lineups] salary_cap).",
     "Issues": (
         "Per player: DUPLICATE, or his Avail flag (OUT, IR, Q). On the Total row: OVER the cap, INCOMPLETE "
-        "(fewer than 9 players), DST/QB (your DST faces your own QB), RB/GAME (two RBs from one game), "
-        "'Weak for cash' (a Cash lineup under 40% Cash %), or OK."
+        "(fewer than 9 players), DST/QB (your DST faces your own QB), RB/GAME (two RBs from one game; "
+        "neither on a small slate, where both rules are off), 'Weak for cash' (a Cash lineup under 40% "
+        "Cash %), or OK."
     ),
     "Games": "How many different games your nine players come from.",
     "Min Unique": (
@@ -669,6 +670,8 @@ ISSUES_TOTAL_NOTE = (
     "INCOMPLETE n/9: fewer than nine players.\n"
     "DST/QB: your DST plays against your own QB, which works against you.\n"
     "RB/GAME: two of your RBs are from the same game.\n"
+    "Neither is flagged on a small slate (4 games or fewer, `[small_slate] max_games`): both rules are off "
+    "there.\n"
     "Weak for cash: Cash % N%: a lineup marked Cash whose simulated Cash % is under 40%.\n"
     "Chalk: Name N% +k: a complete lineup holding none of the players projected at 16%+ owned (about 20% "
     "expected in a double-up; 25%+ if marked GPP), most owned first; double-up chalk runs above the "

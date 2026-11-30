@@ -22,7 +22,7 @@ Idempotent.
 
 from __future__ import annotations
 
-from dfs import contest_tiers
+from dfs import cash_pairs, contest_tiers, small_slate
 from dfs.models import ROSTER_SLOTS
 from dfs.sheet_lineup_sim import P_CASH_GREEN, P_GPP_GREEN, TOP1_HEADER
 from dfs.sheet_pool_cells import POOL_OPTIONS
@@ -74,6 +74,29 @@ def _tier_split_text() -> str:
     b = (1 - c) / 3
     return (
         f"about {a:.0%} to A, {b:.0%} to B and at most {c:.0%} (and ${contest_tiers.C_MAX_DOLLARS:.0f}) to C"
+    )
+
+
+def _cash_pair_text() -> str:
+    """The `[cash]` cheap-pair rule (`cash_pairs.py`), in one sentence."""
+    return (
+        f"Two cheap players from one team (RB, WR or TE, both under ${cash_pairs.CHEAP_SALARY:,}) stay out "
+        f"of the Default unless that lineup beats the best one without them by more than "
+        f"{cash_pairs.PAIR_MARGIN:g} points; either way the pair is flagged (the [cash] settings)."
+    )
+
+
+def _small_slate_text() -> str:
+    """What changes on a small slate (`small_slate.py`), in the Instructions tab's words."""
+    return (
+        f"A slate of {small_slate.MAX_GAMES} games or fewer "
+        "(Thanksgiving, Saturdays, Christmas, every playoff slate; by its game count, not its day) is "
+        "small, and the tools say so. Chalk is the slate's own top 10% of double-up ownership, never under "
+        "30%. Three rules are off: the cheap-pair rule (the pair is still flagged), one RB a game and no "
+        "DST against your QB, so Lineups' Issues no longer says RB/GAME or DST/QB there. The double-up line"
+        " and the copies estimate are fitted on main slates and say they are not calibrated. A secondary "
+        "slate has its own sheet (dfs week new --slate thu) and its own ledger; add --slate thu to its "
+        "commands. The [small_slate] settings turn a rule back on."
     )
 
 
@@ -266,8 +289,12 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "are on it scores swaps knowing the games already played (ESPN's box scores, nothing to download; a "
         "red LIVE SCORES UNAVAILABLE line means it could not). Optional: download a live contest's standings "
         "from DraftKings and add --field auto to score them against the real field. The live sync is safe at "
-        "any time: a started player keeps his pre-kickoff numbers.",
+        "any time: a started player keeps his pre-kickoff numbers. After a swap, download the entries file "
+        "again and record your entries again (dfs entries record, or drop it on the Week page): the final "
+        "lineups replace the earlier record, so the close scores what you actually played.",
     ),
+    ("Small slates", _small_slate_text()),
+    ("Cheap pairs (cash)", _cash_pair_text()),
     (
         "Mon / Tue: close the week",
         "Export your contest history from DraftKings, and download each contest's standings (DraftKings only "
@@ -379,16 +406,6 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "the best QB with his pass catchers in the best games.",
     ),
     (
-        "Cockpit",
-        "Sunday's last 90 minutes on one read-only page, most urgent first: new Q / D / OUT among your "
-        "players, which lineups still have open slots and the best change from the last late-swap run, wind "
-        "in your games, the Lineups warnings, your top 10 exposure, entries still without a Lineup and the "
-        "budget; then every OUT, Doubtful or Questionable player in what you entered with three pivots each "
-        "(name, salary, CalPts for cash or leverage for GPP, kickoff), and the practice week of each Q or D "
-        "player. Nothing is typed. Rewritten by dfs sync (also midweek), dfs sync --live and dfs lineups "
-        "late-swap; column A says what to do (SWAP, LOOK, FILL, ok).",
-    ),
-    (
         "Edge Finder",
         "Written by the sync. Per position, the best cash plays and best GPP plays, where CalPts disagrees "
         "with TFFB, who benefits from an injury, matchups and the usage trends and signals, each with a Why "
@@ -405,7 +422,10 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "Everyone you added, grouped by position, tagged by Cash, GPP or Both and sorted by salary within a "
         f"tag ({_tag_order_text()}). Caps: {_pool_caps_text()}; a warning appears if you add more than "
         "a position has room for. Pick a name in the top row (with Cash, GPP or Both beside it) to add one "
-        "directly; clear a player's Pool cell to take him out. The rest is computed.",
+        "directly; clear a player's Pool cell to take him out. The rest is computed. Only the columns you "
+        "build from show (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%, Flags, Edge, "
+        "Used, In); every other column is folded into a group: click the + above the column letters to open "
+        "one, each zone from the + on its label.",
     ),
     (
         "Suggested",
@@ -442,8 +462,9 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "player, a salary problem, an incomplete lineup, a Cash lineup with a weak Cash %, or a FLEX that "
         "should hold a later kickoff. The Total row holds Typical, Big night, Cash % and "
         f"{TOP1_HEADER} and the Cash or GPP marker you set; the portfolio line is on the "
-        "Board. Only the columns you build from show; every other column is folded into a group: click the + "
-        "above the column letters to open one.",
+        "Board. Only the columns you build from show; every other column is folded into a group, one level "
+        "deep: click the + above the column letters to open one. Each zone (GAME, CEIL, MOVE, WX, USAGE) "
+        "opens with the + on its label.",
     ),
     (
         "DK Upload",

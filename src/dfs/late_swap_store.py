@@ -1,16 +1,17 @@
-"""The last `dfs lineups late-swap` run, kept on disk so the Cockpit tab can show it without a new search.
+"""The last `dfs lineups late-swap` run, kept on disk so the Week page can show it without a new search.
 
-A late-swap search takes minutes; `dfs sync --live` refreshes the Cockpit in seconds. So each late-swap run
+A late-swap search takes minutes, and the page reads in seconds. So each late-swap run
 saves one small JSON file (`data/cockpit/late_swap.json`, gitignored with the rest of `data/`) holding, per
 built lineup, the names it was run on, its goal, its open slots and the best change found, plus the ESPN news
-the run laid over `Avail`. The Cockpit reads it back and says when it was taken: a stale or mismatched entry
+the run laid over `Avail`. The page reads it back and says when it was taken: a stale or mismatched entry
 (the lineup was edited since, or the run is from an earlier day) is shown as old, never as current.
 
 **Every run is kept** (blueprint Phase C item 3): `save` also appends the run to
 `data/cockpit/late_swaps.jsonl`, one JSON line per run (`to_json(saved)` plus, per lineup, `options`: up to
 three changes, best first, with the ownership going out and coming in). The file is only ever opened for
 append: a line once written is never rewritten (`tests/test_late_swap_store.py`). `late_swap.json` stays
-"the latest" for the Cockpit and the page.
+"the latest" for the page. (The folder is still called `cockpit/`, after the retired Cockpit tab, so every
+saved run keeps its path.)
 
 Pure except `save` / `load` / `append_run` (one file, atomic replace; one append). Never raises into a
 late-swap run: the caller treats a failed save as a warning.

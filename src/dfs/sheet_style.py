@@ -1910,6 +1910,7 @@ def _stack_check_formula(
     opp_col: str,
     gameid_col: str,
     raw_tab: str = PLAYER_POOL_RAW_TAB,
+    small_slate: str | None = None,
 ) -> str:
     """Part 7.4's two "real Issues warnings" stack rules -- both simply
     correct for cash and GPP alike (unlike stack SHAPE, which is
@@ -2010,7 +2011,19 @@ def _stack_check_formula(
     )
     rb_self_matches = f'SUMPRODUCT({is_rb}*({gameid_rng}<>"")*1)'
     rb_per_game = f'IF({rb_pair_matches}-{rb_self_matches}>0,"RB/GAME","")'
-    return f'TEXTJOIN(" ",TRUE,{dst_vs_own_qb},{rb_per_game})'
+    both = f'TEXTJOIN(" ",TRUE,{dst_vs_own_qb},{rb_per_game})'
+    # December batch item 4: on a small slate both rules are off (`small_slate.py`), so neither is flagged.
+    return f'IF({small_slate},"",{both})' if small_slate else both
+
+
+def _small_slate_formula(edge_tab: str, max_games: int) -> str:
+    """TRUE on a small slate: EdgeRaw's distinct `GameID`s (the slate's games, the sheet's own count of what
+    `small_slate.SlateSize` reads from the draft group) number 1 to `max_games` (`[small_slate] max_games`).
+    FALSE on an empty EdgeRaw (before the first sync), so the rules stay on until the slate is known.
+    `GameID`'s letter comes from `derived.edge_sheet_letter`, never typed."""
+    letter = edge_sheet_letter("GameID")
+    games = f"{edge_tab}!${letter}$2:${letter}"
+    return f'LET(n,IFERROR(COUNTUNIQUE(FILTER({games},{games}<>"")),0),AND(n>0,n<={max_games}))'
 
 
 def _flex_order_formula(
@@ -2393,6 +2406,7 @@ def polish_guardrails(
     name_blocks: list[tuple[int, int]],
     header_repeats_at: list[int] | None = None,
     edge_tab: str = "EdgeRaw",
+    small_slate_max_games: int | None = None,
 ) -> str:
     """Each lineup block currently checks exactly one thing (salary
     remaining, via its own DK Sal-column formulas). This adds the checks
@@ -2415,6 +2429,12 @@ def polish_guardrails(
     (no crash, just skipped) if Position/Team/Opp./GameID aren't all
     linked yet -- they're additive on top of the cap/completeness check,
     never a hard requirement for this function to run at all.
+
+    `small_slate_max_games` (December batch item 4; `[small_slate] max_games`, or None when `[small_slate]
+    hard_rules` keeps the rules on everywhere): on a slate of that many games or fewer the builders' two
+    hard rules are off (`small_slate.py`), so the Total row no longer says DST/QB or RB/GAME there. The
+    sheet decides by itself (`_small_slate_formula`, from EdgeRaw's games), so a sheet copied from the
+    template follows its own slate with no rewrite.
 
     `header_repeats_at` (Fix 2.6) re-prints the header at Lineups' repeated
     sub-header rows too -- the original version only wrote it once, at
@@ -2456,6 +2476,12 @@ def polish_guardrails(
         else (None, None, None, None)
     )
 
+    small_slate = (
+        _small_slate_formula(edge_tab, small_slate_max_games)
+        if small_slate_max_games is not None and client.tab_exists(edge_tab)
+        else None
+    )
+
     # The FLEX row also says when the FLEX should hold someone else (the latest kickoff of the flex position):
     # it needs the slot labels (`Pos.`) and the linked `GameStart`; an older sheet without them skips it.
     flex_ready = "Pos." in header and "GameStart" in header
@@ -2490,6 +2516,7 @@ def polish_guardrails(
                 team_col=team_col,
                 opp_col=opp_col,
                 gameid_col=gameid_col,
+                small_slate=small_slate,
             )
             if stack_ready
             else None
@@ -2691,10 +2718,6 @@ WEEK_ORDER = [
     ("Instructions", "decide"),
     # Slate Grid before Board (Sam, 2026-09-30): the slate-level view comes first.
     ("Slate Grid", "decide"),
-    # Cockpit (2026-10-20): Sunday's last 90 minutes on one read-only page. Written by Python (`dfs setup
-    # cockpit`, then every `sync --live` / `late-swap`); nothing on it is typed. Moved to the LEFT of Board
-    # (Sam, 2026-10-21).
-    ("Cockpit", "decide"),
     ("Board", "decide"),
     # Edge Finder (2026-10-07): right after Board. Written by the sync, nothing on it is typed.
     ("Edge Finder", "decide"),

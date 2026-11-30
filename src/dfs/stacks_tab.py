@@ -1,7 +1,7 @@
 """The `Stacks` tab as rows plus formatting instructions (`build_layout` is pure; `sheet_stacks` reads the
 inputs and writes it).
 
-Read-only and rewritten whole, like the Cockpit: nothing on it is typed and it holds no formula. An
+Read-only and rewritten whole: nothing on it is typed and it holds no formula. An
 information view: Removal F8 (the design pass, Sam, 2026-11-17) took out the `BUILD` cue in column A, its pale
 green row and the "Always use" line in the last column, so both columns stay (the layout does not move) and
 are blank. Top 1%, Lift and Lev carry colour scales within the table, and the legend (row 3, frozen with the
@@ -22,12 +22,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 
 from dfs import stacks
-from dfs.cockpit import clock
+from dfs.kickoff import KICKOFF_TIMEZONE
+
+
+def clock(when: datetime) -> str:
+    """`1:00 PM` in Eastern (the slate's own clock). Moved here from the Cockpit's module (removal F10)."""
+    return when.astimezone(ZoneInfo(KICKOFF_TIMEZONE)).strftime("%I:%M %p").lstrip("0")
+
 
 STACKS_TAB = "Stacks"
 COLUMN_COUNT = 13

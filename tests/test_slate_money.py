@@ -470,7 +470,7 @@ def _week_new_main(monkeypatch, tmp_path, base: Config, sheets, new_id: str):
     monkeypatch.setattr(cli, "SyncContext", Ctx)
     monkeypatch.setattr(cli, "_opening_lines_line", lambda ctx: "")
     monkeypatch.setattr(cli, "_reset_suggested_on_new_sheet", lambda *a, **k: None)
-    monkeypatch.setattr(cli, "_rebuild_cockpit_on_new_sheet", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_save_sheet_lineups", lambda *a, **k: None)
     monkeypatch.setattr(cli, "_refresh_stacks", lambda *a, **k: None)
     sheets[new_id].title = "Copy of Template"
     cli.week_new(sheet_url=new_id, week=12, yes=True, slate_key="main")

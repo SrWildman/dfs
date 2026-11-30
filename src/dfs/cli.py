@@ -696,6 +696,12 @@ def sheets_repair_formula_ranges(
         console.print(f"[green]OK[/green] {line}")
 
 
+def _issues_small_slate_games(cfg: Config) -> int | None:
+    """The game count under which Lineups' Issues leaves out DST/QB and RB/GAME (`[small_slate] max_games`),
+    or None when `[small_slate] hard_rules` keeps both rules on every slate."""
+    return None if cfg.small_slate.hard_rules else cfg.small_slate.max_games
+
+
 @setup_app.command(
     "lineup-chalk",
     short_help="Add the missing-chalk warning to Lineups' Issues column (re-runnable).",
@@ -708,7 +714,9 @@ def sheets_lineup_chalk(
     """Rewrites Lineups' Issues formulas and chips (the same step `dfs setup polish` runs) so a complete
     lineup that holds none of the heavily owned players (projected 16%+ owned, about 20% expected in a
     double-up; 25%+ for a lineup marked GPP) shows "Chalk: Name N% +k" on its Total row. Nothing else on
-    the tab changes. Template first, then the live sheet; run `dfs doctor` after."""
+    the tab changes. On a small slate (`[small_slate] max_games` games or fewer, counted from EdgeRaw) the
+    Total row leaves out DST/QB and RB/GAME, since both rules are off there. Template first, then the live
+    sheet; run `dfs doctor` after."""
     cfg = _load_config_or_exit()
     gs_cfg = cfg.google_sheets.model_copy(update={"sheet_id": sheet_id}) if sheet_id else cfg.google_sheets
     client = SheetsClient(gs_cfg)
@@ -723,6 +731,7 @@ def sheets_lineup_chalk(
             name_blocks=LINEUPS_NAME_BLOCKS,
             header_repeats_at=[start - 1 for start, _ in LINEUPS_NAME_BLOCKS[1:]],
             edge_tab=cfg.google_sheets.tab_mappings["edge"],
+            small_slate_max_games=_issues_small_slate_games(cfg),
         )
     except SheetsError as e:
         console.print(f"[red]Sheets error:[/red] {e}")
@@ -912,41 +921,6 @@ def sheets_dk_upload(
         batch.__exit__(None, None, None)
     for line in results:
         console.print(f"[green]OK[/green] {line}")
-
-
-@setup_app.command("cockpit", short_help="Create the read-only Cockpit tab (Sunday's last 90 minutes).")
-def setup_cockpit(
-    sheet_id: str = typer.Option(
-        None,
-        "--sheet-id",
-        help="Build it on a different sheet instead of config.toml's, e.g. the canonical weekly template "
-        "(always the template first).",
-    ),
-) -> None:
-    """Create the `Cockpit` tab right before Board (to its left), or rebuild it. One read-only page for the
-    last 90 minutes of a game day: new Q / D / OUT among your players, what is still swappable with the best
-    change from the last late-swap run, wind, the Lineups warnings, your exposure, entries without a
-    lineup and the budget. Nothing on it is typed. `dfs sync --live` and `dfs lineups late-swap` keep it fresh
-    from then on (only on a sheet that has the tab). Template first, then the live week; `dfs doctor`
-    after."""
-    from dfs import sheet_cockpit
-
-    cfg = _load_config_or_exit()
-    client = SheetsClient(_gs_config(cfg, sheet_id))
-    try:
-        title, url = client.describe()
-        console.print(f"Building the Cockpit on: [bold]{title}[/bold]\n{url}\n")
-        edge = store.load_current("edge")
-        summary = sheet_cockpit.refresh(client, cfg, edge=edge)
-        placed = sheet_cockpit.place_before_board(client)
-    except FileNotFoundError as e:
-        console.print(f"[red]{e}[/red] Run `dfs sync` first.")
-        raise typer.Exit(code=1) from e
-    except SheetsError as e:
-        console.print(f"[red]Sheets error:[/red] {e}")
-        raise typer.Exit(code=1) from e
-    console.print(f"[green]OK[/green] {summary}")
-    console.print(f"[green]OK[/green] {placed}")
 
 
 @setup_app.command("stacks", short_help="Create the read-only Stacks tab (the QB stack ranker).")
@@ -1143,6 +1117,7 @@ def sheets_polish(
                 name_blocks=LINEUPS_NAME_BLOCKS,
                 header_repeats_at=header_repeats_at,
                 edge_tab=cfg.google_sheets.tab_mappings["edge"],
+                small_slate_max_games=_issues_small_slate_games(cfg),
             )
         )
         results.append(
@@ -1544,32 +1519,62 @@ def sheets_link_edge(
 
     for line in results:
         console.print(f"[green]OK[/green] {line}")
-    # link_edge_columns cleared every column group on Lineups and rebuilt the zones alone: fold it again.
+    # link_edge_columns cleared every column group on Lineups and Player Pool and rebuilt the zones alone:
+    # fold both again.
     _refold_lineup_columns(client, cfg)
 
 
 def _refold_lineup_columns(client: SheetsClient, cfg: Config) -> None:
-    """Fold Lineups down to its visible columns again (`sheet_lineup_columns.fold`) after a command that
-    rebuilt its column groups. Fails soft: a problem prints a yellow line and `dfs setup lineup-columns`
-    redoes it."""
+    """Fold Lineups and Player Pool down to their visible columns again (`sheet_lineup_columns.fold`) after a
+    command that rebuilt their column groups. Fails soft: a problem prints a yellow line and `dfs setup
+    lineup-columns` / `pool-columns` redoes it."""
     from dfs import sheet_lineup_columns
-    from dfs.lineup_columns import LineupColumnsError
+    from dfs.lineup_columns import LINEUPS, POOL, LineupColumnsError
 
+    for tab, header_row, spec, command in (
+        (cfg.lineups.builder_tab, LINEUPS_NAME_BLOCKS[0][0] - 1, LINEUPS, "lineup-columns"),
+        (cfg.lineups.player_pool_tab, PLAYER_POOL_HEADER_ROW, POOL, "pool-columns"),
+    ):
+        try:
+            result = sheet_lineup_columns.fold(client, tab, header_row=header_row, spec=spec)
+        except (SheetsError, LineupColumnsError) as e:
+            console.print(
+                f"[yellow]{escape(tab)} columns not folded again ({escape(str(e))}); "
+                f"run `dfs setup {command}`.[/yellow]"
+            )
+            continue
+        console.print(f"[green]OK[/green] {escape(result.lines()[0])}")
+
+
+def _fold_columns_command(sheet_id: str | None, *, pool: bool) -> None:
+    """`dfs setup lineup-columns` / `pool-columns`: fold one tab, name the sheet, print what was folded."""
+    from dfs import sheet_lineup_columns
+    from dfs.lineup_columns import LINEUPS, POOL, LineupColumnsError
+
+    cfg = _load_config_or_exit()
+    client = SheetsClient(_gs_config(cfg, sheet_id))
+    if pool:
+        tab, header_row, spec = cfg.lineups.player_pool_tab, PLAYER_POOL_HEADER_ROW, POOL
+    else:
+        tab, header_row, spec = cfg.lineups.builder_tab, LINEUPS_NAME_BLOCKS[0][0] - 1, LINEUPS
     try:
-        result = sheet_lineup_columns.fold(
-            client, cfg.lineups.builder_tab, header_row=LINEUPS_NAME_BLOCKS[0][0] - 1
-        )
-    except (SheetsError, LineupColumnsError) as e:
-        console.print(
-            f"[yellow]Lineups columns not folded again ({escape(str(e))}); "
-            "run `dfs setup lineup-columns`.[/yellow]"
-        )
-        return
-    console.print(f"[green]OK[/green] {result.lines()[0]}")
+        title, url = client.describe()
+        console.print(f"Folding the {escape(tab)} columns on: [bold]{title}[/bold]\n{url}\n")
+        result = sheet_lineup_columns.fold(client, tab, header_row=header_row, spec=spec)
+    except LineupColumnsError as e:
+        console.print(f"[red]{escape(str(e))}[/red]")
+        raise typer.Exit(code=1) from e
+    except SheetsError as e:
+        console.print(f"[red]Sheets error:[/red] {e}")
+        raise typer.Exit(code=1) from e
+    lines = result.lines()
+    console.print(f"[green]OK[/green] {escape(lines[0])}")
+    for line in lines[1:]:
+        console.print(escape(line))
 
 
 @setup_app.command(
-    "lineup-columns", short_help="Fold Lineups down to its key columns (collapsed column groups)."
+    "lineup-columns", short_help="Fold Lineups down to its key columns (collapsed column groups, one level)."
 )
 def setup_lineup_columns(
     sheet_id: str = typer.Option(
@@ -1581,31 +1586,34 @@ def setup_lineup_columns(
 ) -> None:
     """Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, Val, ValAdj,
     Hit3x%, Boom%, Ceil, Own%, Flags, Edge, Issues, Leverage) and fold every other column into collapsed
-    column groups, found by header. Expand any group by hand with the + above the column letters; the GAME,
-    CEIL, MOVE, WX and USAGE zones stay groups of their own inside. Display only: nothing moves, is renamed or
-    is deleted. Safe to re-run (a tab already folded is left alone); it reads the result back and says what it
-    folded. Template first, then each live sheet (`--slate thu` for a secondary slate's)."""
-    from dfs import sheet_lineup_columns
-    from dfs.lineup_columns import LineupColumnsError
+    column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the
+    single + on its label, which stays visible. Display only: nothing moves, is renamed or is deleted. Safe to
+    re-run (a tab already folded is left alone; one folded the older nested way is flattened); it reads the
+    result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary
+    slate's)."""
+    _fold_columns_command(sheet_id, pool=False)
 
-    cfg = _load_config_or_exit()
-    client = SheetsClient(_gs_config(cfg, sheet_id))
-    try:
-        title, url = client.describe()
-        console.print(f"Folding the Lineups columns on: [bold]{title}[/bold]\n{url}\n")
-        result = sheet_lineup_columns.fold(
-            client, cfg.lineups.builder_tab, header_row=LINEUPS_NAME_BLOCKS[0][0] - 1
-        )
-    except LineupColumnsError as e:
-        console.print(f"[red]{escape(str(e))}[/red]")
-        raise typer.Exit(code=1) from e
-    except SheetsError as e:
-        console.print(f"[red]Sheets error:[/red] {e}")
-        raise typer.Exit(code=1) from e
-    lines = result.lines()
-    console.print(f"[green]OK[/green] {escape(lines[0])}")
-    for line in lines[1:]:
-        console.print(escape(line))
+
+@setup_app.command(
+    "pool-columns",
+    short_help="Fold Player Pool down to its key columns (collapsed column groups, one level).",
+)
+def setup_pool_columns(
+    sheet_id: str = typer.Option(
+        None,
+        "--sheet-id",
+        help="Fold a different sheet instead of config.toml's, e.g. the canonical weekly template "
+        "(always the template first).",
+    ),
+) -> None:
+    """Show only the Player Pool columns you build from (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj,
+    Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In) and fold every other column into collapsed column
+    groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single +
+    on its label, which stays visible. GppOwn and CashOwn show once they are linked onto the tab (it says so
+    while they are not). Display only: nothing moves, is renamed or is deleted. Safe to re-run; it reads the
+    result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary
+    slate's)."""
+    _fold_columns_command(sheet_id, pool=True)
 
 
 @setup_app.command(
@@ -1729,7 +1737,7 @@ def sheets_reorder_columns(
 
     for line in results:
         console.print(f"[green]OK[/green] {line}")
-    # link_edge_columns (inside the Lineups migration) rebuilt its zones alone: fold it again.
+    # link_edge_columns (inside the Pool and Lineups migrations) rebuilt their zones alone: fold both again.
     _refold_lineup_columns(client, cfg)
 
 
@@ -2236,11 +2244,10 @@ def sync(
             old_edge, client=live_client, edge_tab=cfg.google_sheets.tab_mappings.get("edge", "EdgeRaw")
         )
         if live_client is not None and "edge" in source_names:
-            _refresh_cockpit(cfg, live_client, previous_edge=old_edge)
+            _save_sheet_lineups(cfg, live_client)
     elif "edge" in source_names and not no_upload:
-        # Plan K: a plain sync refreshes the Cockpit too (its inactives and practice blocks are a week-long
-        # read), only where the sheet already has the tab, never failing the sync.
-        _refresh_cockpit(cfg, live_client or SheetsClient(cfg.google_sheets))
+        # The Week page's Sunday check reads the Lineups tab as the last sync saw it (`_save_sheet_lineups`).
+        _save_sheet_lineups(cfg, live_client or SheetsClient(cfg.google_sheets))
 
     if "edge" in source_names and not no_upload:
         _refresh_native_lookups(cfg)
@@ -2484,26 +2491,31 @@ def _print_live_flag_diff(
             console.print(f"[yellow]Could not update the Board's Queue section:[/yellow] {e}")
 
 
-def _refresh_cockpit(
-    cfg: Config,
-    client: SheetsClient,
-    *,
-    previous_edge: pd.DataFrame | None = None,
-    edge: pd.DataFrame | None = None,
-    now: datetime | None = None,
-) -> None:
-    """Rewrite the Cockpit tab when the sheet has one (`sheet_cockpit.refresh_if_present`). Never fails the
-    command that called it: `dfs setup cockpit` is the one that creates the tab."""
-    from dfs import sheet_cockpit
+def _save_sheet_lineups(cfg: Config, client: SheetsClient, *, now: datetime | None = None) -> None:
+    """Save the Lineups tab's built lineups for the Week page (`week_inputs.save_sheet_lineups`: its Sunday
+    check's fallback when nothing is recorded in `data/entered/` yet). Only from the live sheet in config.toml
+    whose title names its week, so a template or test copy never overwrites it. Never fails the command that
+    called it. Removal F10: the Cockpit refresh used to be the only thing that saved this, and only on a sheet
+    that had the Cockpit tab."""
+    from dfs import week_inputs
+    from dfs.nfl_calendar import current_season
+    from dfs.sheet_dk_upload import read_lineups
+    from dfs.week import parse_week_from_title
 
-    if edge is None:
+    live_id = getattr(getattr(cfg, "google_sheets", None), "sheet_id", None)
+    if live_id is None or getattr(getattr(client, "_cfg", None), "sheet_id", None) != live_id:
+        return
+    try:
+        title, _url = client.describe()
         try:
-            edge = store.load_current("edge")
-        except FileNotFoundError:
-            return
-    ok, line = sheet_cockpit.refresh_if_present(client, cfg, edge=edge, previous_edge=previous_edge, now=now)
-    if line:
-        console.print(f"[green]OK[/green] {line}" if ok else f"[yellow]{escape(line)}[/yellow]")
+            week = parse_week_from_title(title)
+        except ValueError:
+            return  # a title without its week (a copy before `week new` names it): nothing to file it under
+        lineups = read_lineups(client, cfg.lineups.builder_tab)
+        season = current_season((now or datetime.now(UTC)).date())
+        week_inputs.save_sheet_lineups(lineups, season=season, week=week)
+    except Exception as e:  # noqa: BLE001 - a sync or late-swap run never fails over the page's input
+        console.print(f"[yellow]Lineups not saved for the Week page: {escape(str(e))}[/yellow]")
 
 
 def _depth_and_gsis() -> tuple:
@@ -2661,8 +2673,8 @@ def plays_command(
     inactives: bool = typer.Option(
         False,
         "--inactives",
-        help="The Sunday inactives check: run `dfs sync --live` first (it recomputes the calls and refreshes "
-        "the Cockpit tab where the sheet has one), then print the calls and what moved up.",
+        help="The Sunday inactives check: run `dfs sync --live` first (it recomputes the calls), then print "
+        "the calls and what moved up.",
     ),
 ) -> None:
     """The plays model's calls (SHADOW, Plan M): for every rosterable player a cash call (CORE / PLAY /
@@ -3633,7 +3645,7 @@ def _save_late_swap(
     refreshed: bool,
     field_source: str = late_swap_store.FIELD_PROJECTED,
 ) -> None:
-    """Keep this run for the Cockpit tab (`late_swap_store`). A failed save is a warning, never an error."""
+    """Keep this run for the Week page (`late_swap_store`). A failed save is a warning, never an error."""
     saved = late_swap_store.Saved(
         saved_at=now,
         refreshed_injuries=refreshed,
@@ -3653,7 +3665,7 @@ def _save_late_swap(
     try:
         late_swap_store.save(saved)
     except OSError as e:
-        console.print(f"[yellow]Could not save this run for the Cockpit: {escape(str(e))}[/yellow]")
+        console.print(f"[yellow]Could not save this run for the Week page: {escape(str(e))}[/yellow]")
 
 
 FIELD_HELP = (
@@ -3745,7 +3757,7 @@ def _scores_lines(cfg: Config, specs: dict, edge: pd.DataFrame, now: datetime):
 
 
 def _live_scores_failed(why: str) -> str:
-    """Say loudly that the run lost its game state, and return what the Cockpit records as the field."""
+    """Say loudly that the run lost its game state, and return what the saved run records as the field."""
     console.print(
         f"[bold red]LIVE SCORES UNAVAILABLE: {escape(why)}.[/bold red]\n"
         "[bold red]The swaps below are scored on PROJECTIONS ONLY: the games already played are not "
@@ -3833,7 +3845,7 @@ def _run_late_swap(
 
         ownership_file = next((f for f in field_files if f.kind == "gpp"), field_files[0])
         edge = lsf.overlay_ownership(edge, lsf.real_ownership(ownership_file.standings, list(edge["Name"])))
-    raw_edge = edge  # the Cockpit applies the frame itself: it must be handed the raw slate
+    raw_edge = edge  # before the rules box's frame: `_live_lines` reads the slate as synced
     frame, frame_notes = read_my_frame(client, edge, metric)  # the rules box's Adjust / Ownership lines
     edge = frame.edge
     if frame:
@@ -3881,7 +3893,7 @@ def _run_late_swap(
 
     any_shown = False
     built_lineups: list[tuple[list[str], str]] = []  # (names, goal by marker)
-    swap_results: list[late_swap_store.LineupResult] = []  # what the Cockpit shows afterwards
+    swap_results: list[late_swap_store.LineupResult] = []  # what the Week page shows afterwards
     for lineup_number, (start, _end) in enumerate(LINEUPS_NAME_BLOCKS, start=1):
         # Each block IS the 9 roster rows now (ROSTER_SLOTS order) --
         # the salary-total row directly below it is no longer part of the
@@ -4000,7 +4012,7 @@ def _run_late_swap(
     _save_late_swap(
         swap_results, news_changes, now=now, refreshed=refresh_injuries, field_source=field_source
     )
-    _refresh_cockpit(cfg, client, edge=raw_edge, now=now)
+    _save_sheet_lineups(cfg, client, now=now)
 
 
 @lineups_app.command("late-swap")
@@ -4052,7 +4064,7 @@ def lineups_late_swap(
     Lineups tab's typed Name column plus the Player Pool's names, and the
     games' live state from ESPN's box scores by default (`--state projected`
     to ignore it). It never syncs: EdgeRaw and the raw tabs are untouched
-    (it refreshes only the Cockpit, where the sheet has one). `dfs sync
+    (it saves the Lineups tab's lineups for the Week page). `dfs sync
     --live` first is optional; it is safe after kickoff (`sync_guard`).
     """
     cfg = _load_config_or_exit()
@@ -4848,9 +4860,8 @@ def week_new(
     never carries last week's builds or typed rules, and an old-layout tab is replaced (never fails the
     command; `dfs setup suggested-controls` does it by hand).
 
-    After the sync, a Cockpit tab on the new sheet (a copied template has one) is rewritten from the data just
-    synced, so the template's stale render is replaced at once (`_rebuild_cockpit_on_new_sheet`; never fails
-    the week).
+    After the sync, the new sheet's Lineups tab is saved for the Week page (`_save_sheet_lineups`; never
+    fails the week).
 
     Carrying Results forward means copying every already-typed week's row
     (config.toml's `[results]` table -- Week, Cash Pts/Line, H2H Entered/
@@ -5195,7 +5206,7 @@ def week_new(
     if any(r.source == "edge" and r.ok and not r.pending for r in results):
         _refresh_calls(ctx)
 
-    _rebuild_cockpit_on_new_sheet(new_cfg, new_client)
+    _save_sheet_lineups(new_cfg, new_client)
     _refresh_stacks(new_cfg, new_client)
 
     if any_failed:
@@ -5440,19 +5451,6 @@ def _carry_into_slate_sheet(
         console.print(f"[green]OK[/green] {escape(line)}")
     console.print(f"[green]OK[/green] carried {season_cfg.tab!r} forward from {prev.title!r} ({n_rows} rows)")
     _refresh_chain_rows(cfg, chain, new_client, (week, key), other_columns=other)
-
-
-def _rebuild_cockpit_on_new_sheet(cfg: Config, client: SheetsClient) -> None:
-    """Rewrite the Cockpit on the new week's sheet from the edge frame the sync just saved, so a copied
-    template's stale render (last week's open slots, entries and exposure) is replaced at once. Only when the
-    sheet has a Cockpit tab (`dfs setup cockpit` is what creates one); with no saved edge frame there is
-    nothing to render. NEVER fails `week new`: anything in the way is reported and skipped."""
-    try:
-        _refresh_cockpit(cfg, client)
-    except Exception as e:  # noqa: BLE001 - the week itself is already set up; never fail it over this
-        console.print(
-            f"[yellow]Cockpit not rebuilt ({escape(str(e))}); `dfs setup cockpit` rebuilds it.[/yellow]"
-        )
 
 
 def _reset_suggested_on_new_sheet(client: SheetsClient) -> None:

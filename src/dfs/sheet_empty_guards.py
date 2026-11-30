@@ -70,15 +70,20 @@ def guarded_tabs(cfg: Config) -> list[str]:
     return [cfg.results.tab, cfg.bankroll.tab, cfg.season.tab]
 
 
-def _skip_rows(cfg: Config, tab: str) -> tuple[int, int] | None:
+def _skip_rows(cfg: Config, tab: str, client=None) -> tuple[int, int] | None:  # noqa: ANN001
     """Rows another check already owns: Results' per-row range is checked (and repaired)
-    by `sheet_formula_ranges`, which expects the guarded text there."""
-    return (cfg.results.first_row, cfg.results.last_row) if tab == cfg.results.tab else None
+    by `sheet_formula_ranges`, which expects the guarded text there (grown by any slate rows)."""
+    if tab != cfg.results.tab:
+        return None
+    from dfs.sheet_formula_ranges import results_last_row
+
+    last = results_last_row(client, cfg) if client is not None else cfg.results.last_row
+    return (cfg.results.first_row, last)
 
 
 def _scan(client, cfg: Config, tab: str) -> dict[int, list[tuple[int, str]]]:
     """`{column index: [(row, formula), ...]}` for every unguarded formula on `tab`."""
-    skip = _skip_rows(cfg, tab)
+    skip = _skip_rows(cfg, tab, client)
     grid = client.read_formula(tab, f"A1:{SCAN_LAST_COLUMN}{client.row_count(tab)}")
     found: dict[int, list[tuple[int, str]]] = {}
     for r, row in enumerate(grid, start=1):

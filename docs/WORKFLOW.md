@@ -16,6 +16,16 @@ repairs): type a topic's letter, then a number. Each line is printed next to its
 you learn it as you use it. Typing the full command still works, and a
 typed command with a required argument left off asks for it.
 
+## How the week is worked today
+
+**The Week page leads; the sheet is where you build.** The Week page (`dfs week serve`, or `dfs week page` for the
+static file) is where each day starts: what to do next, what changed since you last looked, the money, and on Sunday the
+lock screen (section 6). It points you at the sheet when it is time to act. You build on two tabs: **Player Pool** (who
+is in the pool, with the numbers that decide it) and **Lineups** (the lineups you type, with `Issues` and the scoreboard).
+Both are folded to the columns you build from; every other column is still there, one **+** away (section 3). The
+Suggested tab is a starting point you copy from when you want one, never a choice made for you. The other tabs (Board,
+Edge Finder, Slate Grid, EdgeRaw, Movement, Exposure) are reference you open when the page or a column sends you there.
+
 ## The standard week at a glance
 
 This is what most weeks are -- **sections 1 to 7 below are the standard week**; everything else in this repo
@@ -25,7 +35,7 @@ This is what most weeks are -- **sections 1 to 7 below are the standard week**; 
 |---|---|---|
 | 1 | a new week starts | `dfs week new "<url-of-the-copy>"` |
 | 2 | any time as lines/injuries move | `dfs sync` |
-| 3 | research, pool, lineups | in the sheet (no command) |
+| 3 | research, pool, lineups | the Week page, then Player Pool and Lineups in the sheet (no command) |
 | 4 | lineups are built | `dfs entries fill` (pick each entry's Lineup), then `dfs export -o lineups.csv` or `dfs entries fill --write` |
 | 5 | gameday | `dfs sync --live`, then `dfs lineups late-swap` |
 | 6 | after the games | `dfs week close --research` (reconciles Bankroll, keeps your DraftKings downloads and rebuilds Contests, **and** scores the week into Model Check; `--research` then runs the four scorecards, plus the monthly studies on a month's first close, into one report; the Week page's Tuesday view shows the close) |
@@ -54,8 +64,8 @@ plan from the carried Weekly Budget and your `[stakes]` rules; `dfs bankroll sta
 synced-data cache (so a source that fails on the first sync reads as
 no-data-yet rather than a previous week's now-mismatched numbers), and
 runs a full `dfs sync`. It then prints which saved odds snapshot the week's line movement is measured against, e.g. "Opening lines: Tue 9:30 am ET snapshot (after the previous week's last game)"
-(or says it is using the current lines when none is older). If the new sheet has a Cockpit tab (a copied template does), the
-sync is followed by a rebuild of it from the data just synced, so last week's render is gone at once; it never fails the week. The same goes for a Stacks tab.
+(or says it is using the current lines when none is older). After the sync it saves the new sheet's Lineups tab for the
+Week page and rebuilds a Stacks tab from the data just synced, so last week's render is gone at once; neither ever fails the week.
 
 **The opening lines.** Movement (`ImpliedMove`, `TotMove`, `SpdMove`, the Movement tab) is measured against the week's *opening* lines: the earliest saved `nfl_odds` snapshot that shows the new
 week's slate, not whenever `dfs week new` happened to run (`store.opening_snapshot`). The odds source only ever shows the current slate, so the opening is on record only if the lines were saved
@@ -83,7 +93,7 @@ copied every week.
 
 ## 2. Research
 
-**Tabs:** Board, Edge Finder, Player, Slate Grid, EdgeRaw, Movement (once the slate is live).
+**Where:** the Week page first; then Board, Edge Finder, Slate Grid, EdgeRaw, Movement (once the slate is live).
 
 ```
 dfs sync              # re-run any time through the week as lines/injuries/weather move
@@ -171,10 +181,15 @@ dfs pool add "name" "name2" ...   # exact match wins; ambiguous names are
 pool remove "name"` and `dfs pool clear` (asks to confirm) take players
 back out.
 
+**What Player Pool shows.** The tab is folded to the columns you build from (`dfs setup pool-columns`): Pool, Name,
+Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%, GppOwn and CashOwn (once linked onto the tab), Flags, Edge, Used and
+In. Everything else sits in collapsed column groups, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the
+single **+** on its label, and the columns between zones open with the + above them. Nothing is deleted; the folds are display only.
+
 **Done looks like:** Player Pool's blocks show the players you meant to
-add, at the position you expected, and the Overflow column (far right)
-is blank for every block -- a non-blank Overflow means you're over that
-position's cap and some picks are hidden, not dropped.
+add, at the position you expected, and the Overflow column (folded with
+USAGE, far right) is blank for every block -- a non-blank Overflow means
+you're over that position's cap and some picks are hidden, not dropped.
 
 **Commonly goes wrong:** typing into Player Pool directly, anywhere other
 than row 1's search box. Every other cell is fully computed (and
@@ -191,7 +206,10 @@ starting at row 2, one 9-player block per lineup (QB, RB, RB, WR, WR,
 WR, TE, FLEX, DST) -- the dropdown there is a typo guard, not just a
 search box.
 The `Issues` column shows per-lineup guardrails (duplicate player,
-OUT/IR/Q, over cap, incomplete).
+OUT/IR/Q, over cap, incomplete; on a Total row also DST/QB and RB/GAME,
+except on a small slate, where those two rules are off).
+The tab is folded to the 17 columns you build from (`dfs setup lineup-columns`); every zone opens with one **+** on its
+label, like Player Pool.
 
 **Done looks like:** every lineup block's `Issues` column reads OK, and
 the salary-remaining row isn't negative.
@@ -266,7 +284,7 @@ the slots on DK Upload (rows with no lineup are left out).
 
 **The Stacks tab** (right after Suggested, read-only) ranks every QB's stacks of one and two teammates, with and without a bring-back, by the simulated chance a lineup built on the stack lands in the field's top 1% against how much of the generated field plays exactly that stack; it is information, not a pick (Removal F8 took out the `BUILD` cue, its green row and the `Always use:` line; columns A and M stay, blank); `Top 1%`, `Lift` and `Lev` are shaded, and the COLOURS row under the title says what each colour means. It also lists the top 8 games (total, pace, how much of the field stacks them). `dfs stacks` rewrites it (about a minute) and a plain `dfs sync` does too; before TFFB publishes ownership (usually midweek) the field %, boom % and leverage columns read `-`. The track record in its second row is the retro of the weeks with big-GPP standings: it says whether the leverage ordering has beaten stacks picked at random, and until it clearly has, the header says "weak signal" or "untested". Rerun the retro after each close with `dfs stacks --retro`.
 
-**Iterating on Suggested.** The tab is a working copy: set each build's decision (`Keep` -- the blank default --, `Rebuild`, `Drop`, `Vary N`), tick the lock (🔒) beside players who stay, or type another name over a player (it counts as a lock and turns green; an illegal name is refused and the build is left as it was, with the reason under it), fill the rules box, then run `dfs lineups suggest --iterate` (under about 15 s: kept builds are only rescored, rebuilt and new ones are searched). The tab lists kept builds, then rebuilt, then new ones, and each build carries a one-line note of what changed. Every run is a round (the History block under the builds, and `data/suggest_state/<week>.json`); `dfs lineups suggest --round N` brings round N back as a new round. A plain `dfs lineups suggest` builds from scratch and replaces the tab. **Rules box** (eight typed lines above the builds; items separated by commas, semicolons or line breaks; a name is a full name or any part that matches one player): `Always use` (`Bijan, Nacua`: every new or rebuilt build holds them, unless the locks leave no room), `Never use` (`Kyren`; on either line `cash: Name` or `gpp: Name` limits an item to that kind of build, which is what the Week page's Play / Fade write), `Max exposure` (`Stafford: 4`: in at most 4 GPP builds and new ones are steered to reach 4; `more Stafford`: no cap, preferred), `Stack rules` (`LAR: no bring-back`, `DET: QB+RB ok` = DET stacks must be exactly that make-up, several allowed on separate items, `no stacks from GB`) and `Builds wanted` (`cash 3, gpp 8`; blank = as many of each as the tab holds, an empty tab 3 cash and 8 GPP). An item it cannot read is printed and written under the builds, never guessed. Three more lines are your own view of the slate: `Adjust` (`Nacua +2`, `Kyren -15%`, `Stafford 24`: your projection, MyPts), `Ownership` (`Kyren 40%`) and `Build rules` (`min unique 2`, `max from one game 5`). Adjust and Ownership count everywhere you look (every run of `suggest`, `late-swap`, the Cockpit) and never reach Model Check; the notes under a build say which players in it are yours.
+**Iterating on Suggested.** The tab is a working copy: set each build's decision (`Keep` -- the blank default --, `Rebuild`, `Drop`, `Vary N`), tick the lock (🔒) beside players who stay, or type another name over a player (it counts as a lock and turns green; an illegal name is refused and the build is left as it was, with the reason under it), fill the rules box, then run `dfs lineups suggest --iterate` (under about 15 s: kept builds are only rescored, rebuilt and new ones are searched). The tab lists kept builds, then rebuilt, then new ones, and each build carries a one-line note of what changed. Every run is a round (the History block under the builds, and `data/suggest_state/<week>.json`); `dfs lineups suggest --round N` brings round N back as a new round. A plain `dfs lineups suggest` builds from scratch and replaces the tab. **Rules box** (eight typed lines above the builds; items separated by commas, semicolons or line breaks; a name is a full name or any part that matches one player): `Always use` (`Bijan, Nacua`: every new or rebuilt build holds them, unless the locks leave no room), `Never use` (`Kyren`; on either line `cash: Name` or `gpp: Name` limits an item to that kind of build, which is what the Week page's Play / Fade write), `Max exposure` (`Stafford: 4`: in at most 4 GPP builds and new ones are steered to reach 4; `more Stafford`: no cap, preferred), `Stack rules` (`LAR: no bring-back`, `DET: QB+RB ok` = DET stacks must be exactly that make-up, several allowed on separate items, `no stacks from GB`) and `Builds wanted` (`cash 3, gpp 8`; blank = as many of each as the tab holds, an empty tab 3 cash and 8 GPP). An item it cannot read is printed and written under the builds, never guessed. Three more lines are your own view of the slate: `Adjust` (`Nacua +2`, `Kyren -15%`, `Stafford 24`: your projection, MyPts), `Ownership` (`Kyren 40%`) and `Build rules` (`min unique 2`, `max from one game 5`). Adjust and Ownership count everywhere you look (every run of `suggest`, `late-swap`, the simulator's field) and never reach Model Check; the notes under a build say which players in it are yours.
 
 
 `dfs export` also applies the **FLEX rule** before it writes the file: the FLEX slot holds whichever of its position's players kicks
@@ -281,19 +299,19 @@ validation error.
 
 ## 6. Monitor
 
-**Tabs:** Cockpit, Lineups, Movement.
+**Where:** the Week page's Sunday view; Lineups and Movement on the sheet.
 
 ```
 dfs sync --live              # re-pull odds/DK status/TFFB projections/weather, gameday only
 dfs lineups late-swap         # who's still swappable, and the best swaps for them
 ```
 
-**The Cockpit tab** (right before Board) is the one page for these last 90 minutes: new Q / D / OUT among your players, which lineups still have open slots and the best change from the last
-`late-swap` run, wind in your games, the Lineups warnings, your top 10 exposure, entries still without a Lineup and the budget. Column A says what to do (`SWAP`, `LOOK`, `FILL`, `ok`). Nothing on it is
-typed. Below those seven blocks, **8. Inactives and pivots** lists every OUT / Doubtful / Questionable player in the lineups you entered (`dfs entries record`;
-else the built lineups) with three pivots each that fit his slot, cost at most his salary plus what the lineup leaves and have not kicked off (cash ranked
-by CalPts, GPP by Leverage), and **9. Practice reports** shows the week's practice for each Q / D player. Both commands above, and a plain `dfs sync`, rewrite it when the sheet has the tab (`dfs setup cockpit` creates it, template first); its "best change" lines are from the last `late-swap` run and say when that was, so run
-`late-swap` (add `--refresh-injuries` once news breaks) before trusting them.
+**The Week page's Sunday view** is the one page for these last 90 minutes (below, "Sunday before lock"): what changed
+among your players, the inactives with their pivots, which lineups still have open slots and the best change from the
+last `late-swap` run, and the checks before lock. The sheet's Cockpit tab did this until December 2026 (removal F10);
+nothing writes it any more, `dfs doctor` lists it as retired and you delete it by hand, template first. The page's "best
+change" lines are from the last `late-swap` run and say when that was, so run `late-swap` (add `--refresh-injuries` once
+news breaks) before trusting them.
 
 Kickoff times are read as Eastern time (TFFB's `GameStart` is Eastern wall-clock time, not UTC); a player locks at
 his own game's kickoff, and one whose game starts later still shows as swappable.
@@ -322,7 +340,7 @@ by hand (DraftKings > the contest > export full standings; your biggest GPP, and
 its points so far and each player's real %Drafted, so the swaps are scored against the line that field is heading for:
 the cash line is the score at the last paid place (a Double Up pays about 45%: the median of your logged Double Ups),
 the top line the score at the top 1%, per simulated draw, with the games already played known and the rest drawn. The
-output, the saved run and the Cockpit all say `field: real (<contest>, exported <time>)` or `field: projected`; the
+output and the saved run (on the Week page) say `field: real (<contest>, exported <time>)` or `field: projected`; the
 players' `Own%` is the contest's real one for that run. `auto` takes the newest live exports in your Downloads folder
 from this week and says which; the entries file there tells it each contest's format (without it one file sets both
 lines, and the output says so). Without `--field` nothing changes. It is information, not advice: the back-test
@@ -334,8 +352,8 @@ left from its period and clock, and scores the swaps against the projected-owner
 played are known, the rest simulated. That is where the back-test found the swap gain (the real field mostly sharpened the
 line itself). The points are DraftKings scoring applied to the box scores and matched the real Weeks 4-6 points for 99% of the
 players who scored (a two-point conversion and a defense's blocked kick can be a couple of points off). The output, the saved
-run and the Cockpit say `field: projected + live scores (ESPN, read <time>)`. If ESPN cannot be read, or ownership is not out
-yet, it prints `LIVE SCORES UNAVAILABLE` in red, scores on projections alone, and the Cockpit says `field: projected (live
+run say `field: projected + live scores (ESPN, read <time>)`. If ESPN cannot be read, or ownership is not out
+yet, it prints `LIVE SCORES UNAVAILABLE` in red, scores on projections alone, and the saved run says `field: projected (live
 scores unavailable: ...)`. `--state projected` ignores the games played on purpose (the old default); `--field` replaces the
 live state with the real contest export. Before the first kickoff there is nothing live to read and it says so.
 
@@ -366,7 +384,7 @@ one name); `dfs news backfill` loads the file from the saved snapshots. Nothing 
 3. **Before lock**: the four checks, one line each (grey when fine, amber only when wrong).
 4. **Late window**, folded to one line (your players in later games and what could still swap).
 
-Every late-swap run is now also kept in `data/cockpit/late_swaps.jsonl`.
+Every late-swap run is also kept in `data/cockpit/late_swaps.jsonl` (the folder keeps the retired tab's name).
 
 After `dfs sync`, the **Lineups** tab also shows `Typical`, `Big night`, `Cash %` and `Top 1%` (the chance of the top-1% line;
 green at 2% or more) on every built lineup's Total row (set its Cash/GPP marker in column A) and a
@@ -379,7 +397,7 @@ its top players and a sentence on what the move means -- a big shift is
 worth a second look at anything you built around that number.
 
 **Done looks like:** `dfs lineups late-swap` shows no unexpected locked
-starters you meant to swap, and the Cockpit has no `SWAP` or `FILL` rows left.
+starters you meant to swap, the Week page's Sunday view has no swap left open, and every DK Upload entry has a Lineup picked.
 
 ## 7. Reconcile
 

@@ -919,8 +919,8 @@ def test_a_writer_is_refused_while_the_chat_or_a_terminal_holds_the_run_lock(mak
         "dfs week close",
         "dfs lineups clear",
         "dfs pool clear",
-        "dfs setup cockpit",
-        "dfs sheets cockpit",
+        "dfs setup pool-columns",
+        "dfs sheets pool-columns",
     ],
 )
 def test_commands_that_rewrite_tabs_need_the_command_typed_out(make, command):

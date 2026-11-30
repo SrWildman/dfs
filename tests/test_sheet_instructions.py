@@ -236,3 +236,16 @@ def test_every_command_with_a_shortcut_is_in_the_instructions_text():
     assert not missing, (
         f"docs/SHORTCUTS.md has shortcuts for these but the Instructions tab never names them: {missing}"
     )
+
+
+def test_december_batch_small_slates_late_swap_record_and_the_cash_pair_rule():
+    """December batch item 4: a small-slate row, record again after late swap, and the [cash] rule."""
+    from dfs import cash_pairs, small_slate
+
+    grid = {a: b for a, b in render_instructions_grid().values()}
+    small = grid["Small slates"]
+    assert f"{small_slate.MAX_GAMES} games or fewer" in small and "RB/GAME or DST/QB" in small
+    assert "record your entries again" in grid["Sunday: late swap"]
+    pair = grid["Cheap pairs (cash)"]
+    assert f"${cash_pairs.CHEAP_SALARY:,}" in pair and f"{cash_pairs.PAIR_MARGIN:g} points" in pair
+    assert "Cockpit" not in _text()  # removal F10

@@ -2763,12 +2763,12 @@ def test_the_stacks_tab_sits_right_after_suggested_in_the_build_family():
     assert dict(WEEK_ORDER)["Stacks"] == "build"
 
 
-def test_the_cockpit_sits_right_before_the_board_in_the_decide_family():
+def test_the_retired_cockpit_is_out_of_the_tab_order_and_protection():
+    """Removal F10: nothing writes the Cockpit, so polish neither orders nor protects it."""
+    from dfs.sheet_protection import FULLY_PROTECTED_TABS
     from dfs.sheet_style import WEEK_ORDER
 
-    tabs = [tab for tab, _family in WEEK_ORDER]
-    assert tabs.index("Cockpit") == tabs.index("Board") - 1
-    assert dict(WEEK_ORDER)["Cockpit"] == "decide"
+    assert "Cockpit" not in dict(WEEK_ORDER) and "Cockpit" not in FULLY_PROTECTED_TABS
 
 
 def test_the_removed_player_and_compare_tabs_are_out_of_the_tab_order():
@@ -2777,3 +2777,41 @@ def test_the_removed_player_and_compare_tabs_are_out_of_the_tab_order():
 
     tabs = {tab for tab, _family in WEEK_ORDER} | set(HIDE_TABS)
     assert not tabs & set(RETIRED_TABS)  # removal F9: no setup step may recreate or reorder them
+
+
+# December batch item 4: small slates turn DST/QB and RB/GAME off, so Issues leaves them out there.
+
+
+def test_small_slate_formula_counts_edgeraws_games_by_its_derived_gameid_letter():
+    from dfs.derived import edge_sheet_letter
+    from dfs.sheet_style import _small_slate_formula
+
+    letter = edge_sheet_letter("GameID")
+    formula = _small_slate_formula("EdgeRaw", 4)
+    games = f"EdgeRaw!${letter}$2:${letter}"
+    assert f'COUNTUNIQUE(FILTER({games},{games}<>""))' in formula
+    assert formula.endswith("AND(n>0,n<=4))")  # an empty EdgeRaw (n = 0) keeps the rules on
+
+
+def test_stack_check_formula_is_blank_on_a_small_slate():
+    from dfs.sheet_style import _small_slate_formula, _stack_check_formula
+
+    plain = _stack_check_formula(9, 17, position_col="B", team_col="C", opp_col="H", gameid_col="AA")
+    gate = _small_slate_formula("EdgeRaw", 4)
+    gated = _stack_check_formula(
+        9, 17, position_col="B", team_col="C", opp_col="H", gameid_col="AA", small_slate=gate
+    )
+    assert gated == f'IF({gate},"",{plain})'
+
+
+def test_polish_guardrails_gates_the_stack_rules_only_when_given_the_small_slate_size():
+    def totals(**kw):
+        client = FakeGuardrailsClient([*_HEADER_FOR_GUARDRAILS, "GameID"])  # the stack rules need GameID
+        polish_guardrails(client, "Lineups", header_row=8, name_blocks=[(9, 17)], **kw)
+        block = next(c for c in client.update_calls if c[0].endswith("18") and ":" in c[0])
+        return block[1][-1][0]
+
+    assert "COUNTUNIQUE" not in totals()  # [small_slate] hard_rules = true: both rules on everywhere
+    gated = totals(small_slate_max_games=4)
+    assert "COUNTUNIQUE" in gated and "n<=4" in gated
+    assert "DST/QB" in gated and "RB/GAME" in gated  # still there for a main slate
