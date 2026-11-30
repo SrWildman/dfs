@@ -447,7 +447,7 @@ Your Sleeper leagues (in `season.toml`), on their own Season sheet: rest-of-seas
 
 ### `dfs season sync`
 
-Sync every league from Sleeper, rebuild values and trade ideas, and write the Season sheet (a few minutes for four leagues). With a buy list in season.toml, ideas for it and each league's weakest spot are added to the standard ones (tagged "target"), unless --open.
+Sync every league from Sleeper, rebuild values, and write the Season sheet (a few minutes for four leagues). The sync runs no trade finder this season (`dfs season trades` does, on request), so --top and --open change nothing until it is back on.
 
 | Option | What it does |
 |---|---|

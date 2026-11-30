@@ -562,3 +562,27 @@ def test_a_log_that_cannot_be_written_never_fails_the_sheet_write(edits, sheet, 
     ctx = SimpleNamespace(season=2026, week=9, data_dir=tmp_path)
     decision_id, warning = week_server.log_decision(ctx, inp, chalk, {"option": "play"})
     assert decision_id == "" and "not recorded in the decisions log" in warning
+
+
+def test_the_served_page_reads_dk_upload_by_header_and_never_writes_it(sheet, tmp_path):
+    """December batch F10: the Cockpit's FILL count moved to the Lock view's entries check, from the DK Upload
+    tab read on every render (Entry Fee, Format and Lineup by `sheet_dk_upload`'s header)."""
+    from dfs import sheet_dk_upload as dku
+
+    tab = "DK Upload"
+    for c, h in enumerate(dku.DK_UPLOAD_SHEET_HEADER):
+        sheet.put(tab, 1, c, h)
+    for i, (fee, fmt, pick) in enumerate([("$5.00", "GPP", ""), ("$10.00", "Double Up", "L2")], start=2):
+        sheet.put(tab, i, 0, f"e{i}")
+        sheet.put(tab, i, dku.column_index("Entry Fee"), fee)
+        sheet.put(tab, i, dku.column_index(dku.FORMAT_HEADER), fmt)
+        sheet.put(tab, i, dku.column_index(dku.LINEUP_HEADER), pick)
+    live = week_writes.SheetEdits(sheet, edge_tab=EDGE, log_path=tmp_path / "l", upload_tab=tab).read()
+    assert live.upload == [
+        {"entry_id": "e2", "fee": "$5.00", "format": "GPP", "lineup": ""},
+        {"entry_id": "e3", "fee": "$10.00", "format": "Double Up", "lineup": "L2"},
+    ]
+    assert sheet.writes == []
+    assert week_writes.SheetEdits(sheet, edge_tab=EDGE, log_path=tmp_path / "l").read().upload is None
+    gone = week_writes.SheetEdits(sheet, edge_tab=EDGE, log_path=tmp_path / "l", upload_tab="Nope").read()
+    assert gone.upload is None and gone.ok

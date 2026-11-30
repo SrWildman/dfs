@@ -288,15 +288,14 @@ view). **The page's own writes** (`week_actions.py`
   header; spend as a share of the bankroll; a stake guide by tier: `[stakes]` rules when set (with one "over the
   guide" sentence), else the Bankroll tab's Weekly Budget itself (Sam, 2026-11-06; `stakes.propose` is not used); input `bankroll`, saved fail-soft by `dfs sync`,
   `contests plan`, `bankroll stakes` and `week close`), the **Sunday inactives check** (`inactives.py`: every OUT / D / Q
-  player, game not started, in `data/entered`, else the Lineups tab as the last Cockpit refresh saved it (`sheet_lineups`,
+  player, game not started, in `data/entered`, else the Lineups tab as the last sync saved it (`sheet_lineups`,
   only from config's live sheet); three pivots: fits the slot, salary <= freed + left, not started, CalPts for cash /
   Leverage for GPP; first and open on Sunday), the **field's lineup and copies** (`consensus.py`: max total CashOwn / GppOwn
   under DK rules via `field_gen.chalk_lineups(objective="sum")`; copies from `sim/dup_calibration.py`'s held-out fit,
   `data/model_cache/dup_calibration.json`, error shown; 5+ copies flags a GPP lineup, never cash), the **entry plan**
   (`entry_plan.py`: kind, entry limits, spend by tier, every entry has a lineup (`entered.EnteredRecord.blank`); the hint
   is `entries.suggest_pick`, Untested, never "Best in"), and the **practice trend** beside every
-  Q / D tag (board, Explorer, drawer; `practice.py` from `data/raw/nflverse_injuries/`). The Cockpit gains blocks 8
-  (inactives and pivots) and 9 (practice) below the first seven, and a plain `dfs sync` refreshes it too.
+  Q / D tag (board, Explorer, drawer; `practice.py` from `data/raw/nflverse_injuries/`).
 
 ## Sunday: the Lock state
 
@@ -316,12 +315,25 @@ blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning
    `tests/test_week_sunday.py` replays Week 9's real Sunday snapshots (`tests/fixtures/week9_sunday/`, 15 players)
    against Sam's real L1 and finds CeeDee Lamb at 11:57 am ET (36%, +17) and 12:40 pm (41%, +21), and 19.7% at
    Saturday's last sync.
-3. **Before lock** (`#prelock`, `checks_html`): the four checks below, one line each; the detail truncated on a fine
+3. **Before lock** (`#prelock`, `checks_html`): the six checks below, one line each; the detail truncated on a fine
    line, in full on an amber or unknown one.
 4. **Late window** (`#late`, `late_html`): folded to one line ("11 players in later games across 8 lineups; 0 could
    still swap for more"), the table inside.
 
 `lock_state.LockView.sources` names the lineups it checked. The rules underneath are C2's, below.
+
+**What the Cockpit tab showed, on the page** (December batch F10; the tab is retired): the header's **Lock** fact
+(`lock_state.time_tile`) says how many of his lineup slots lock at the next kickoff ("first lock Sun 1:00 pm ET (14 of
+your slots) · late 4:05 pm / 4:25 pm"; `lock_slots` counts a player once per lineup) and the later lock times, in the late
+window too ("next lock 4:25 pm ET (6 of your slots) (late window open) · then 8:20 pm"). Before entries are recorded,
+**Every contest has an entry** reads the **DK Upload** tab the served page reads on every render (`week_writes.LiveSheet.upload`,
+Entry Fee / Format / Lineup found by `sheet_dk_upload`'s header; read only): how many entries have no lineup picked, by
+format and fee, what they cost, and any pick naming a lineup that is not built (`lock_state.upload_detail`, the old FILL
+count; the static page has no DK Upload read and keeps "known once DraftKings' entries file is recorded"). **No open slot
+in a 15+ mph wind** (`lock_state.wind_check`, the Cockpit's weather block per lineup): his players whose game has not started
+and has wind of `derived.WIND_FLAG_THRESHOLD_MPH` or more outdoors (a dome never), by game, with the lineups each is in. The
+players' own WIND flag (EdgeRaw `Flags`, in the Explorer and the drawer) says it per player but never tied it to his
+lineups, so the check does. It is weather, not health: it never turns the **Lineups** fact amber (`health_tile` skips it).
 
 - **The Lock state** (blueprint Phase C2; `lock_state.py` pure, drawn by `week_sunday.py` since the design pass): the Week page knows
   the clock (`lock_state.state`: `lock` from 13 hours before the main slate's first kickoff until 3.5 hours after its last, `close`
@@ -337,8 +349,9 @@ blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning
   whatever the time of the change ("a rebuild must never hide a live problem"). A backup's status change (projected under 5) and IR
   moves are counted, never rows. Before lock the lineups are **the Lineups tab read fresh** (the served page reads it on every render,
   `week_writes.LiveSheet.lineups`; the static page uses the last read the sync saved); recorded entries only after lock. **Never asks
-  him to record entries.** A four-line **pre-lock checklist** (card 3) (no inactive player; late-game players in FLEX, `flex_order.plan_flex`;
-  every contest has an entry once entries exist; salary sanity), grey when fine, amber only when wrong, and the **late window** (card 4; each
+  him to record entries.** A six-line **pre-lock checklist** (card 3) (no inactive player; late-game players in FLEX, `flex_order.plan_flex`;
+  every contest has an entry; salary sanity; no open slot in a 15+ mph wind; no cheap same-team cash pair), grey when fine, amber
+  only when wrong, and the **late window** (card 4; each
   lineup's players in later games and what could still swap in). **Swap / Keep / Later** on the served page (`/api/lock`,
   `week_server.lock_answer`) records the choice in `data/week/decisions.jsonl` (`decisions_log.py`, append-only, ids `<season>-<week>-NNNN`,
   undos are lines of their own) and says the swap to make on DraftKings: **nothing writes a sheet, nothing blocks or warns.** Late

@@ -11,7 +11,8 @@ on the slate's morning (Sunday's, or its own day's on a secondary slate).
 2. **Chalk you're not on** (`#chalk-sun`): every 30%+ CashOwn player, from the latest sync, who is in none of
    his cash lineups, with the move since that baseline. Week 9's CeeDee Lamb (20% Saturday night, 36% at
    11:57 am and 41% at 12:40 pm Sunday) is the case it must catch. Information: no button writes the rules box.
-3. **Before lock** (`#prelock`): the four checks, one line each.
+3. **Before lock** (`#prelock`): the six checks, one line each (the DK Upload count and the open-slot wind are
+   the retired Cockpit tab's, December batch F10).
 4. **Late window** (`#late`): folded to one line.
 
 Pure: it renders a `lock_state.LockView` and the week's inputs. Layout and type come from `week_style`."""
@@ -48,9 +49,11 @@ CHALK_SUN_HOW = (
     "changes.csv."
 )
 CHECKS_HOW = (
-    "Four checks on the lineups (the Lineups tab before lock): no OUT / IR / Doubtful player, the latest player "
-    "of each lineup in a FLEX-eligible slot, every contest has an entry (once entries are recorded), salary "
-    "sanity. Grey when fine, amber only when wrong."
+    "Six checks on the lineups (the Lineups tab before lock): no OUT / IR / Doubtful player, the latest player "
+    "of each lineup in a FLEX-eligible slot, every contest has an entry (the recorded entries; before them, "
+    "the DK Upload tab read now: entries with no lineup picked and their fees), salary sanity, no open slot "
+    f"in a {ls.WIND_MPH:g}+ mph wind outdoors (EdgeRaw Wind / Roof), no cheap same-team pair in a cash lineup. "
+    "Grey when fine, amber only when wrong."
 )
 
 

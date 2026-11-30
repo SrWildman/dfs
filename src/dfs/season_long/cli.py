@@ -105,6 +105,7 @@ def _run(
         view, ev, market, ideas, tr.free_move(view, ev, view.league.my_roster_id, tr.free_agents(view))
     )
     run.notes += found
+    run.trades_searched = find
     lg = view.league
     from dfs.season_long import consensus_check
 
@@ -219,7 +220,7 @@ def _summary(run) -> list[str]:
     lines += [f"  {n}" for n in run.notes]
     for i, idea in enumerate(run.ideas, 1):
         lines.append(f"  {i:2d}. {fd.idea_line(v, idea)}")
-    if not run.ideas:
+    if not run.ideas and run.trades_searched:
         lines.append("  no realistic trade found")
     return lines
 
@@ -234,6 +235,12 @@ def _remember(run) -> None:
         return
 
 
+# Whether `dfs season sync` runs the trade finder (Sam, December batch: trades are done for the year).
+# Off, the sync prints nothing about trades, leaves the Season sheet's Trade Finder tab as it is and the
+# Overview's "Best trade idea" blank; waivers are unchanged.
+SYNC_FINDS_TRADES = False
+
+
 @season_app.command("sync")
 def season_sync(
     league: str = typer.Option(None, "--league", help=LEAGUE_HELP),
@@ -245,9 +252,9 @@ def season_sync(
     no_sheet: bool = typer.Option(False, "--no-sheet", help="Print only; write nothing."),
     sheet_id: str = typer.Option(None, "--sheet-id", help="A Season sheet other than season.toml's."),
 ) -> None:
-    """Sync every league from Sleeper, rebuild values and trade ideas, and write the Season sheet (a few
-    minutes for four leagues). With a buy list in season.toml, ideas for it and each league's weakest spot
-    are added to the standard ones (tagged "target"), unless --open."""
+    """Sync every league from Sleeper, rebuild values, and write the Season sheet (a few minutes for four
+    leagues). The sync runs no trade finder this season (`dfs season trades` does, on request), so --top and
+    --open change nothing until it is back on."""
     from dfs.season_long import sheet_season as ss
 
     cfg = _config()
@@ -259,7 +266,9 @@ def season_sync(
         _say(f"{lc.name}: syncing")
         try:
             targets = None if open_search or not cfg.buy_list else list(cfg.buy_list)
-            runs.append(_run(lc, cfg, table, top=top, targets=targets, look=True))
+            # trades are done for the year (Sam, December batch): the sync no longer runs the trade finder;
+            # `dfs season trades` / `dfs season trade` still do, on request
+            runs.append(_run(lc, cfg, table, top=top, targets=targets, look=True, find=SYNC_FINDS_TRADES))
         except Exception as e:  # noqa: BLE001 -- one league failing never stops the others
             console.print(f"[red]FAIL[/red] {escape(lc.name)}: {escape(str(e))}")
             continue

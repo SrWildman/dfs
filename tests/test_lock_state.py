@@ -424,3 +424,60 @@ def test_the_default_s_own_pair_says_what_it_earns():
     }
     check = {c.key: c for c in ls.checklist(edge(), [lineup()], None, MORNING, cash_core=core)}["pair"]
     assert check.detail == "L1: " + text
+
+
+# -- what the Cockpit tab showed, on the page (December batch F10) ------------------------------------------
+
+
+def test_the_next_lock_says_how_many_of_your_slots_lock_then_and_the_later_locks():
+    starts = ls.kickoffs(edge())
+    slots = ls.lock_slots(edge(), [lineup("L1"), lineup("L2", "gpp")])
+    assert sorted(slots.values()) == [6, 12]  # 3 early and 6 late players, in two lineups
+    before = ls.time_tile("lock", MORNING, starts, slots)
+    assert "(6 of your slots)" in before.note and "· late 4:25 pm" in before.note
+    late = ls.time_tile("lock", KICK + timedelta(minutes=10), starts, slots)
+    assert "4:25 pm ET (12 of your slots) (late window open)" in late.note
+    assert "of your slots" not in ls.time_tile("lock", MORNING, starts, ls.lock_slots(edge(), [])).note
+    assert ls.lock_slots(edge(), []) is None
+
+
+def test_every_contest_has_an_entry_reads_dk_upload_before_entries_are_recorded():
+    upload = [
+        {"entry_id": "1", "fee": "$5.00", "format": "GPP", "lineup": ""},
+        {"entry_id": "2", "fee": "$5.00", "format": "GPP", "lineup": ""},
+        {"entry_id": "3", "fee": "$10.00", "format": "Double Up", "lineup": ""},
+        {"entry_id": "4", "fee": "$10.00", "format": "Double Up", "lineup": "L1"},
+        {"entry_id": "5", "fee": "$3.00", "format": "GPP", "lineup": "L9"},
+    ]
+    check = {c.key: c for c in ls.checklist(edge(), [lineup()], None, MORNING, upload=upload)}["entries"]
+    assert check.ok is False
+    assert "3 of 5 DK Upload entries have no lineup picked (GPP $5 x2, Double Up $10 x1; $20 in fees)" in (
+        check.detail
+    )
+    assert "names a lineup that is not built (L9)" in check.detail
+    fine = [dict(u, lineup="L1") for u in upload]
+    check = {c.key: c for c in ls.checklist(edge(), [lineup()], None, MORNING, upload=fine)}["entries"]
+    assert check.ok is True and check.detail.startswith("all 5 DK Upload entries have a lineup picked")
+    cheap = [{"entry_id": "9", "fee": "$0.25", "format": "GPP", "lineup": ""}]
+    assert "(GPP $0.25 x1; $0.25 in fees)" in ls.upload_detail(cheap, {"L1"})[1]
+    unread = {c.key: c for c in ls.checklist(edge(), [lineup()], None, MORNING)}["entries"]
+    assert unread.ok is None  # the static page reads no DK Upload: as before
+
+
+def test_the_wind_check_lists_open_slots_in_a_windy_outdoor_game_by_game():
+    e = edge()
+    for r in e:
+        r["GameID"] = "2026_07_GB_MIN"
+        r["Wind"], r["Roof"] = (18.0, "outdoors") if r["Name"] in ("Wr One", "Qb One") else (5.0, "outdoors")
+    by_name = {ls.normalize_name(r["Name"]): r for r in e}
+    check = ls.wind_check([lineup("L1"), lineup("L2")], by_name, MORNING)
+    assert check.ok is False and check.detail == "GB @ MIN 18 mph: Qb One (L1, L2), Wr One (L1, L2)"
+    after = ls.wind_check([lineup("L1")], by_name, KICK + timedelta(minutes=10))
+    assert after.detail == "GB @ MIN 18 mph: Wr One (L1)"  # Qb One's game has started: not an open slot
+    for r in e:
+        r["Roof"] = "dome"
+    assert ls.wind_check([lineup()], {ls.normalize_name(r["Name"]): r for r in e}, MORNING).ok is True
+    windy = ls.Check("wind", False, ls.WIND_TEXT, "x")
+    assert ls.health_tile([ls.Check("x", True, "a", "b"), windy]).value == "OK"  # weather, not health
+    keys = [c.key for c in ls.checklist(e, [lineup()], None, MORNING)]
+    assert keys[-2:] == ["wind", "pair"]

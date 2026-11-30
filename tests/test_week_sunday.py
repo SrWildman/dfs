@@ -132,8 +132,27 @@ def test_the_sunday_view_leads_with_what_changed_then_chalk_checks_and_a_folded_
     out = week_sunday.sunday_html(inp, lv, live=True)
     order = [out.index(f'id="{sid}"') for sid in ("lock-card", "chalk-sun", "prelock", "late")]
     assert order == sorted(order)
-    assert out.count('<li class="chk1') == 5  # the five checks, one line each
+    assert out.count('<li class="chk1') == 6  # the six checks, one line each
     late = out[out.index('id="late"') :]
     assert "<details" in late and " open" not in late.split(">", 2)[1]  # folded to its one line
     page = week_page.render(inp)
     assert page.index('id="status-lock"') < page.index('id="lock-card"') < page.index('id="chalk-sun"')
+
+
+def test_the_lock_view_carries_the_retired_cockpits_dk_upload_count_and_slots(tmp_path):
+    """December batch F10: the served page's DK Upload read reaches the Before lock card (entries with no
+    lineup picked and their fees), and the Lock fact names how many of his slots lock first."""
+    from dfs import week_writes
+
+    inp = _replay(tmp_path, "1157", datetime(2026, 11, 8, 16, 57, 30, tzinfo=UTC))
+    l1 = json.loads((FIX / "lineup_l1.json").read_text())
+    upload = [
+        {"entry_id": "1", "fee": "$5.00", "format": "GPP", "lineup": ""},
+        {"entry_id": "2", "fee": "$10.00", "format": "Double Up", "lineup": "L1"},
+    ]
+    lv = week_page.lock_view(inp, week_writes.LiveSheet(lineups=[l1], upload=upload))
+    card = html.unescape(week_sunday.checks_html(lv))
+    assert "1 of 2 DK Upload entries have no lineup picked (GPP $5 x1; $5 in fees)" in card
+    assert "No open slot in a 15+ mph wind" in card
+    fact = week_shell._lock_fact(lv)
+    assert re.search(r"first lock Sun 1:00 pm ET \(\d+ of your slots?\)", fact.note), fact.note

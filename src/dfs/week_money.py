@@ -365,7 +365,7 @@ def inactive_sources(inp: WeekInputs) -> tuple[list[ina.Source], str]:
         return ina.sources_from_entered(inp.entered), "the lineups you entered (`dfs entries record`)"
     lineups = (inp.sheet_lineups or {}).get("lineups") or []
     if lineups:
-        return ina.sources_from_sheet(lineups), "the Lineups tab, as the last Cockpit refresh read it"
+        return ina.sources_from_sheet(lineups), "the Lineups tab, as the last sync read it"
     return [], ""
 
 
@@ -425,9 +425,7 @@ def inactives_section(inp: WeekInputs) -> Section:
             "inactives",
             inactives_title(inp),
             not_run(
-                "No entered lineups yet: record them at lock (or the Cockpit reads the Lineups tab on the "
-                "next "
-                "sync)",
+                "No entered lineups yet: record them at lock (or the next sync reads the Lineups tab)",
                 say="record my entries",
                 command="dfs entries record",
             ),

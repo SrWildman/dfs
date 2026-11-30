@@ -214,8 +214,8 @@ PLANS: dict[int, list[StepSpec]] = {
         StepSpec(
             "final sync",
             "dfs sync --live",
-            "After the inactives, about 90 minutes before the 1 pm games; then read the Cockpit's SWAP and "
-            "FILL rows.",
+            "After the inactives, about 90 minutes before the 1 pm games; then read the Lock view: what "
+            "changed and the Before lock checks.",
         ),
         StepSpec(
             "late swap",

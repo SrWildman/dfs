@@ -40,6 +40,12 @@ prototype's Pickens row); those teammates get no row of their own. A status chan
 that touch a lineup, then rows that touch only the pool, each by `stake` (the swap's gain, else
 |d_points|), ties newest first.
 
+**What the Cockpit tab showed** (December batch, F10: the tab goes, its facts move here): the next lock says
+how many of his lineup slots play then and the later lock times (`time_tile`, `lock_slots`); the "Every
+contest has an entry" check reads the DK Upload tab before entries are recorded (`upload_detail`: entries
+with no lineup picked and their fees, entries pointing at a lineup that is not built); and a check lists his
+open slots in a game with wind of `WIND_MPH` or more outdoors (`wind_check`).
+
 Pure: rows and dicts in, dataclasses out. No file, no clock, no network.
 """
 
@@ -53,6 +59,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from dfs import flex_order, inactives
+from dfs.derived import WIND_FLAG_THRESHOLD_MPH as WIND_MPH
 from dfs.kickoff import format_et, kickoff_label, parse_kickoff
 from dfs.models import ROSTER_SLOTS
 from dfs.player_join import normalize_name
@@ -736,12 +743,14 @@ def checklist(
     *,
     where: str = "",
     cash_core: dict | None = None,
+    upload: Sequence[dict] | None = None,
 ) -> list[Check]:
-    """The five lines: (1) no OUT, IR or Doubtful player in any lineup; (2) late-game players sit in
-    FLEX-eligible slots; (3) every contest has an entry; (4) salary: over the cap, or `SALARY_SLACK` or more
-    unspent; (5) no cheap same-team pair in a cash lineup (`cash_pairs`, the salary line from `cash_core`'s
-    `cheap_pair`; the Default's own pair says what it earns). `where` names the lineups' source when it is
-    not the entered record."""
+    """The six lines: (1) no OUT, IR or Doubtful player in any lineup; (2) late-game players sit in
+    FLEX-eligible slots; (3) every contest has an entry (the recorded entries; before them, the DK Upload
+    tab the served page read, `upload`: `upload_detail`); (4) salary: over the cap, or `SALARY_SLACK` or more
+    unspent; (5) no open slot in a windy game (`wind_check`); (6) no cheap same-team pair in a cash lineup
+    (`cash_pairs`, the salary line from `cash_core`'s `cheap_pair`; the Default's own pair says what it
+    earns). `where` names the lineups' source when it is not the entered record."""
     edge = list(edge or [])
     by_name = _by_name(edge)
     sources = unique_labels(sources)
@@ -754,6 +763,7 @@ def checklist(
             Check("flex", None, "Late-game players sit in FLEX-eligible slots", none),
             Check("entries", None, "Every contest has an entry", none),
             Check("salary", None, "Salary sanity", none),
+            Check("wind", None, WIND_TEXT, none),
             Check("pair", None, PAIR_TEXT, none),
         ]
     bad = [
@@ -818,6 +828,9 @@ def checklist(
         if skipped:
             detail += f"; {skipped} other-slate entr{'ies' if skipped != 1 else 'y'} not checked"
         out.append(Check("entries", not blank, "Every contest has an entry", detail))
+    elif upload:
+        ok, detail = upload_detail(upload, {s.label for s in sources})
+        out.append(Check("entries", ok, "Every contest has an entry", detail))
     else:
         out.append(
             Check(
@@ -846,8 +859,91 @@ def checklist(
             )
         )
         out.append(Check("salary", not over and not slack, "Salary sanity", detail + tail))
+    out.append(wind_check(sources, by_name, now, tail))
     out.append(pair_check(sources, by_name, cash_core, tail))
     return out
+
+
+def _fee(value) -> float | None:  # noqa: ANN001
+    return _num(str(value or "").replace("$", "").replace(",", "").strip() or None)
+
+
+def _money(x: float) -> str:
+    return f"${x:,.0f}" if x == int(x) else f"${x:,.2f}"  # a $0.25 entry is not "$0"
+
+
+def upload_detail(upload: Sequence[dict], built: set[str]) -> tuple[bool, str]:
+    """(fine, the line) for the DK Upload tab as the served page read it (`{"entry_id", "fee", "format",
+    "lineup"}` rows): how many entries have no lineup picked, by format and fee, and what they cost; and any
+    entry whose pick names a lineup that is not built (`built`, the labels checked). The Cockpit's DK Upload
+    block (F10). Nothing is picked for him."""
+    unpicked = [u for u in upload if not str(u.get("lineup") or "").strip()]
+    dangling = sorted(
+        {
+            str(u["lineup"]).strip()
+            for u in upload
+            if u not in unpicked and str(u["lineup"]).strip() not in built
+        }
+    )
+    n = len(upload)
+    if not unpicked and not dangling:
+        return True, f"all {n} DK Upload entries have a lineup picked (DK Upload, read now)"
+    parts = []
+    if unpicked:
+        mix: dict[tuple[str, float | None], int] = {}
+        for u in unpicked:
+            key = (str(u.get("format") or "unknown"), _fee(u.get("fee")))
+            mix[key] = mix.get(key, 0) + 1
+        breakdown = ", ".join(
+            f"{fmt} {_money(fee)} x{k}" if fee is not None else f"{fmt} x{k}"
+            for (fmt, fee), k in sorted(mix.items(), key=lambda kv: (-kv[1], kv[0][0]))
+        )
+        fees = sum(f for u in unpicked if (f := _fee(u.get("fee"))) is not None)
+        parts.append(
+            f"{len(unpicked)} of {n} DK Upload entries have no lineup picked "
+            f"({breakdown}; {_money(fees)} in fees)"
+        )
+    if dangling:
+        parts.append(f"a pick names a lineup that is not built ({', '.join(dangling)})")
+    return False, "; ".join(parts) + " (DK Upload, read now)"
+
+
+WIND_TEXT = f"No open slot in a {WIND_MPH:g}+ mph wind"
+
+
+def _game(row: Mapping) -> str:
+    gid = str(row.get("GameID") or "")
+    parts = gid.split("_")
+    return f"{parts[2]} @ {parts[3]}" if len(parts) == 4 else (gid or str(row.get("Team") or ""))
+
+
+def wind_check(
+    sources: Sequence[inactives.Source], by_name: Mapping[str, dict], now: datetime, tail: str = ""
+) -> Check:
+    """The Cockpit's weather block, per lineup (F10): his players whose game has not started and has wind of
+    `WIND_MPH` or more outdoors (not a dome), by game. The players' own WIND flag (EdgeRaw `Flags`, the
+    Explorer and the drawer) says the same per player; this ties it to his lineups. Information only."""
+    games: dict[str, dict] = {}
+    for src in sources:
+        for n in src.names:
+            r = by_name.get(normalize_name(n))
+            if r is None or inactives.started(r, now) or str(r.get("Roof") or "").strip().lower() == "dome":
+                continue
+            wind = _num(r.get("Wind"))
+            if wind is None or wind < WIND_MPH:
+                continue
+            g = games.setdefault(_game(r), {"wind": wind, "who": {}})
+            g["who"].setdefault(str(n), []).append(src.label)
+    if not games:
+        return Check(
+            "wind", True, WIND_TEXT, f"none of your open slots is in a {WIND_MPH:g}+ mph wind" + tail
+        )
+    detail = "; ".join(
+        f"{game} {g['wind']:.0f} mph: "
+        + ", ".join(f"{who} ({', '.join(labs)})" for who, labs in g["who"].items())
+        for game, g in sorted(games.items(), key=lambda kv: -kv[1]["wind"])
+    )
+    return Check("wind", False, WIND_TEXT, detail + tail)
 
 
 PAIR_TEXT = "No cheap same-team pair in a cash lineup"
@@ -985,7 +1081,29 @@ def _span(delta: timedelta) -> str:
     return f"{h}h {m:02d}m"
 
 
-def time_tile(st: str, now: datetime, starts: Sequence[datetime]) -> Tile:
+def lock_slots(
+    edge: Sequence[dict] | None, sources: Sequence[inactives.Source]
+) -> dict[datetime, int] | None:
+    """Kickoff -> how many of his lineup slots play then (a player in three lineups is three slots), the
+    Cockpit's "N of your slots" (F10); None when there are no lineups to count."""
+    sources = unique_labels(sources)
+    if not sources:
+        return None
+    by_name = _by_name(list(edge or []))
+    out: dict[datetime, int] = {}
+    for src in sources:
+        for n in src.names:
+            r = by_name.get(normalize_name(n))
+            if r is not None and (k := parse_kickoff(r.get("GameStart"))) is not None:
+                out[k] = out.get(k, 0) + 1
+    return out
+
+
+def time_tile(
+    st: str, now: datetime, starts: Sequence[datetime], slots: Mapping[datetime, int] | None = None
+) -> Tile:
+    """The time to the next lock, which says how many of his slots lock then (`lock_slots`) and the later
+    lock times."""
     if st == "close":
         last = max(starts) if starts else None
         return Tile(
@@ -994,14 +1112,33 @@ def time_tile(st: str, now: datetime, starts: Sequence[datetime]) -> Tile:
     if not starts:
         return Tile("time", "Time to lock", "not known", "no kickoffs synced yet")
     first = starts[0]
-    late = sorted({clock(k) for k in starts if k > first})
-    late_note = f" · late {' / '.join(late)}" if late else ""
+
+    def mine(k: datetime) -> str:
+        if slots is None:
+            return ""
+        n = slots.get(k, 0)
+        return f" ({n} of your slot{'s' if n != 1 else ''})"
+
+    def later(k: datetime, word: str) -> str:
+        times = sorted({clock(t) for t in starts if t > k})
+        return f" · {word} {' / '.join(times)}" if times else ""
+
     if now < first:
-        return Tile("time", "Time to lock", _span(first - now), f"first lock {when(first)} ET{late_note}")
+        return Tile(
+            "time",
+            "Time to lock",
+            _span(first - now),
+            f"first lock {when(first)} ET{mine(first)}{later(first, 'late')}",
+        )
     nxt = next((k for k in starts if k > now), None)
     if nxt is None:
         return Tile("time", "Time to lock", "Locked", "every game has started")
-    return Tile("time", "Time to lock", f"{_span(nxt - now)}", f"next lock {when(nxt)} ET (late window open)")
+    return Tile(
+        "time",
+        "Time to lock",
+        f"{_span(nxt - now)}",
+        f"next lock {when(nxt)} ET{mine(nxt)} (late window open){later(nxt, 'then')}",
+    )
 
 
 def entered_tile(ledger: dict | None) -> Tile:
@@ -1076,7 +1213,8 @@ def news_tile(
 
 
 def health_tile(checks: Sequence[Check]) -> Tile:
-    bad = next((c for c in checks if c.ok is False), None)
+    # the wind line is weather, not the lineup's health: it stays on the checklist only
+    bad = next((c for c in checks if c.ok is False and c.key != "wind"), None)
     if bad is not None:
         return Tile("health", "Lineup health", bad.detail.split("; ")[0], "see the checklist", "warn")
     if checks and all(c.ok is None for c in checks):
@@ -1151,9 +1289,11 @@ def week_over(season: int, week: int, now: datetime) -> datetime | None:
     return nxt if now >= nxt else None
 
 
-def view(inp, live_lineups: list[dict] | None = None) -> LockView:  # noqa: ANN001 - WeekInputs
-    """The Lock state's whole picture from the week's inputs (pure: it only reads `inp`, and `live_lineups`,
-    the Lineups tab the served page just read)."""
+def view(  # noqa: ANN001 - WeekInputs
+    inp, live_lineups: list[dict] | None = None, upload: list[dict] | None = None
+) -> LockView:
+    """The Lock state's whole picture from the week's inputs (pure: it only reads `inp`, `live_lineups`, the
+    Lineups tab the served page just read, and `upload`, its DK Upload tab, None when not read)."""
     from dfs import week_board
 
     starts = kickoffs(inp.edge)
@@ -1171,12 +1311,14 @@ def view(inp, live_lineups: list[dict] | None = None) -> LockView:  # noqa: ANN0
         default_names=default,
         status_seen=last_status_change(inp.changes),
     )
-    checks = checklist(inp.edge, sources, entered, inp.now, where=where, cash_core=inp.cash_core)
+    checks = checklist(
+        inp.edge, sources, entered, inp.now, where=where, cash_core=inp.cash_core, upload=upload
+    )
     late = late_window(inp.edge, sources, inp.now)
     synced = last_sync(inp.manifest)
     answered = answers(inp.decisions_log)
     tiles = [
-        time_tile(st, inp.now, starts),
+        time_tile(st, inp.now, starts, lock_slots(inp.edge, sources)),
         entered_tile(inp.ledger),
         open_tile(st, changes, set(answered), inp.cash_core),
         news_tile(inp.edge, sources, inp.now, synced),

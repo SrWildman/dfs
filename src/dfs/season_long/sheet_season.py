@@ -194,6 +194,8 @@ def write_sync(client: SheetsClient, runs: list[st.LeagueRun]) -> list[str]:
         f"{st.TEAMS_RAW}: {len(teams)} teams, {st.PLAYERS_RAW}: {len(players)} players",
         f"{st.OVERVIEW_TAB}: {len(runs)} leagues; {st.MY_TEAMS_TAB}: {len(runs)} blocks",
     ]
+    if not any(r.trades_searched for r in runs):  # trades are off in the sync: the tab is left as it is
+        return [*lines, f"{st.TRADE_FINDER_TAB}: left as it is (the sync runs no trade finder)"]
     return [*lines, _write_ideas_table(client, st.ideas_rows(runs), names)]
 
 

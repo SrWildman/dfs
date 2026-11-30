@@ -711,7 +711,12 @@ def sheet_edits(sheet_id: str | None, read_only: bool) -> tuple[Any, str]:
             f"No sheet ({type(exc).__name__}: {exc}): the page shows the last sync and writes nothing.",
         )
     edits = week_writes.SheetEdits(
-        client, edge_tab=edge_tab, read_only=read_only, title=title, lineups_tab=cfg.lineups.builder_tab
+        client,
+        edge_tab=edge_tab,
+        read_only=read_only,
+        title=title,
+        lineups_tab=cfg.lineups.builder_tab,
+        upload_tab=cfg.lineups.upload_tab,
     )
     return edits, f"Sheet: {title} ({url}){' (read only)' if read_only else ''}"
 
