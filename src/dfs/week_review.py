@@ -114,6 +114,21 @@ def _csv_rows(path: Path) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+def _slate_has_double_ups(season: int, week: int) -> bool:
+    """Whether the active secondary slate had a double-up entry in `week` (its own contest log rows)."""
+    from dfs import slate_close
+    from dfs.contests import history
+
+    try:
+        typed = history.typed(slate_close.own_log(season))
+    except Exception:  # noqa: BLE001 - no log: nothing to calibrate against
+        return False
+    if typed.empty:
+        return False
+    rows = typed[(typed["season"] == season) & (typed["week"] == week)]
+    return bool(rows["format"].astype(str).str.contains("Double Up", case=False).any())
+
+
 def scorecard_inputs(
     season: int, week: int, *, edge_summary: dict | None = None, say: Callable[[str], None] = print
 ) -> tuple[list[dict], list[dict], list[dict], dict]:
@@ -123,18 +138,33 @@ def scorecard_inputs(
     from dfs import edge_at_lock, field_own, results_update, slate
     from dfs.sim import dups
 
-    # each slate's scorecard is its own (Sam, Nov 23): its scored rows only
-    projection = numbers.projection_by_week(slate.own_rows(results_update.load_all_scored(season)))
+    # each slate's scorecard is its own (Sam, Nov 23): its scored rows only. A secondary slate is scored with
+    # the main slate's fits (Dec batch, item 8): its own players and standings, the main model's weeks before.
+    scored = results_update.load_all_scored(season)
+    if slate.is_main():
+        projection = numbers.projection_by_week(slate.own_rows(scored))
+    else:
+        projection = numbers.projection_by_week_on(slate.own_rows(scored), slate.own_rows(scored, slate.MAIN))
     try:
-        own_frame, _counts = field_own.training_frame(season, through=week)
-        own = field_own.score_weeks(own_frame, curve=dups.double_up_ownership).to_dict("records")
+        if slate.is_main():
+            own_frame, _counts = field_own.training_frame(season, through=week)
+            own = field_own.score_weeks(own_frame, curve=dups.double_up_ownership).to_dict("records")
+        else:
+            own = field_own.slate_scores(
+                season, week, slate.current(), curve=dups.double_up_ownership
+            ).to_dict("records")
     except Exception as exc:  # noqa: BLE001
         say(f"  ownership scorecard: skipped ({type(exc).__name__}: {exc})")
         own = []
     cash_rows = numbers.read_csv(_contests_dir() / "cash_shown.csv")
     edge = edge_summary or edge_at_lock.summary(edge_at_lock.read(), season, week)
     cards = scorecard.scorecards(
-        week=week, projection=projection, ownership=own, cash_rows=cash_rows, edge=edge
+        week=week,
+        projection=projection,
+        ownership=own,
+        cash_rows=cash_rows,
+        edge=edge,
+        double_ups=slate.is_main() or _slate_has_double_ups(season, week),
     )
     return cards, projection, own, edge
 

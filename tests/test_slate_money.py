@@ -33,7 +33,7 @@ ROWS = [
     "NFL,Classic,E1,NFL $5 Double Up,7001,2026-11-26 12:30:00,10,120.5,$10.00,$0.00,100,$5.00,$450.00,50",
     "NFL,Classic,E2,NFL $3 Thanksgiving Special,7002,2026-11-26 12:30:00,900,110.0,$0.00,$0.00,5000,$3.00,"
     '"$13,000.00",1000',
-    # Thanksgiving night's Showdown: not Classic, so the main slate's week (as `slate.contest_slate` says)
+    # Thanksgiving night's Showdown: on Thanksgiving's day, so Thanksgiving's ledger (Dec batch, item 8)
     "NFL,Showdown Captain Mode,E3,NFL Showdown $5,7003,2026-11-26 20:20:00,40,60.0,$0.00,$0.00,100,$5.00,"
     "$450.00,20",
     # the Sunday main slate: a double-up (lost) and an H2H (won)
@@ -316,29 +316,32 @@ def _close(monkeypatch, cfg_main: Config, sheet_key: str, csv, *, thu: bool):
 def _assert_week_12(sheets, w12_start_expected=110.0):
     thu, w12 = sheets["THU"], sheets["W12"]
     # every entry booked once, in exactly one ledger
-    assert thu.ledger_keys() == ["E1", "E2"]
-    assert w12.ledger_keys() == ["E3", "E4", "E5"]
+    assert thu.ledger_keys() == ["E1", "E2", "E3"]
+    assert w12.ledger_keys() == ["E4", "E5"]
     assert sheets["W11"].ledger_keys() == ["E6"]
     all_keys = thu.ledger_keys() + w12.ledger_keys() + sheets["W11"].ledger_keys()
     assert sorted(all_keys) == sorted(e.entry_key for e in _history_entries())
-    # Thanksgiving: start 105 (Week 11's Ending), +5 -3 = 107
+    # Thanksgiving: start 105 (Week 11's Ending), +5 -3 -5 (its night's Showdown) = 102
     assert thu.cells["Bankroll"]["B1"] == 105.0
     thu._recalc()
-    assert thu.cells["Bankroll"]["B2"] == 107.0
-    # Week 12 main starts at Thanksgiving's Ending: 107, then -5 (Showdown) -5 (double-up) +8 (H2H) = 105
+    assert thu.cells["Bankroll"]["B2"] == 102.0
+    # Week 12 main starts at Thanksgiving's Ending: 102, then -5 (double-up) +8 (H2H) = 105
     assert w12.cells["Bankroll"]["B1"] == w12_start_expected
     # the Season rows on Week 12 main: 11, 12 Thu, 12 in that order, the Ending chaining through them
     assert w12.labels()[10:13] == ["11", "12 Thu", "12"]
     assert w12.labels()[-1] == "18" and len(w12.labels()) == 19
     rows = {lab: w12.season_row(lab) for lab in ("11", "12 Thu", "12")}
     assert w12.value("Season", f"F{rows['11']}") == 105.0
-    assert w12.value("Season", f"F{rows['12 Thu']}") == 107.0
+    assert w12.value("Season", f"F{rows['12 Thu']}") == 102.0
     assert w12.value("Season", f"F{rows['12']}") == 105.0
     assert (w12.value("Season", f"B{rows['12 Thu']}"), w12.value("Season", f"C{rows['12 Thu']}")) == (
         5.0,
-        -3.0,
+        -8.0,
     )
-    assert (w12.value("Season", f"B{rows['12']}"), w12.value("Season", f"C{rows['12']}")) == (3.0, -5.0)
+    assert (w12.value("Season", f"B{rows['12']}"), w12.value("Season", f"C{rows['12']}")) == (
+        3.0,
+        0.0,
+    )  # the Showdown is Thanksgiving's
     # totals: the cumulative and the Year to date count all three: +5, +2, -2 = +5 = 105 - 100
     assert w12.value("Season", f"Q{rows['12']}") == 5.0
     ytd = next(r for r in range(20, 40) if w12.cells["Season"].get(f"A{r}") == "Total")
@@ -375,10 +378,10 @@ def test_week_12_main_set_up_after_thanksgiving_closed(season, monkeypatch, tmp_
     _close(monkeypatch, base, "THU", csv, thu=True)
     # Week 12 main set up: its bankroll and Season come from Thanksgiving's sheet
     _week_new_main(monkeypatch, tmp_path, base, sheets, "W12")
-    assert sheets["W12"].cells["Bankroll"]["B1"] == 107.0
+    assert sheets["W12"].cells["Bankroll"]["B1"] == 102.0
     # Tuesday: Week 12 main closed
     _close(monkeypatch, _cfg("W12", "W11", "THU"), "W12", csv, thu=False)
-    _assert_week_12(sheets, 107.0)
+    _assert_week_12(sheets, 102.0)
 
 
 def test_week_12_main_set_up_before_thanksgiving_closed(season, monkeypatch, tmp_path):
@@ -392,7 +395,7 @@ def test_week_12_main_set_up_before_thanksgiving_closed(season, monkeypatch, tmp
     _close(monkeypatch, after, "THU", csv, thu=True)
     # the Week 12 main close re-reads Thanksgiving's Ending first, on its own
     _close(monkeypatch, after, "W12", csv, thu=False)
-    _assert_week_12(sheets, 107.0)
+    _assert_week_12(sheets, 102.0)
 
 
 def test_bankroll_carry_fixes_a_stale_start(season, monkeypatch, tmp_path):
@@ -402,14 +405,14 @@ def test_bankroll_carry_fixes_a_stale_start(season, monkeypatch, tmp_path):
     _week_new_main(monkeypatch, tmp_path, base, sheets, "W12")
     after = _cfg("W12", "W11", "THU")
     _close(monkeypatch, after, "THU", csv, thu=True)
-    assert sheets["W12"].cells["Bankroll"]["B1"] == 105.0  # stale: Thanksgiving has closed at 107
+    assert sheets["W12"].cells["Bankroll"]["B1"] == 105.0  # stale: Thanksgiving has closed at 102
     monkeypatch.setattr(cli, "_load_config_or_exit", lambda: after)
     cli.bankroll_carry(dry_run=True, slate_key="main")
     assert sheets["W12"].cells["Bankroll"]["B1"] == 105.0  # --dry-run writes nothing
     cli.bankroll_carry(dry_run=False, slate_key="main")
-    assert sheets["W12"].cells["Bankroll"]["B1"] == 107.0
+    assert sheets["W12"].cells["Bankroll"]["B1"] == 102.0
     cli.bankroll_carry(dry_run=False, slate_key="main")  # again: nothing to change
-    assert sheets["W12"].cells["Bankroll"]["B1"] == 107.0
+    assert sheets["W12"].cells["Bankroll"]["B1"] == 102.0
 
 
 def test_a_close_run_twice_books_nothing_twice_and_inserts_one_row(season, monkeypatch, tmp_path):
@@ -418,7 +421,7 @@ def test_a_close_run_twice_books_nothing_twice_and_inserts_one_row(season, monke
     _set_up_thanksgiving(monkeypatch, sheets, base)
     _close(monkeypatch, base, "THU", csv, thu=True)
     _close(monkeypatch, base, "THU", csv, thu=True)
-    assert sheets["THU"].ledger_keys() == ["E1", "E2"]
+    assert sheets["THU"].ledger_keys() == ["E1", "E2", "E3"]
     assert sheets["THU"].labels().count("12 Thu") == 1
     assert sorted(sheets["THU"].inserted) == [("Results", 13), ("Season", 13)]  # one row on each tab
 
@@ -512,8 +515,13 @@ def test_a_thursday_classic_of_another_week_is_the_main_slates():
     weeks = {"thu": 12}
     assert slate_chain.entry_slate(datetime(2026, 11, 26, 12, 30), "Classic", SEASON, weeks) == "thu"
     assert slate_chain.entry_slate(datetime(2026, 12, 3, 20, 15), "Classic", SEASON, weeks) == "main"
+    # Thanksgiving night's Showdown is Thanksgiving's money (Dec batch, item 8); a Week 13 one is main's
     assert (
         slate_chain.entry_slate(datetime(2026, 11, 26, 20, 20), "Showdown Captain Mode", SEASON, weeks)
+        == "thu"
+    )
+    assert (
+        slate_chain.entry_slate(datetime(2026, 12, 3, 20, 15), "Showdown Captain Mode", SEASON, weeks)
         == "main"
     )
 
@@ -527,8 +535,8 @@ def test_the_contest_log_is_split_by_slate():
     weeks = {"thu": 12}
     thu = slate_chain.log_for_slate(log, "thu", SEASON, weeks)
     main = slate_chain.log_for_slate(log, "main", SEASON, weeks)
-    assert sorted(thu["Entry_Key"]) == ["E1", "E2"]
-    assert sorted(main["Entry_Key"]) == ["E3", "E4", "E5", "E6"]
+    assert sorted(thu["Entry_Key"]) == ["E1", "E2", "E3"]
+    assert sorted(main["Entry_Key"]) == ["E4", "E5", "E6"]
     assert slate_chain.log_for_slate(log, "main", SEASON, {}) is log  # no secondary slate: as it was
 
 

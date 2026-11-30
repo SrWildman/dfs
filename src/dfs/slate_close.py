@@ -55,9 +55,13 @@ def main_slate_entries(
     return slate_chain.for_slate(entries, slate.MAIN, season, weeks or {k: week for k in keys})
 
 
-def secondary_contests(history_csv: Path | None, keys: Sequence[str]) -> dict[str, str]:
+def secondary_contests(
+    history_csv: Path | None, keys: Sequence[str], *, any_game: bool = False
+) -> dict[str, str]:
     """`{contest id: slate key}` for every secondary-slate contest in a history export (all weeks: a contest's
-    id is unique, and its day decides it). Empty with no keys, no export, or an export that cannot be read."""
+    id is unique, and its day decides it). Classic only (the standings a slate learns from), unless `any_game`
+    (its money: a Showdown on its day too). Empty with no keys, no export, or an export that cannot be
+    read."""
     if not keys or history_csv is None:
         return {}
     from dfs.contests import history
@@ -72,7 +76,9 @@ def secondary_contests(history_csv: Path | None, keys: Sequence[str]) -> dict[st
         frame["Contest_Key"], frame["Game_Type"], frame["Contest_Date_EST"], strict=True
     ):
         moment = pd.to_datetime(when, errors="coerce")
-        key = slate.contest_slate(None if pd.isna(moment) else moment.to_pydatetime(), game_type, keys)
+        key = slate.contest_slate(
+            None if pd.isna(moment) else moment.to_pydatetime(), game_type, keys, any_game=any_game
+        )
         if key is not None:
             out[str(contest_id).strip()] = key
     return out
@@ -100,7 +106,7 @@ def close_lines(cfg: Config, history_csv: Path | None, season: int, week: int | 
         frame = history.enrich(history.read_export(history_csv))
     except (OSError, history.HistoryError):
         return []
-    by_contest = secondary_contests(history_csv, keys)
+    by_contest = secondary_contests(history_csv, keys, any_game=True)
     lines = []
     for key in keys:
         ids = {c for c, k in by_contest.items() if k == key}

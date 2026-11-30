@@ -487,15 +487,30 @@ def _signed_pts(x: object) -> str:
     return "-" if x is None else f"{float(x):+.1f} pts"
 
 
+NO_DOUBLE_UPS = "no double-ups on this slate"
+
+
+def no_double_ups_card(model: str) -> dict:
+    """Calibration and Edge at lock on a slate he played no double-up on: empty, and said so."""
+    return {"model": model, "week": NO_DOUBLE_UPS, "season": "", "baseline": "", "weeks": 0, "status": NEW}
+
+
 def scorecards(
-    *, week: int, projection: list[dict], ownership: list[dict], cash_rows: list[dict], edge: dict | None
+    *,
+    week: int,
+    projection: list[dict],
+    ownership: list[dict],
+    cash_rows: list[dict],
+    edge: dict | None,
+    double_ups: bool = True,
 ) -> list[dict]:
     """The Close view's four rows: Projection, Ownership, Calibration, Edge at lock. Each is
     `{model, week, season, baseline, weeks, status}`, status one of Proven, Not proven, Overstated, New.
-    Pure."""
+    `double_ups` False (a secondary slate with no double-up entry, Dec batch item 8): Calibration and Edge at
+    lock are empty and say "no double-ups on this slate". Pure."""
     return [
         projection_card(projection, week),
         ownership_card(ownership, week),
-        calibration_card(cash_rows, week),
-        edge_card(edge),
+        calibration_card(cash_rows, week) if double_ups else no_double_ups_card("Cash % calibration"),
+        edge_card(edge) if double_ups else no_double_ups_card("Edge at lock"),
     ]
