@@ -101,7 +101,7 @@ Fetch data sources and upload them to the connected Google Sheet. With `--slate 
 | `--no-upload` | Fetch and store locally, skip Sheets. |
 | `--week INT` | Override auto-detected NFL week. |
 | `--season INT` | Override auto-detected NFL season. |
-| `--live` | Re-sync only fast-moving sources (odds, DK statuses, TFFB projections, weather) plus edge, and print what changed in EdgeRaw's Flag column since the last sync. The Sunday-afternoon command -- not a substitute for a full `dfs sync`. |
+| `--live` | Re-sync only fast-moving sources (odds, DK statuses, the TFFB, Sleeper, FantasyPros and ESPN projections, weather, injuries, depth) plus edge, and print what changed in EdgeRaw's Flag column since the last sync. The Sunday-afternoon command -- not a substitute for a full `dfs sync`. |
 | `--sheet-id STR` | Write to this sheet instead of config.toml's (e.g. the template). |
 | `--props` | Player props from The Odds API (about 6 credits a game, see docs/WORKFLOW.md). A plain full sync pulls them ONCE per NFL week, on the first full sync of a Saturday or Sunday. With --live this refreshes only the games whose players' DraftKings status changed since the last pull (nothing spent if none did); on a full sync it forces a pull. A plain --live never spends credits, and every pull must fit the budget (credits left / NFL weekends before the monthly reset). |
 | `--fixed-lines` | Score against the old FIXED lines (your season-median typed Cash Line, and [sim] gpp_target) instead of lines that move with the slate (the field's average score plus a margin, [sim.lines]). Kept for one season so the old and new numbers can be compared. |
@@ -948,9 +948,9 @@ What `dfs sync --only NAME[,NAME]` takes. A plain `dfs sync` runs all of them in
 | `nfl_odds` | `Odds` | yes | NFL odds from Rotowire's DraftKings market feed. |
 | `draftkings` | `Salaries` | yes | DraftKings NFL salaries: draftgroups + player-pool CSV, both unauthenticated. |
 | `projections` | `Projections` | yes | DraftKings projections from The Fantasy Footballers' DFS Pass optimizer. |
-| `sleeper` | `SleeperRaw` | - | Sleeper's free, unauthenticated, undocumented weekly projections API -- Part C, C3. |
-| `fantasypros` | `FantasyProsRaw` | - | FantasyPros weekly projection pages -- Part C, C4. |
-| `espn` | `(none)` | - | ESPN's public fantasy API: weekly player projections, scored to DraftKings rules -- `EspnPts`. |
+| `sleeper` | `SleeperRaw` | yes | Sleeper's free, unauthenticated, undocumented weekly projections API -- Part C, C3. |
+| `fantasypros` | `FantasyProsRaw` | yes | FantasyPros weekly projection pages -- Part C, C4. |
+| `espn` | `(none)` | yes | ESPN's public fantasy API: weekly player projections, scored to DraftKings rules -- `EspnPts`. |
 | `odds_props` | `(none)` | - | `odds_props`: The Odds API player props, turned into `PropPts` (`props.py` does the maths). |
 | `snaps` | `SnapsRaw` | - | nflverse's free, unauthenticated snap-count release -- Part C, C6. |
 | `pbp` | `TeamMetricsRaw` | - | nflverse's free, unauthenticated play-by-play release -- Part C, C7. |

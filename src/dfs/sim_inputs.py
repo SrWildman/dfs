@@ -139,6 +139,10 @@ class SimLines:
     display_field: FieldModel | None = None
     calibrated_on: str = ""  # "Weeks 4-8 double-ups": what the display field was calibrated on
     small: bool = False  # a small slate (`small_slate.py`): the cash offset was fitted on main slates only
+    # The Lineups tab's Cash % is SHOWN times this until it tracks what his cash builds really did
+    # (`cash_haircut.py`, Dec batch item 8); 1.0 = as simulated. Main slates only; nothing ranks on it.
+    cash_haircut: float = 1.0
+    haircut_note: str = ""
 
     @property
     def relative(self) -> bool:
@@ -280,7 +284,16 @@ def resolve_lines(
         "Top 1%",
         display,
         calibrated_on if display is not None else "",
+        cash_haircut=(haircut := _haircut()).factor,
+        haircut_note=haircut.note(),
     )
+
+
+def _haircut():  # noqa: ANN202 - cash_haircut.Haircut
+    """The shown Cash % haircut on the saved builds (`cash_haircut.load`; none without the file)."""
+    from dfs import cash_haircut
+
+    return cash_haircut.load()
 
 
 def week_span(weeks: tuple[int, ...]) -> str:

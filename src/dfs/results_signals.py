@@ -32,8 +32,8 @@ SIGNAL_GROUPS = [
     ("USAGE↑", "up"),
     ("USAGE↓", "down"),
     ("INJ+ confirmed", "up"),
-    ("INJ+ questionable", "up"),
-    ("Matchup top 8", "up"),
+    # Removed (Dec batch, item 4): "INJ+ questionable" and "Matchup top 8", dead after 11 weeks. Their data
+    # (`InjFrom`, `MatchupGroup`) stays on EdgeRaw.
     ("Matchup bottom 4", "down"),
     (PROPS_UP_GROUP, "up"),
     (PROPS_DOWN_GROUP, "down"),
@@ -272,8 +272,6 @@ def signal_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
         "USAGE↑": token("USAGE↑"),
         "USAGE↓": token("USAGE↓"),
         "INJ+ confirmed": token("INJ+"),
-        "INJ+ questionable": frame["InjFrom"] == "questionable",
-        "Matchup top 8": (frame["MatchupGroup"] == "top") & frame["MatchupTop"],
         "Matchup bottom 4": (frame["MatchupGroup"] == "bottom") & frame["MatchupTop"],
         PROPS_UP_GROUP: has.map(lambda parts: any(t.startswith(usage_r6.PROPS_UP) for t in parts)),
         PROPS_DOWN_GROUP: has.map(lambda parts: any(t.startswith(usage_r6.PROPS_DOWN) for t in parts)),

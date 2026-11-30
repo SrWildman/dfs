@@ -23,7 +23,7 @@ LINEUP = [
 ]
 
 
-def row(name, pos, salary, start, avail="", calpts=10.0, leverage=None) -> dict:
+def row(name, pos, salary, start, avail="", calpts=10.0, leverage=None, gpp_own=None) -> dict:
     return {
         "Name": name,
         "Position": pos,
@@ -33,6 +33,7 @@ def row(name, pos, salary, start, avail="", calpts=10.0, leverage=None) -> dict:
         "Avail": avail,
         "CalPts": calpts,
         "Leverage": "" if leverage is None else leverage,
+        "GppOwn": "" if gpp_own is None else gpp_own,
     }
 
 
@@ -64,19 +65,20 @@ def test_pivots_fit_the_slot_cost_at_most_freed_plus_left_and_have_not_started()
     assert flag.ranked_by == "CalPts"
 
 
-def test_a_gpp_lineup_ranks_its_pivots_by_leverage():
-    [lc] = ina.check(slate(**{"Wr One": "D"}), [source("gpp")], NOW)
-    [flag] = lc.flags
-    assert flag.ranked_by == "Leverage"
-    assert [p.name for p in flag.pivots] == ["Wr Cheap", "Wr Exact"]
+def test_a_gpp_lineup_ranks_its_pivots_by_calpts_then_the_lower_gppown_never_leverage():
+    """Dec batch, item 7: GppOwn is out of shadow; Leverage no longer ranks a GPP pivot."""
+    rows = slate(**{"Wr One": "D"}) + [row("Wr Twin", "WR", 7000, LATE, calpts=15.0, leverage=-40)]
+    for r in rows:
+        r["GppOwn"] = {"Wr Exact": 18.0, "Wr Twin": 4.0, "Wr Cheap": 2.0}.get(r["Name"], 10.0)
+    [flag] = ina.check(rows, [source("gpp")], NOW)[0].flags
+    assert flag.ranked_by == ina.GPP_RANKED_BY
+    assert [p.name for p in flag.pivots] == ["Wr Twin", "Wr Exact", "Wr Cheap"]  # 15.0 (4%), 15.0 (18%), 9.0
+    assert [p.gpp_own for p in flag.pivots] == [4.0, 18.0, 2.0]
 
 
 def test_before_ownership_a_gpp_lineup_falls_back_to_calpts_and_says_so():
-    rows = slate(**{"Wr One": "Q"})
-    for r in rows:
-        r["Leverage"] = ""
-    [flag] = ina.check(rows, [source("gpp")], NOW)[0].flags
-    assert flag.ranked_by == "CalPts (Leverage is not out yet)"
+    [flag] = ina.check(slate(**{"Wr One": "Q"}), [source("gpp")], NOW)[0].flags
+    assert flag.ranked_by == "CalPts (GppOwn is not out yet)"
     assert flag.pivots[0].name == "Wr Exact"
 
 

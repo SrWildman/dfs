@@ -403,3 +403,31 @@ def test_configured_shadow_reads_the_projection_section(monkeypatch):
     )
     monkeypatch.setattr(config, "load_config", lambda: cfg)
     assert cal.configured_shadow() == cal.ShadowPolicy(sources=("PropPts",), min_weeks=5)
+
+
+def test_a_qb_calpts_is_aggpts_and_his_gap_has_no_bias_part():
+    """Dec batch, item 9: QB CalPts is AggPts (the plain mean of his sources), not the bias-corrected blend;
+    every other position is unchanged. Walk-forward it was not worse (MAE 0.060 better, SE 0.027)."""
+    assert cal.AGGPTS_POSITIONS == ("QB",)
+    scored = pd.concat(
+        [
+            _rows(w, 40, position=p, salary=6000, proj=18.0, actual=24.0, sleeper=20.0)
+            for w in (1, 2)
+            for p in ("QB", "RB")
+        ]
+    )
+    rows, fitted = cal.calpts_for_week(
+        pd.concat(
+            [
+                scored,
+                _rows(3, 1, position="QB", salary=6000, proj=18.0, sleeper=20.0),
+                _rows(3, 1, position="RB", salary=6000, proj=18.0, sleeper=20.0),
+            ]
+        ),
+        3,
+    )
+    qb, rb = rows.iloc[0], rows.iloc[1]
+    assert qb["CalPts"] == 19.0  # AggPts: the mean of 18 and 20, no +6 bias
+    assert rb["CalPts"] > 19.0  # the RB keeps the bias-corrected blend
+    gap = cal.explain_gap(qb, fitted)
+    assert gap.bias == 0.0 and gap.sources == 1.0

@@ -121,7 +121,7 @@ def lineup_sim_notes(
             "simulator works out in every one of its 20,000 draws from projected ownership (the players "
             "your lineup shares with the field move the line with it). 50% or more is a solid cash build "
             "and turns green. The Cash or GPP marker in column A of the Total row says which number this "
-            "lineup is judged on."
+            "lineup is judged on." + (f" {lines.haircut_note}" if lines.haircut_note else "")
         )
         notes[TOP1_HEADER] = (
             "TOP 1%: the chance this lineup finishes in the top 1% of a large-field GPP: the field's average "
@@ -172,7 +172,8 @@ class LineupSimReport:
         if self.lines is not None and self.lines.mode != "fixed":
             return (
                 f"Lineup simulator: {self.simulated} lineup(s) ({self.skipped} unbuilt). {self.lines.note} "
-                f"P(>=1 cash) {p.get('p_any_cash', 0):.0%}, {p.get('expected_cashes', 0):.1f} expected "
+                + (f"{self.lines.haircut_note} " if self.lines.cash_haircut < 1.0 else "")
+                + f"P(>=1 cash) {p.get('p_any_cash', 0):.0%}, {p.get('expected_cashes', 0):.1f} expected "
                 f"cashes, P(>=1 {self.lines.top_label}) {p.get('p_any_gpp', 0):.0%}."
             )
         prefix = "--fixed-lines: " if self.lines is not None else ""
@@ -184,12 +185,13 @@ class LineupSimReport:
         )
 
 
-def _values_for(stats) -> list[float]:  # noqa: ANN001 - dfs.sim.simulate.LineupStats
-    """Median, p90, P(cash), P(GPP) for one lineup."""
+def _values_for(stats, cash_haircut: float = 1.0) -> list[float]:  # noqa: ANN001 - simulate.LineupStats
+    """Median, p90, P(cash), P(GPP) for one lineup. P(cash) is shown times `cash_haircut`
+    (`SimLines.cash_haircut`, `cash_haircut.py`: 1.0 once the Cash % tracks)."""
     return [
         round(stats.quantiles[0.5], 1),
         round(stats.quantiles[0.9], 1),
-        round(stats.p_cash, 4),
+        round(stats.p_cash * cash_haircut, 4),
         round(stats.p_gpp, 4),
     ]
 
@@ -313,7 +315,8 @@ def write_lineup_sim(
     by_block = dict(zip(owners, result.lineups if result else [], strict=False))
     for block, (_start, end) in enumerate(name_blocks):
         total_row, remaining_row = end + 1, end + 2
-        values = _values_for(by_block[block]) if block in by_block else blank
+        haircut = lines.cash_haircut if lines is not None else 1.0
+        values = _values_for(by_block[block], haircut) if block in by_block else blank
         updates[f"{first_letter}{total_row}:{last_letter}{total_row}"] = [values]
         updates[f"{first_letter}{remaining_row}:{last_letter}{remaining_row}"] = [labels()]
 

@@ -1,7 +1,12 @@
 """Field ownership: what Sam's own contests will own, by format, and what they would own on our projection.
 
-Shadow (2026-10-20, `docs/planning/RESEARCH_OWNERSHIP_2026-10-20.md`): three EdgeRaw columns, scored in Model
-Check every week, used by nothing else until they have proven themselves out of sample and Sam says so.
+Three EdgeRaw columns (2026-10-20, `docs/planning/RESEARCH_OWNERSHIP_2026-10-20.md`), scored in Model Check
+every week. **Out of shadow** (Dec batch, item 7, Sam's yes): walk-forward on Weeks 4-11 against his own
+standings, `CashOwn` misses by 6.3 points a player against TFFB's 9.2 (better 6 of 6 weeks; chalk 11 points
+light against 30), and `GppOwn` ties TFFB on error (3.45 against 3.42, better 4 of 7 weeks, within 1 SE) while
+fixing TFFB's light chalk (+1.3 against -4.7). A GPP pivot (`inactives.pivots_for`) ranks by CalPts and shows
+`GppOwn`; the simulator's field and the builds are unchanged (they read TFFB's `Own%` and the double-up
+curve).
 
 - `GppOwn`: TFFB's projected `Own%`, sharpened for his GPPs. TFFB is the best ownership number we have (a
   model on our own inputs alone missed by 5.9 points per player against TFFB's 3.4), but it understates the

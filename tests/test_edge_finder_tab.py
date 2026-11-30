@@ -199,7 +199,6 @@ def test_the_empty_state_layout_has_every_section_and_says_nothing_yet():
         "LEVERAGE PLAYS",
         "CHALK TO FADE OR EAT",
         "PUNT PLAYS",
-        "PRICE GAP",
         "PROJECTION DISAGREEMENTS",
         "INJURY BENEFICIARIES",
         "USAGE TRENDS",
@@ -433,7 +432,9 @@ def test_matchup_player_rows_and_r6_blocks_are_coloured_too():
     assert any(k == eft.COLOUR_GOOD and letter == eft.column_letter(S0) for k, letter, *_ in in_matchups)
 
 
-def test_beneficiaries_confirmed_first_then_questionable_muted_with_a_blank_priced_in_when_unknown():
+def test_beneficiaries_list_the_confirmed_out_only_never_a_questionable_backs():
+    """Dec batch, item 4: "INJ+ questionable" was dead after 11 weeks, so a questionable back's beneficiaries
+    are not listed; the confirmed ones are, as before."""
     edge = _edge([_player(1), _player(2)])
     ben = pd.DataFrame(
         [
@@ -470,12 +471,10 @@ def test_beneficiaries_confirmed_first_then_questionable_muted_with_a_blank_pric
     layout = eft.build_layout(_inputs(edge, beneficiaries=ben))
     do = _col(eft.DO_COL)
     injury = [r for r in layout.player_rows if layout.rows[r - 1][do] in ("Bump ▲", "Watch")]
-    assert [layout.rows[r - 1][NAME] for r in injury] == ["WR2", "WR1"]  # confirmed before questionable
-    assert [layout.rows[r - 1][do] for r in injury] == ["Bump ▲", "Watch"]
-    assert injury[1] in layout.muted_rows
-    confirmed, questionable = (layout.rows[r - 1] for r in injury)
+    assert [layout.rows[r - 1][NAME] for r in injury] == ["WR2"]
+    assert [layout.rows[r - 1][do] for r in injury] == ["Bump ▲"]
+    confirmed = layout.rows[injury[0] - 1]
     assert confirmed[S0 + 3] == "w/wo (3 g)" and confirmed[S0 + 4] == "yes"  # Method, Priced?
-    assert questionable[S0 + 4] == ""  # unknown reads blank, not the word "unknown"
     assert "Y out: +0.0 carries and +6.0 expected points a game" in _why(layout, injury[0])
     assert layout.rows[injury[0] - 1][_col(eft.WHY_COL)].startswith("Y out")
     assert "Gain Tgt/G" not in eft.BENEFICIARY_COLUMNS  # no target gains, ever
@@ -740,7 +739,7 @@ def test_matchups_are_graded_list_the_top_three_players_and_nest_their_player_ro
     cells = layout.rows[team - 1]
     pos_i, grade_i, players_i = (eft.LEAD.index(h) for h in ("Pos", "Team", "Salary"))
     # Matchup | Pos | Grade | Players: the names are one cell, with the rest of the row's slots empty
-    assert (cells[pos_i], cells[grade_i], cells[players_i]) == ("WR", "Soft", "WR1, WR2, WR3")
+    assert (cells[pos_i], cells[grade_i], cells[players_i]) == ("WR", "", "WR1, WR2, WR3")  # "Soft" removed
     assert not any(str(c) for c in cells[S0 : S0 + eft.SLOTS])
     assert "WR4" not in " ".join(str(c) for c in cells)
     assert "score +1.00" in _why(layout, team) and "KC allows many points" in _why(layout, team)
@@ -846,9 +845,8 @@ def test_board_panel_is_five_lines_one_each_and_says_none_when_empty():
     lines = eft.board_panel_lines(_inputs(edge))
     assert len(lines) == eft.BOARD_PANEL_LINES == 5
     assert lines[0].startswith("Cash core: ") and "WR5" in lines[0]
-    assert (
-        lines[3] == "Injury beneficiaries (carries): none" and lines[4] == "Best offense per position: none"
-    )
+    assert lines[3] == "Injury beneficiaries (carries): none"
+    assert lines[4] == "Toughest offense per position: none"
 
 
 @pytest.mark.slow

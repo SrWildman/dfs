@@ -85,6 +85,12 @@ SOURCE_LABELS = {
 # A shadow source's week only counts as "scored" when it rated at least this many players that week: a stray
 # handful of rows (a partial props pull, one position) is not a week of evidence.
 SHADOW_MIN_ROWS_PER_WEEK = 20
+# Positions whose CalPts is AggPts, the plain mean of the DK-scored sources (Dec batch, item 9; Sam: "use
+# AggPts for QB and TE unless that is worse by 1 SE walk-forward"). QB, walk-forward Weeks 2-11 (9 weeks, 217
+# players): AggPts' MAE is 0.060 better (SE 0.027, better in 7 of 9 weeks), rank correlation +0.004 (SE
+# 0.012), squared error 0.68 better (SE 0.40): not worse, so QB uses it. TE (269 players): MAE 0.040 better
+# (SE 0.042) but squared error 0.62 WORSE (SE 0.41, 1.5 SE; better in 2 of 9 weeks): held for Sam's call.
+AGGPTS_POSITIONS: tuple[str, ...] = ("QB",)
 _EPS = 1e-9
 
 
@@ -295,7 +301,8 @@ def calibrated_sources(frame: pd.DataFrame, calibration: Calibration) -> pd.Data
 def predict(frame: pd.DataFrame, calibration: Calibration) -> pd.Series:
     """`CalPts` per row. With no history (`calibration.is_empty`) it is `AggPts`; otherwise the
     weighted mean of the calibrated sources the player has, weights renormalised over those sources,
-    rounded to 0.1. A player with no source at all is NaN, never 0."""
+    rounded to 0.1, except at `AGGPTS_POSITIONS` (QB), where it is `AggPts` whenever he has one. A player
+    with no source at all is NaN, never 0."""
     if calibration.is_empty:
         if "AggPts" in frame.columns:
             return pd.to_numeric(frame["AggPts"], errors="coerce")
@@ -312,6 +319,10 @@ def predict(frame: pd.DataFrame, calibration: Calibration) -> pd.Series:
     masked = weight.where(present, 0.0)
     total = masked.sum(axis=1)
     value = (cal.fillna(0.0) * masked).sum(axis=1) / total.where(total > 0)
+    if AGGPTS_POSITIONS and "AggPts" in frame.columns:
+        agg = pd.to_numeric(frame["AggPts"], errors="coerce")
+        use = frame["Position"].isin(AGGPTS_POSITIONS) & agg.notna()
+        value = value.where(~use, agg)
     return value.round(CAL_DECIMALS)
 
 
@@ -348,7 +359,7 @@ def explain_gap(row: pd.Series, fitted: Calibration | None) -> GapExplanation | 
     raw_weight = {s: fitted.weights.get(position, {}).get(s, 0.0) for s in present}
     total = sum(raw_weight.values())
     bias = 0.0
-    if total > 0 and tier >= 0:
+    if total > 0 and tier >= 0 and position not in AGGPTS_POSITIONS:  # AggPts carries no bias correction
         bias = sum(raw_weight[s] / total * fitted.bias.get((s, position, tier), 0.0) for s in present)
     key = (TFFB_SOURCE, position, tier)
     n = fitted.counts.get(key, 0)

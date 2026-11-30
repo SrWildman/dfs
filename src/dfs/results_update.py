@@ -237,8 +237,10 @@ def update_results(
             reliability=reliability,
             ownership=ownership,
             ownership_gaps=ownership_gaps,
-            teammate_race=_teammate_bump_race(season, scored),
-            opportunity=opportunity,
+            # The teammate-bump shadow and OPPORTUNITY PER DOLLAR are off Model Check (Dec batch, item 4:
+            # dead signals); the opportunity table is still saved and EdgeRaw keeps the OPP$ columns, folded.
+            teammate_race=None,
+            opportunity=None,
         )
         with client.batched():  # the header notes are one request each; send them together
             summary = write_model_check(client, layout, MODEL_CHECK_TAB)

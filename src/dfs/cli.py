@@ -246,6 +246,11 @@ LIVE_SYNC_SOURCES = [
     "nfl_odds",
     "draftkings",
     "projections",
+    # Dec batch, item 7: the other projections the CalPts blend reads (seconds each; FantasyPros about 40 s
+    # for its crawl delay), so a Sunday CalPts moves with them. Guarded like the rest (`sync_guard.POLICIES`).
+    "sleeper",
+    "fantasypros",
+    "espn",
     "weather",
     "nflverse_injuries",
     "nflverse_depth",
@@ -2148,7 +2153,8 @@ def sync(
     live: bool = typer.Option(
         False,
         "--live",
-        help="Re-sync only fast-moving sources (odds, DK statuses, TFFB projections, weather) plus edge, "
+        help="Re-sync only fast-moving sources (odds, DK statuses, the TFFB, Sleeper, FantasyPros and ESPN "
+        "projections, weather, injuries, depth) plus edge, "
         "and print what changed in EdgeRaw's Flag column since the last sync. The "
         "Sunday-afternoon command -- not a substitute for a full `dfs sync`.",
     ),

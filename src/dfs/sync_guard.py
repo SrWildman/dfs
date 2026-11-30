@@ -70,6 +70,10 @@ class Policy:
     sort_by: str | None = None
     slate_switch: bool = False  # rule 4 (DraftKings only)
     status_column: str | None = None  # DK's status for the row (rule 3 never holds an OUT / IR player)
+    # A source with no id and no kickoff of its own (Sleeper, FantasyPros, ESPN: Name, Team, Position): its
+    # rows are keyed by these columns joined, and timed by the team's kickoff from the projections
+    # (`guard(..., team_kickoffs=)`). Both helper columns are dropped again before the frame is returned.
+    key_from: tuple[str, ...] = ()
 
 
 @dataclass
@@ -105,6 +109,21 @@ def _odds_kickoffs(frame: pd.DataFrame) -> pd.Series:
     return kickoff_utc(frame["date"])
 
 
+GUARD_KEY = "_GuardKey"
+TEAM_KICKOFF = "_TeamKickoff"
+
+
+def _team_kickoffs(frame: pd.DataFrame) -> pd.Series:
+    if TEAM_KICKOFF not in frame.columns:
+        return pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns, UTC]")
+    return kickoff_utc(frame[TEAM_KICKOFF])
+
+
+# Dec batch, item 7: `dfs sync --live` also refreshes these three, so they get the same guard (a started
+# player keeps his pre-kickoff projection; a dropped player or a wiped column is kept).
+PLAYER_KEY = ("Name", "Team", "Position")
+_PLAYER_SOURCE = {"key": GUARD_KEY, "kickoffs": _team_kickoffs, "label": "Name", "key_from": PLAYER_KEY}
+
 # EdgeRaw's token columns: blank there means "nothing fired" / "active", a real value.
 EDGE_BLANK_EXEMPT = frozenset({"Avail", "Flags", "Flag", "Edge"})
 
@@ -127,7 +146,29 @@ POLICIES: dict[str, Policy] = {
         sort_by="ValAdj",
         status_column="Avail",
     ),
+    "sleeper": Policy(**_PLAYER_SOURCE, sort_by="DkPts"),
+    "fantasypros": Policy(**_PLAYER_SOURCE, sort_by="DkPts"),
+    "espn": Policy(**_PLAYER_SOURCE, sort_by="DkPts"),
 }
+
+
+def team_kickoffs(projections: pd.DataFrame | None) -> dict[str, str]:
+    """`{team: GameStart}` from the projections (each team's kickoff this week), for the sources keyed by
+    player name (`Policy.key_from`). Empty without them."""
+    if projections is None or projections.empty or not {"Team", "GameStart"} <= set(projections.columns):
+        return {}
+    rows = projections.dropna(subset=["Team", "GameStart"]).drop_duplicates("Team")
+    return dict(zip(rows["Team"].astype(str).str.strip(), rows["GameStart"], strict=True))
+
+
+def _with_helpers(frame: pd.DataFrame, policy: Policy, kickoffs: dict[str, str]) -> pd.DataFrame:
+    if not all(c in frame.columns for c in policy.key_from):
+        return frame
+    parts = [frame[c].astype(str).str.strip() for c in policy.key_from]
+    key = parts[0]
+    for part in parts[1:]:
+        key = key + "|" + part
+    return frame.assign(**{GUARD_KEY: key, TEAM_KICKOFF: frame["Team"].astype(str).str.strip().map(kickoffs)})
 
 
 def _keys(series: pd.Series) -> pd.Series:
@@ -160,11 +201,39 @@ def _names(labels: pd.Series) -> str:
 
 
 def guard(
-    name: str, new: pd.DataFrame, old: pd.DataFrame | None, *, week: int, season: int, now: datetime
+    name: str,
+    new: pd.DataFrame,
+    old: pd.DataFrame | None,
+    *,
+    week: int,
+    season: int,
+    now: datetime,
+    team_kickoffs: dict[str, str] | None = None,
 ) -> GuardResult:
     """`new` merged with the last saved copy `old` under source `name`'s policy (see the module docstring).
-    A source without a policy, a first sync (no `old`) or an `old` from another week passes through."""
+    A source without a policy, a first sync (no `old`) or an `old` from another week passes through. A source
+    keyed by player name (`Policy.key_from`) is timed by `team_kickoffs` (`team_kickoffs(projections)`)."""
     policy = POLICIES.get(name)
+    if policy is not None and policy.key_from:
+        kickoffs = team_kickoffs or {}
+        new_h = _with_helpers(new, policy, kickoffs)
+        old_h = _with_helpers(old, policy, kickoffs) if old is not None else None
+        result = _guard(name, policy, new_h, old_h, week=week, season=season, now=now)
+        helpers = [GUARD_KEY, TEAM_KICKOFF]
+        return GuardResult(result.frame.drop(columns=helpers, errors="ignore"), result.notes)
+    return _guard(name, policy, new, old, week=week, season=season, now=now)
+
+
+def _guard(
+    name: str,
+    policy: Policy | None,
+    new: pd.DataFrame,
+    old: pd.DataFrame | None,
+    *,
+    week: int,
+    season: int,
+    now: datetime,
+) -> GuardResult:
     if (
         policy is None
         or old is None
