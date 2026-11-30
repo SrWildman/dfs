@@ -86,3 +86,23 @@ def test_a_slates_contests_tab_is_its_own_entries_and_week(monkeypatch):
     assert len(out.typed) == 1  # its own entries, not "0 entries logged"
     assert list(out.decisions["week"]) == [12] and list(out.swings["week"]) == [12]
     assert contests_close.slate_tables(tables, 2026, None).decisions.empty  # unknown week: no block quoted
+
+
+def test_the_slate_close_says_no_double_ups_instead_of_asking_for_standings(monkeypatch, capsys):
+    """Thanksgiving had no double-up: the cash post-mortem says so, not "download them before the close". A
+    slate that did play one, or main, keeps the usual line."""
+    from dfs import cash_postmortem, cli, slate
+
+    def missing(season, week, **_):
+        raise FileNotFoundError(f"no double-up standings for Week {week} (download them before the close)")
+
+    monkeypatch.setattr(cash_postmortem, "run", missing)
+    with slate.active("thu"):
+        monkeypatch.setattr(cli, "_slate_played_double_ups", lambda season, week: False)
+        cli._cash_postmortem_after_close(12)
+        assert "Cash post-mortem: no double-ups on this slate." in capsys.readouterr().out
+        monkeypatch.setattr(cli, "_slate_played_double_ups", lambda season, week: True)
+        cli._cash_postmortem_after_close(12)
+        assert "Cash post-mortem skipped" in capsys.readouterr().out
+    cli._cash_postmortem_after_close(12)  # main: never the slate line
+    assert "no double-ups on this slate" not in capsys.readouterr().out
