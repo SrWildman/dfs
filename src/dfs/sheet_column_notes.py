@@ -109,15 +109,15 @@ EDGE_FINDER_NOTES = {
         f"scored). Coloured within position. {_CONTEXT_LABEL}"
     ),
     "Edge": (
-        "TOKENS (context, not proven edges): INJ+ a back ahead of him is out and he inherits carries (the "
-        "measured split from 12 seasons); FADE↓ a tight end scoring 2+ points a game above his expected "
+        "TOKENS (context, not proven edges): FADE↓ a tight end scoring 2+ points a game above his expected "
         "points over 3 games; USAGE↑ / USAGE↓ a back whose carry share rose 10+ points / fell 5+ points "
         "over his last 2 games against the 6 before; Proj ▼ / Proj ▲ the projection is likely too high / too "
         "low, because his recent usage spiked or slumped (the research shows projections over-react to both; "
         "a ? means only the weaker evidence supports it); Props ▲ +x.x / Props ▼ -x.x the Vegas props "
         "projection (PropPts) is x.x above / below CalPts, shown when they are 3.0 or more apart. The Props "
         "chip is context only: it changes nothing in Do, CalPts or any probability; Model Check tracks it. "
-        f"{_CONTEXT_LABEL} Not part of Flags: bold names are unchanged."
+        f"{_CONTEXT_LABEL} Not part of Flags: bold names are unchanged. INJ+ (a back ahead of him is out "
+        "and he inherits carries) is no longer a chip: its data stays in the usage columns, data only."
     ),
 }
 
@@ -523,8 +523,9 @@ MODEL_CHECK_NOTES = {
     "CalPts ρ": "CalPts' rank correlation that week.",
     "Signal": (
         "A context signal: FADE↓ (TEs only, DK points vs expected), USAGE↑/USAGE↓ (RB carry share, last 2 "
-        "games vs the 6 before), INJ+ (a back ahead of him is out), and the top-8 / bottom-4 position "
-        "matchups. 'Unflagged QB/RB/WR/TE' rows are the same position with no signal at all: read each "
+        "games vs the 6 before). INJ+ and the top-8 / bottom-4 position matchups are no longer signals "
+        "and are not scored here; their data stays on EdgeRaw, data only. 'Unflagged QB/RB/WR/TE' rows "
+        "are the same position with no signal at all: read each "
         "signal against them. Context, not proven to beat projections."
     ),
     "Actual - ProjPts": (
@@ -586,7 +587,7 @@ EDGE_FINDER_TAB_NOTES = {
     "Matchup": "The offense and the opponent it faces. Click + to open the team's top players.",
     "Grade": (
         "Soft is one of the 8 easiest matchups on the slate, Tough one of the 4 hardest, Middle the rest. "
-        "Context only."
+        "Data only, no longer a signal."
     ),
     "Players": "How many of the team's players are listed under it.",
     "Token": "The context chip that fired for him (see Edge). Unproven: a tiebreaker at most.",
@@ -720,7 +721,9 @@ ONE_PLACE_NOTES = {
     + " This one is the projection sources side by side: Sleeper, FantasyPros, ESPN and the props.",
     "OWN": _GROUP
     + " This one is the ownership shadow: what your contests own, and what your GPPs would own.",
-    "OPP$": _GROUP + " This one is opportunity per dollar: where his role is bigger than his salary.",
+    "OPP$": _GROUP
+    + " This one is opportunity per dollar: where his role is bigger than his salary. Data only, no longer a"
+    " signal: nothing scores it and it is not an Edge chip.",
     "SleeperPts": "Sleeper's own projection in DraftKings points. One of the three sources behind AggPts.",
     "FantasyProsPts": (
         "FantasyPros' own projection in DraftKings points. One of the three sources behind AggPts."
@@ -748,16 +751,19 @@ ONE_PLACE_NOTES = {
         "points and xFP prices each; this says where a back's points come from: about 60% is a pass-game "
         "back, 15% a pure rusher. Context, not a projection."
     ),
-    "xFP/$": "xFP Szn per $1,000 of salary. Needs three games.",
-    "Tgt/$": "Targets per game this season per $1,000 of salary (RB, WR, TE). Needs three games.",
+    "xFP/$": "xFP Szn per $1,000 of salary. Needs three games. Data only, no longer a signal.",
+    "Tgt/$": (
+        "Targets per game this season per $1,000 of salary (RB, WR, TE). Needs three games. Data only, no "
+        "longer a signal."
+    ),
     "HVT/$": (
         "High-value touches (targets + carries inside the opponent's 10) per game per $1,000 of salary. RB "
-        "only. Needs three games."
+        "only. Needs three games. Data only, no longer a signal."
     ),
     "PriceGap": (
-        "SHADOW: nothing reads it. How many standard deviations more xFP Szn he has than a typical "
-        "rosterable player at his position and salary (a straight-line fit of xFP on salary). Positive = "
-        "the opportunity is bigger than the price. Scored in Model Check's OPPORTUNITY PER DOLLAR."
+        "Data only, no longer a signal: nothing reads it and Model Check no longer scores it. How many "
+        "standard deviations more xFP Szn he has than a typical rosterable player at his position and "
+        "salary (a straight-line fit of xFP on salary). Positive = the opportunity is bigger than the price."
     ),
     "Snap% L5": "His offensive snap share, averaged over his last five games played.",
     "Tgt L5": "Targets per game over his last five games played.",
