@@ -21,6 +21,7 @@ It says what was decided, not whether it paid: a kept plan can lose and an overr
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -401,10 +402,23 @@ def ownership_card(scores: list[dict], week: int) -> dict:
     }
 
 
+DETECT_GAP = 0.05  # the calibration card says Proven only once it could see a 5-point gap (December batch A)
+WITHIN_NOISE = "Within noise"
+
+
+def detect_n(cashed: float, gap: float = DETECT_GAP) -> int:
+    """The builds needed before a `gap` (in share) would stand out at `BAR_SE` binomial standard errors at
+    this cash rate: `BAR_SE * sqrt(c (1 - c) / n) <= gap`. About 400 at a 50% cash rate."""
+    c = min(max(cashed, 0.05), 0.95)
+    return math.ceil(c * (1 - c) * (BAR_SE / gap) ** 2)
+
+
 def calibration_card(rows: list[dict], week: int) -> dict:
     """The cash chance shown against the cash rate (`data/contests/cash_shown.csv`): Overstated when the shown
-    average is above the share that cashed by `BAR_SE` binomial standard errors, Proven when within them on
-    30+ builds, else Not proven."""
+    average is above the share that cashed by `BAR_SE` binomial standard errors; within them, Proven only once
+    the sample could see a `DETECT_GAP` gap (`detect_n` builds), else "Within noise (n=30)": it cannot tell
+    yet. Under `MIN_WEEKS` weeks New; a shown average under the cash rate by more than `BAR_SE` errors is
+    Not proven."""
     usable = [
         r
         for r in rows
@@ -430,8 +444,8 @@ def calibration_card(rows: list[dict], week: int) -> dict:
         status = NEW
     elif gap > BAR_SE * se:
         status = OVERSTATED
-    elif abs(gap) <= BAR_SE * se and len(usable) >= 30:
-        status = PROVEN
+    elif abs(gap) <= BAR_SE * se:
+        status = PROVEN if len(usable) >= detect_n(c) else f"{WITHIN_NOISE} (n={len(usable)})"
     else:
         status = NOT_PROVEN
     week_text = (

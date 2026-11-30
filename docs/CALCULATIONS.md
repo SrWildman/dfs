@@ -2251,8 +2251,10 @@ baseline's error minus ours (positive: ours better), weeks as the unit; with `m`
 Edge at lock's status comes from the **realized** margin (Sam, 2026-11-17); the projected edge on the consensus and its
 percentile are the card's text ("on paper: +5.8 pts, 85th percentile").
 
-Calibration's status: **Overstated** when `gap > 2 se`; **Proven** when `|gap| <= 2 se` on 30+ builds; New under 3 weeks; else
-Not proven.
+Calibration's status: **Overstated** when `gap > 2 se`; when `|gap| <= 2 se`, **Proven** only once the builds are
+enough to see a 5-point gap (`n >= c (1 - c) (2 / 0.05)^2`, `scorecard.detect_n`: about 400 at a 50% cash rate), else
+**Within noise (n=30)**, which means it cannot tell yet (December batch A: "Proven" on 30 builds meant that); New
+under 3 weeks; else Not proven.
 
 **The tiles**: edge at lock, labelled "on paper" (the projected edge above: an early warning, never the proof; the
 scorecard's status is the realized margin); avoidable errors = blank entries (`data/entered/*.json` `blank`), this week and the season's
