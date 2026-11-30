@@ -915,9 +915,9 @@ boolean check.
 | 2 | `WIND` | `Wind ≥ 15` mph (was 20 until 2026-10-08: the research found QBs lose about a point from 10 mph and the 20 mph line fired on 2.5% of outdoor QB games, 15 on 11%) |
 | 3 | `IMPL↑` (was `LINE↑` until 2026-09-30) | `ImpliedMove ≥ +6.0` |
 | 3 | `IMPL↓` (was `LINE↓` until 2026-09-30) | `ImpliedMove ≤ −6.0` |
-| 4 | `LEVERAGE` | rosterable-pool member, in the top `LEVERAGE_FLAG_TOP_SHARE` (7%) of the pool by `Leverage` this week (blank `Leverage` while unpublished can never clear this) |
-| 5 | `CHALK` | `Own% ≥ 0.20` (20%) -- can only fire once ownership is real; `Own%` reads 0 for everyone until then |
-| 6 | `TFFB↑` / `TFFB↓` (SPLIT) | rosterable-pool member with at least one of Sleeper/FantasyPros available, in the top `SPLIT_FLAG_TOP_SHARE` (7%) of the pool by `\|residual\|` (gap vs. this position's own trend line, not raw points) AND `\|residual\| ≥ SPLIT_MIN_RESIDUAL` -- see Part C's own section below |
+| 4 | `CHALK` | `Own% ≥ 0.20` (20%) -- can only fire once ownership is real; `Own%` reads 0 for everyone until then |
+| 5 | `TFFB↑` / `TFFB↓` (SPLIT) | rosterable-pool member with at least one of Sleeper/FantasyPros available, in the top `SPLIT_FLAG_TOP_SHARE` (7%) of the pool by `\|residual\|` (gap vs. this position's own trend line, not raw points) AND `\|residual\| ≥ SPLIT_MIN_RESIDUAL` -- see Part C's own section below |
+| 6 | `LEVERAGE` | rosterable-pool member, in the top `LEVERAGE_FLAG_TOP_SHARE` (7%) of the pool by `Leverage` this week (blank `Leverage` while unpublished can never clear this). Demoted to the lowest priority in the Dec batch (item 7): `GppOwn` is the ownership number to read, so `LEVERAGE` never takes the singular `Flag` from another flag |
 | — | *(blank)* | none of the above |
 
 `WIND_FLAG_THRESHOLD_MPH = 15.0` is the research's measured line (docs/RESEARCH.md R4; it was a
@@ -1380,6 +1380,33 @@ bias -0.54. Per position (MAE before to after): QB 5.82 to 5.84, RB 4.72 to 4.70
 3.66 to 3.62. The research's 12-season test found the same (MAE 5.29 to 5.26, rho .446 to .442 on UM-rated rows, i.e.
 UM adds nothing), so it is out of the blend and still tracked as its own Model Check row. No reliability
 recalibration yet (revisit around Week 8).
+
+**QB CalPts is AggPts** (Dec batch, item 9; `calibration.AGGPTS_POSITIONS`). Sam's rule: AggPts (the plain mean of
+the DK-scored sources) for QB and TE unless it is worse by 1 SE walk-forward. Pre-lock CalPts against AggPts, Weeks
+2-11 (9 weeks, each fitted on the weeks before; SE clustered by week; negative = AggPts better):
+
+| Position | n | MAE | rank ρ | squared error | AggPts better | Verdict |
+|---|---|---|---|---|---|---|
+| QB | 217 | -0.060 (SE 0.027) | +0.004 (SE 0.012) | -0.68 (SE 0.40) | 7 of 9 weeks | not worse: **ships** |
+| TE | 269 | -0.040 (SE 0.042) | +0.004 (SE 0.008) | +0.62 (SE 0.41) | 2 of 9 weeks | worse by 1.5 SE on squared error: **held for Sam** |
+
+A QB's gap explanation has no bias part (AggPts carries no correction). RB and WR stay the blend (AggPts worse on MAE
+by 0.106 and 0.130); DST is flat.
+
+**Hit3x% / Boom% / Bust% recalibration rerun** (Dec batch, item 8; the removed `prob_recal` of 42e3362). Weeks with
+scored data: 1-9 and 11 (Week 10 unscored, Week 12 not closed), 2,185 rated rows. Shown against realized: Hit3x
+23.8% / 22.2%, Boom 12.7% / 11.7%, Bust 58.7% / 58.7%. Rolling held-out (1,740 rows), Brier change from each
+correction (negative = better): scaling Hit3x -0.0002 (SE 0.0004), Boom -0.0002 (SE 0.0002), Bust -0.0006 (SE
+0.0006); Platt on Bust -0.0009 (SE 0.0004); a split fit on 1-6, tested on 7-11 (853 rows), improves nothing. No
+correction clears 2 SE: **fails the bar, nothing ships**; the shown odds are already close.
+
+**The Lineups tab's Cash % haircut** (Dec batch, item 8; `cash_haircut.py`). The Cash % on each Total row is shown
+times `realized / shown` over every scored cash build in `data/contests/cash_shown.csv` (through Week 11: 30 builds
+over 4 weeks, shown 72.7% on average, 19 cashed = 63.3%; factor 0.87), and the label's note says so. It tracks, and
+the factor goes to 1, at 6+ scored weeks with the weekly gap (shown minus cash rate, weeks weighted equally; +9.7
+points today) within one SE clustered by week (13.4 points today: with 4 weeks the gap is not yet distinguishable from
+noise). Never above 1. A display only: builds, late swap and the simulator rank on the raw probability, and
+`cash_shown.csv` keeps the raw shown number so the fit never feeds on its own output.
 
 *Read:* the correction closes most of TFFB's level bias (overall bias -1.26 to -0.54, MAE 5.33 to 4.99) and leaves
 ranking where it was (rho .516 to .517): exactly what the planning session predicted. It helps RB, WR and DST; it does
@@ -2199,7 +2226,7 @@ ownership, or a status change; a status change for a player projected under 5 (b
 **Teammates**: a status row lists up to three teammates whose net move since the baseline is 0.8+ CalPts or 8+ points of ownership
 (by size); it touches their lineups too, and they get no row of their own. **Swap** (`best_swap`): only on the lineups a move went
 against (worse status: all that hold him; a drop of 0.5+ CalPts: all; ownership up 5+ points: the GPP ones), the inactives check's
-pivots for his slot and budget (CalPts for cash, Leverage for GPP), the first that beats his current CalPts (0 when OUT / IR) by 0.5+;
+pivots for his slot and budget (CalPts for cash; CalPts then the lower GppOwn for GPP), the first that beats his current CalPts (0 when OUT / IR) by 0.5+;
 searched past the check's top three (they are often punts below him). When only his ownership rose, the pivot must also be owned less than he now is. For a status row whose player is in no lineup, the best such swap on a teammate; a teammate's swap shows once, on the first row in the order below (on a tie, the worse status first). **Stake** = the swap's CalPts gain, else the absolute
 CalPts move. **Order**: rows with a swap first ("act"), then the rest ("no action needed"); each: in a lineup before pool only, stake,
 newest first.
@@ -2366,12 +2393,27 @@ Sam's question: "targets per route run, weighted opportunities, targets per doll
 
 `SleeperPts`, `FantasyProsPts` and `Kickoff` (ET text of `GameStart`) are the other per-player fields that used to live only on the Player card's hidden `PlayerCardRaw` (both removed in batch F9); they are EdgeRaw columns.
 
-**Scoring (Model Check, "OPPORTUNITY PER DOLLAR").** `results_signals.attach_opportunity` rebuilds every feature for each scored week from games before that week only (`tests/test_opportunity.py` rewrites the week's own and later games and asserts nothing moves); salary and position are the week's own snapshot's. Groups (thresholds fixed before any score was read): `PriceGap` at or above +1.0 (up) and at or below -1.0 (down); top third of the week's position (rosterable, at least 6 players) on `xFP/$` (QB RB WR TE), `TPRR~` and `Tgt/$` (RB WR TE), `HVT/$` and `xFP Rec%` (RB, the pass-game backs, added 2026-10-22); and the baseline "everyone with a PriceGap". Per group: `n`, mean actual minus ProjPts, minus CalPts, minus the salary-expected score (a straight line of actual points on salary per position, fit on EARLIER weeks only), the standard error of the CalPts mean, `Z = sign x mean / SE` (positive = the signal pointed the right way; player-games are treated as independent, so it reads generous), the hit rate against CalPts, the weeks it fired in and how many of them beat CalPts. Every row is out of sample by construction (no parameter is fitted to the scores). Ship bar for any promotion: beats CalPts by more than 2 SE on held-out weeks and in most weeks, and Sam says so.
+**Off Model Check and the Edge Finder (Dec batch, item 4: dead after 11 weeks).** The OPPORTUNITY PER DOLLAR section and the Edge Finder's PRICE GAP block are no longer shown; `dfs results update` still saves the table and EdgeRaw keeps the `OPP$` columns, folded. Also removed as dead: Model Check's "INJ+ questionable" and "Matchup top 8" signal rows (the Edge Finder no longer lists a questionable back's beneficiaries or grades the softest 8 matchups "Soft"), and its teammate-bump and RB1-spread shadow rows. Kept: FADE↓, Matchup bottom 4 (graded "Tough"), ValAdj.
 
-## Field ownership shadow (`field_own.py`, 2026-10-20)
+**Scoring (Model Check, "OPPORTUNITY PER DOLLAR", until the Dec batch).** `results_signals.attach_opportunity` rebuilds every feature for each scored week from games before that week only (`tests/test_opportunity.py` rewrites the week's own and later games and asserts nothing moves); salary and position are the week's own snapshot's. Groups (thresholds fixed before any score was read): `PriceGap` at or above +1.0 (up) and at or below -1.0 (down); top third of the week's position (rosterable, at least 6 players) on `xFP/$` (QB RB WR TE), `TPRR~` and `Tgt/$` (RB WR TE), `HVT/$` and `xFP Rec%` (RB, the pass-game backs, added 2026-10-22); and the baseline "everyone with a PriceGap". Per group: `n`, mean actual minus ProjPts, minus CalPts, minus the salary-expected score (a straight line of actual points on salary per position, fit on EARLIER weeks only), the standard error of the CalPts mean, `Z = sign x mean / SE` (positive = the signal pointed the right way; player-games are treated as independent, so it reads generous), the hit rate against CalPts, the weeks it fired in and how many of them beat CalPts. Every row is out of sample by construction (no parameter is fitted to the scores). Ship bar for any promotion: beats CalPts by more than 2 SE on held-out weeks and in most weeks, and Sam says so.
 
-Three EdgeRaw columns, scored in Model Check every week, read by nothing else until they have proven themselves out of
-sample and Sam says so (earliest Week 9). Research and numbers: `docs/planning/RESEARCH_OWNERSHIP_2026-10-20.md`.
+## Field ownership (`field_own.py`, 2026-10-20; out of shadow in the Dec batch)
+
+Three EdgeRaw columns, scored in Model Check every week. **Out of shadow** (Dec batch, item 7, Sam's yes), on the
+walk-forward record against his own standings (Weeks 4-11, each week from a fit on the weeks before it):
+
+| Format | Model | Weeks | MAE (share) | Chalk bias | Better than TFFB |
+|---|---|---|---|---|---|
+| GPP | TFFB `Own%` | 7 | 0.0342 | -0.047 | |
+| GPP | `GppOwn` | 7 | 0.0345 | +0.013 | 4 of 7 weeks (MAE within 1 SE: a tie) |
+| Cash | TFFB `Own%` | 6 | 0.0917 | -0.301 | |
+| Cash | `CashOwn` | 6 | 0.0626 | -0.113 | 6 of 6 weeks |
+
+A GPP pivot in the inactives check, the lock-state rows and late swap's pivots ranks by `CalPts` (the lower `GppOwn`
+first on a tie) and shows `GppOwn`, in place of `Leverage`; before ownership publishes it ranks by `CalPts` alone and
+says so. The `LEVERAGE` flag is demoted to the lowest priority (it never takes the singular `Flag` from another flag);
+the `Leverage` column stays. The simulator's field and the builds still read TFFB's `Own%` and the double-up curve.
+On a small slate `GppOwn` stays TFFB's slate ownership (below). Research: `docs/planning/RESEARCH_OWNERSHIP_2026-10-20.md`.
 
 - **`GppOwn`**: TFFB's projected `Own%`, sharpened for Sam's GPPs. TFFB understates the chalk (players who finished at 20%+
   were about 5.5 points light in every test week).

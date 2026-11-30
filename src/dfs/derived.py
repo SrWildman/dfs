@@ -1269,8 +1269,6 @@ def _flags_for_row(row: pd.Series, chalk: float = CHALK_OWNERSHIP_THRESHOLD) -> 
         flags.append(FLAG_IMPL_UP)
     if pd.notna(row["ImpliedMove"]) and row["ImpliedMove"] <= -LINE_MOVE_FLAG_THRESHOLD:
         flags.append(FLAG_IMPL_DOWN)
-    if row["_LeverageFlagEligible"]:
-        flags.append("LEVERAGE")
     # No ownership-published guard needed: ProjOwn reads 0 for everyone
     # until TFFB publishes it, so this can't fire before then regardless.
     if row["ProjOwn"] >= chalk:
@@ -1281,6 +1279,10 @@ def _flags_for_row(row: pd.Series, chalk: float = CHALK_OWNERSHIP_THRESHOLD) -> 
     # (exactly the bug the LINE flag caused by sitting too high).
     if row["_SplitFlag"]:
         flags.append(row["_SplitFlag"])
+    # LEVERAGE is demoted (Dec batch, item 7): the lowest priority, so it never takes the singular `Flag` from
+    # another flag. GppOwn (out of shadow) is the ownership number to read; Leverage stays a column.
+    if row["_LeverageFlagEligible"]:
+        flags.append("LEVERAGE")
     return flags
 
 

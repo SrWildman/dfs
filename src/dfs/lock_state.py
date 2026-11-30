@@ -25,15 +25,15 @@ changed, until he is out of all three.
 
 **The rows** (`rows`): `changes.csv` netted from the baseline (`net_changes`: first `before` to last `after`
 per player and field; a value that moved and moved back is not a change), one row per player: a status row
-when his status moved (or is a live problem), else a projection row when CalPts moved `MIN_MOVE["calpts"]`
-or more, else an ownership row when cash or GPP ownership moved 5 points or more. Each row says which of his
+when his status moved (or is a live problem), else a projection row when CalPts moved `MIN_MOVE["calpts"]` or
+more, else an ownership row when cash or GPP ownership moved 5 points or more. Each row says which of his
 lineups hold him (`touches`), whether he is pooled, the teammates whose numbers moved (for a status row), and
 the best swap: `inactives.pivots_for` for the slot he holds in each lineup, exactly as the inactives check
 calls it (salary at most his plus what the lineup leaves, game not started, clean status, CalPts for cash and
-Leverage for GPP). The gain is the pivot's CalPts minus his CURRENT CalPts (0 for a player now OUT or IR). A
-swap is offered only when the change went against him (a worse status, or CalPts down) and it gains
-`MIN_SWAP_GAIN` or more: a GPP lineup's contrarian pick is not news (an ownership rise counts against a GPP
-lineup only). A status row also lists up to three teammates who moved (`MATE_MOVE`), touches their
+CalPts then the lower GppOwn for GPP). The gain is the pivot's CalPts minus his CURRENT CalPts (0 for a player
+now OUT or IR). A swap is offered only when the change went against him (a worse status, or CalPts down) and
+it gains `MIN_SWAP_GAIN` or more: a GPP lineup's contrarian pick is not news (an ownership rise counts against
+a GPP lineup only). A status row also lists up to three teammates who moved (`MATE_MOVE`), touches their
 lineups, and when he is in none of them offers the best swap on a teammate the move went against (the
 prototype's Pickens row); those teammates get no row of their own. A status change for a player under
 `MIN_STATUS_PTS` (a backup) or to / from IR is counted, never a row (a live problem always is). Order: rows
@@ -452,9 +452,10 @@ def best_swap(
         )
         exclude = {normalize_name(n) for n in src.names if str(n).strip()}
         pivots, ranked_by = inactives.pivots_for(edge, slot, budget, src.kind, exclude, now, n=len(edge))
-        # the inactives check's ranking (CalPts for cash, Leverage for GPP), searched past its three: the
-        # first that gains. For an OUT player that is the check's own first pivot; for a healthy player whose
-        # numbers moved, its top three are often punts that project under him (Week 9: $3,000 WRs for Lamb)
+        # the inactives check's ranking (CalPts for cash; CalPts then GppOwn for GPP), searched past its
+        # three: the first that gains. For an OUT player that is the check's own first pivot; for a healthy
+        # player whose numbers moved, its top three are often punts that project under him (Week 9: $3,000 WRs
+        # for Lamb)
         own_col = "CashOwn" if src.kind == inactives.CASH else "GppOwn"
         cap = _num(row.get(own_col)) if less_owned else None
 
@@ -1013,7 +1014,7 @@ def late_window(
     edge: Sequence[dict] | None, sources: Sequence[inactives.Source], now: datetime
 ) -> list[LateLineup]:
     """Per lineup, its players in a game after the slate's first kickoff that has not started, each with the
-    best pivot that still fits (the inactives check's call, CalPts for cash, Leverage for GPP)."""
+    best pivot that still fits (the inactives check's call, CalPts for cash, CalPts then GppOwn for GPP)."""
     edge = list(edge or [])
     starts = kickoffs(edge)
     if not starts:

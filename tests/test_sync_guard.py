@@ -168,7 +168,7 @@ def test_last_weeks_file_is_never_merged():
 
 def test_a_source_without_a_policy_passes_through():
     new = pd.DataFrame({"a": [1]})
-    assert _run("sleeper", new, pd.DataFrame({"a": [1, 2]})).frame is new
+    assert _run("weather", new, pd.DataFrame({"a": [1, 2]})).frame is new  # sleeper is guarded (Dec batch)
 
 
 def _dk(rows: list[tuple]) -> pd.DataFrame:
@@ -365,3 +365,54 @@ def test_the_same_kept_row_is_used_when_he_is_active():
     ]
     offered = swap_pool(edge, now=AFTER_EARLY_KICKOFF, metric="ProjPts", pool_names=set(tags))
     assert "Star Back" in [p.name for p in offered]
+
+
+# ---- Sleeper, FantasyPros, ESPN in the live sync (Dec batch, item 7) ----------------------------------
+
+
+def _players(rows: list[tuple]) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["Name", "Team", "Position", "DkPts"])
+
+
+@pytest.mark.parametrize("source", ["sleeper", "fantasypros", "espn"])
+def test_a_name_keyed_source_freezes_started_players_by_their_teams_kickoff_and_keeps_dropped_ones(source):
+    """No id and no kickoff of their own: rows are keyed by name, team and position, and timed by the team's
+    GameStart from the projections. The helper columns never reach the saved frame."""
+    from dfs import sync_guard
+
+    old = _players(
+        [("Early QB", "SF", "QB", 20.0), ("Late RB", "DET", "RB", 18.0), ("Late TE", "DET", "TE", 9.0)]
+    )
+    new = _players([("Early QB", "SF", "QB", 4.0), ("Late RB", "DET", "RB", 21.5)])  # TE dropped
+    kickoffs = sync_guard.team_kickoffs(_slate())
+    assert kickoffs == {"SF": EARLY, "DET": LATE}
+    result = guard(
+        source, new, old, week=WEEK, season=SEASON, now=AFTER_EARLY_KICKOFF, team_kickoffs=kickoffs
+    )
+    out = result.frame.set_index("Name")
+    assert list(result.frame.columns) == ["Name", "Team", "Position", "DkPts"]
+    assert out.loc["Early QB", "DkPts"] == 20.0  # started: his pre-kickoff projection stays
+    assert out.loc["Late RB", "DkPts"] == 21.5  # not started: the update is taken
+    assert out.loc["Late TE", "DkPts"] == 9.0  # dropped by the feed: kept
+    assert any("game has started" in n for n in result.notes)
+
+
+def test_without_kickoffs_a_name_keyed_source_still_keeps_dropped_rows_only_when_it_has_this_weeks_times():
+    """No projections on file: no kickoff is known, so the old file cannot be placed in this week and the
+    feed passes through unchanged (as before this source was guarded)."""
+    old = _players([("Late TE", "DET", "TE", 9.0)])
+    new = _players([("Late RB", "DET", "RB", 21.5)])
+    result = guard("espn", new, old, week=WEEK, season=SEASON, now=AFTER_EARLY_KICKOFF)
+    assert result.frame.equals(new) and result.notes == []
+
+
+def test_the_live_sync_refreshes_the_three_projection_sources_before_edge():
+    from dfs.cli import LIVE_SYNC_SOURCES
+
+    for name in ("sleeper", "fantasypros", "espn"):
+        assert (
+            LIVE_SYNC_SOURCES.index("projections")
+            < LIVE_SYNC_SOURCES.index(name)
+            < LIVE_SYNC_SOURCES.index("edge")
+        )
+    assert "odds_props" not in LIVE_SYNC_SOURCES  # the slow / paid ones stay full-sync only

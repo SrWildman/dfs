@@ -83,7 +83,14 @@ def run_sync(
         try:
             with perf.phase(f"fetch {name}"):
                 df = source.fetch(ctx)
-            guarded = sync_guard.guard(name, df, _previous(name), week=ctx.week, season=ctx.season, now=now)
+            kickoffs = (
+                sync_guard.team_kickoffs(_previous("projections"))
+                if name in sync_guard.POLICIES and sync_guard.POLICIES[name].key_from
+                else None
+            )
+            guarded = sync_guard.guard(
+                name, df, _previous(name), week=ctx.week, season=ctx.season, now=now, team_kickoffs=kickoffs
+            )
             df = guarded.frame
             for note in guarded.notes:
                 log.warning("%s", note)

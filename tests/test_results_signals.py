@@ -184,8 +184,9 @@ def test_signal_report_computes_means_and_hit_rates_by_hand():
     assert report.loc["INJ+ confirmed", "n"] == 1
     fade = report.loc["FADE↓"]
     assert fade["VsProj"] == -4.0 and fade["HitProj"] == 1.0  # a down signal hits when he scores BELOW
-    assert report.loc["INJ+ questionable", "n"] == 1
-    assert report.loc["Matchup top 8", "n"] == 1 and report.loc["Matchup bottom 4", "HitProj"] == 1.0
+    # Dec batch, item 4: the dead groups are gone; Matchup bottom 4 stays
+    assert "INJ+ questionable" not in report.index and "Matchup top 8" not in report.index
+    assert report.loc["Matchup bottom 4", "n"] == 1 and report.loc["Matchup bottom 4", "HitProj"] == 1.0
     assert report.loc["USAGE↓", "n"] == 0 and np.isnan(
         report.loc["USAGE↓", "VsProj"]
     )  # listed even when empty
@@ -218,12 +219,8 @@ def test_every_position_gets_an_unflagged_baseline_row_with_mean_residual_and_n(
             {"Position": "RB", "DkActual": 12.0},  # unflagged RB: +2 against ProjPts 10
             {"Position": "RB", "DkActual": 6.0},  # unflagged RB: -4
             {"Position": "WR", "DkActual": 10.0},
-            {
-                "InjFrom": "questionable",
-                "Position": "WR",
-                "DkActual": 50.0,
-            },  # in a signal group: not baseline
-            {"MatchupGroup": "top", "MatchupTop": True, "Position": "QB", "DkActual": 50.0},  # likewise
+            {"Edge": "FADE↓", "Position": "WR", "DkActual": 50.0},  # in a signal group: not baseline
+            {"MatchupGroup": "bottom", "MatchupTop": True, "Position": "QB", "DkActual": 50.0},  # likewise
         ]
     )
     report = results_signals.signal_report(frame).set_index("Signal")

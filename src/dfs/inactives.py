@@ -12,9 +12,9 @@ there is nothing to swap). Grouped by lineup.
   position);
 - salary at most what he frees plus what the lineup leaves under the $50,000 cap;
 - a game that has not started, and a clean status (no Q / D / OUT / IR), and not already in the lineup;
-- ranked by `CalPts` for a cash lineup and by `Leverage` (EdgeRaw's ceiling rank minus ownership rank) for a
-  GPP lineup. Before ownership publishes `Leverage` is blank, so a GPP lineup falls back to `CalPts` and says
-  so.
+- ranked by `CalPts` for a cash lineup; for a GPP lineup by `CalPts` too, the lower `GppOwn` first on a tie,
+  with his `GppOwn` shown (Dec batch: `Leverage` no longer ranks). Before ownership publishes `GppOwn` is
+  blank, so a GPP lineup ranks by `CalPts` alone and says so.
 
 A lineup's kind is the build it came from (`source.kind`), else its contests (a cash format makes it cash, any
 GPP makes it GPP), else its Lineups-tab marker (blank counts as cash, as on the Cockpit).
@@ -58,6 +58,9 @@ class Source:
     contests: tuple[str, ...] = ()
 
 
+GPP_RANKED_BY = "CalPts, GppOwn"  # a GPP pivot's ranking once ownership is out (`pivots_for`)
+
+
 @dataclass(frozen=True)
 class Pivot:
     name: str
@@ -68,6 +71,7 @@ class Pivot:
     leverage: float | None
     kickoff: datetime | None
     kickoff_text: str = ""  # `Sun 1:00 pm` (Eastern)
+    gpp_own: float | None = None  # GppOwn (%), shown beside a GPP pivot; None before ownership publishes
 
 
 @dataclass
@@ -176,17 +180,20 @@ def pivots_for(
         ):
             continue
         pool.append(r)
+    # Dec batch, item 7: a GPP pivot is ranked by CalPts, the lower GppOwn first on a tie, and shows his
+    # GppOwn (Leverage, a rank difference, was replaced: GppOwn is out of shadow). Before ownership publishes
+    # it is CalPts alone and says so. On a small slate GppOwn is TFFB's slate ownership (`field_own`).
     ranked_by = "CalPts"
-    if kind == GPP and any(_num(r.get("Leverage")) is not None for r in pool):
-        ranked_by = "Leverage"
+    if kind == GPP and any(_num(r.get("GppOwn")) is not None for r in pool):
+        ranked_by = GPP_RANKED_BY
     elif kind == GPP:
-        ranked_by = "CalPts (Leverage is not out yet)"
+        ranked_by = "CalPts (GppOwn is not out yet)"
 
     def key(r: dict) -> tuple:
         cal = _num(r.get("CalPts")) or _num(r.get("ProjPts")) or 0.0
-        if ranked_by == "Leverage":
-            lev = _num(r.get("Leverage"))
-            return (lev is None, -(lev or 0.0), -cal, str(r.get("Name")))
+        if ranked_by == GPP_RANKED_BY:
+            own = _num(r.get("GppOwn"))
+            return (-round(cal, 1), own is None, own or 0.0, str(r.get("Name")))
         return (-cal, str(r.get("Name")))
 
     out = [
@@ -199,6 +206,7 @@ def pivots_for(
             _num(r.get("Leverage")),
             parse_kickoff(r.get("GameStart")),
             kickoff_label(r.get("GameStart")),
+            _num(r.get("GppOwn")),
         )
         for r in sorted(pool, key=key)[:n]
     ]

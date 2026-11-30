@@ -791,7 +791,6 @@ def _add_shadow_sources(
     race = pd.concat(
         [
             calibration.shadow_race(scored, shadow=policy),
-            calibration.rb1_spread_race(scored),
             *([teammate_race] if teammate_race is not None and not teammate_race.empty else []),
         ],
         ignore_index=True,
@@ -829,12 +828,15 @@ def _add_shadow_sources(
     b.note(
         "Each shadow source is judged on the players it rated, beside TFFB and CalPts (weeks CalPts did "
         "not train on). A source joins the CalPts blend, through the same weighting and shrinkage, once it "
-        "has the weeks shown above; until then CalPts is unchanged by it. The RB1 spread row is CalPts plus "
-        f"{calibration.RB1_SPREAD_PER_POINT:g} point per point of spread in his team's favour, for each "
-        "team's top running back only; it is not a blend source and joins CalPts only if it beats CalPts. "
-        "The teammate-bump row is CalPts plus what the research measured teammates scoring above "
-        "projection when a regular WR1, WR2, TE1 or RB1 was listed OUT (models/research/teammate_bump.csv), "
-        "on the teammates of the one regular out; it does not touch CalPts or late swap."
+        "has the weeks shown above; until then CalPts is unchanged by it."
+        + (
+            " The teammate-bump row is CalPts plus what the research measured teammates scoring above "
+            "projection when a regular WR1, WR2, TE1 or RB1 was listed OUT "
+            "(models/research/teammate_bump.csv), on the teammates of the one regular out; it does not touch "
+            "CalPts or late swap."
+            if teammate_race is not None and not teammate_race.empty
+            else ""
+        )
     )
 
 
@@ -843,7 +845,7 @@ def _add_ownership(b: _Builder, ownership: pd.DataFrame | None) -> None:
     drafted, and how light it runs on the chalk. Left out when it could not be built."""
     if ownership is None:
         return
-    b.section("OWNERSHIP  —  GppOwn and CashOwn against what your contests really drafted (shadow)")
+    b.section("OWNERSHIP  —  GppOwn and CashOwn against what your contests really drafted")
     if ownership.empty:
         b.note("Not enough data yet -- needs two weeks of your contest standings in a format.")
         return
@@ -1007,7 +1009,7 @@ def _add_signals(b: _Builder, signal_table: pd.DataFrame | None) -> None:
     b.note(
         "Each row is a group of players the signal picked, as it stood before kickoff (weeks backfilled "
         "without lookahead). Hit = on the right side of the projection: above it for USAGE up, "
-        "INJ+ and the top-8 matchups; below it for FADE, USAGE down and the bottom-4 matchups. "
+        "INJ+; below it for FADE, USAGE down and the bottom-4 matchups. "
         "Matchup rows are each team's top two players at the position by CalPts. The "
         "'Unflagged' rows are every pool player at that position with no signal: a signal means something "
         "only if its row differs from them (they have no direction, so no hit rate). BUY↑ was removed "

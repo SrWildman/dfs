@@ -261,16 +261,16 @@ MEANINGS = {
     ),
     "INJURY BENEFICIARIES": (
         "Backs who inherit carries when a regular back is out.  ·  Do: 'Bump ▲' = confirmed out, a pool "
-        "candidate; 'Watch' = questionable, decide after the final sync."
+        "candidate. A questionable back's beneficiaries are not listed (not proven)."
     ),
     "USAGE TRENDS": (
         "Players whose usage over the last 3 games moved beyond normal week-to-week noise (context only, "
         "no chips).  ·  Do: 'Watch' rising or falling roles; the Why line says what moved."
     ),
     "MATCHUPS (CONTEXT)": (
-        "How soft or tough each offense's matchup is, best first: Soft is the 8 best, Tough the 4 worst, "
-        "Middle the rest. Context only, it moves no projection.  ·  Do: open a team (click +) to see its "
-        "top players and set their Pool."
+        "How soft or tough each offense's matchup is, softest first; the 4 toughest are graded Tough (the "
+        "softest-8 grade was removed: not proven). Context only, it moves no projection.  ·  Do: open a "
+        "team (click +) to see its top players and set their Pool."
     ),
     "CONTEXT SIGNALS": (
         "FADE↓ (TEs), USAGE↑ and USAGE↓ (RBs): unproven chips.  ·  Do: use them as a tiebreaker at most; "
@@ -1134,11 +1134,10 @@ def build_layout(inputs: Inputs | None, *, edge_tab_name: str = "EdgeRaw") -> La
             "LEVERAGE PLAYS  —  the most upside for the ownership",
             "CHALK TO FADE OR EAT  —  the highest-owned at each position",
             "PUNT PLAYS  —  the best value near each position's cheapest salary",
-            "PRICE GAP  —  opportunity the price hasn't caught",
             "PROJECTION DISAGREEMENTS  —  where CalPts differs most from TFFB",
             "INJURY BENEFICIARIES  —  who inherits a back's carries; absences are context",
             "USAGE TRENDS  —  whose usage moved beyond normal noise",
-            "MATCHUPS (CONTEXT)  —  softest and toughest offenses",
+            "MATCHUPS (CONTEXT)  —  every offense; the 4 toughest graded",
             "CONTEXT SIGNALS  —  unproven",
         ):
             b.blank()
@@ -1163,7 +1162,8 @@ def build_layout(inputs: Inputs | None, *, edge_tab_name: str = "EdgeRaw") -> La
     _leverage_section(b, edge, published)
     _chalk_section(b, edge, published)
     _punt_section(b, edge)
-    _price_gap_section(b, edge)
+    # PRICE GAP (opportunity per dollar) is off the tab (Dec batch, item 4: a dead signal); EdgeRaw keeps
+    # the OPP$ columns, folded.
     _disagreement_section(b, edge, inputs.calibration)
     by_gsis = (
         edge.drop_duplicates("GsisId").set_index("GsisId") if "GsisId" in edge.columns else pd.DataFrame()
@@ -1623,18 +1623,16 @@ BENEFICIARY_SCOPE_NOTE = (
 
 
 def _injury_section(b: _Builder, inputs: Inputs, by_gsis: pd.DataFrame) -> None:
-    b.begin_section(
-        "INJURY BENEFICIARIES  —  who inherits a back's carries (confirmed first, questionable muted)"
-    )
+    b.begin_section("INJURY BENEFICIARIES  —  who inherits a back's carries when he is confirmed out")
     b.note(BENEFICIARY_SCOPE_NOTE)
     b.header(BENEFICIARY_COLUMNS)
     ben = on_slate(inputs.beneficiaries, by_gsis)
     if ben.empty:
-        b.note("No regular back is out or questionable with a beneficiary this week.")
+        b.note("No regular back is out with a beneficiary this week.")
     else:
         for status, label, cap, muted, verb in (
+            # A questionable back's beneficiaries are not listed (Dec batch, item 4: dead after 11 weeks).
             ("out", "Confirmed out", BENEFICIARY_CONFIRMED_N, False, "Bump ▲"),
-            ("questionable", "Questionable", BENEFICIARY_QUESTIONABLE_N, True, "Watch"),
         ):
             part = ben[ben["OutStatus"] == status].head(MAX_PER_POSITION)
             total = int((ben["OutStatus"] == status).sum())
@@ -1799,7 +1797,7 @@ def _trend_section(b: _Builder, inputs: Inputs, edge: pd.DataFrame) -> None:
 
 
 def _matchup_section(b: _Builder, inputs: Inputs, edge: pd.DataFrame) -> None:
-    b.begin_section("MATCHUPS (CONTEXT)  —  every offense, softest first (DST: the defense's spot)")
+    b.begin_section("MATCHUPS (CONTEXT)  —  every offense, softest first; the 4 toughest graded")
     b.header([], lead=MATCHUP_LEAD)  # the team rows have no numbers: those headers sit in each group
     mu = inputs.matchups
     if mu.empty:
@@ -1816,7 +1814,8 @@ def _matchup_section(b: _Builder, inputs: Inputs, edge: pd.DataFrame) -> None:
         b.sub(pos)
         for _, r in part.iterrows():
             players = team_players(edge, r["Team"], pos)
-            grade = {"top": "Soft", "middle": "Middle"}.get(r["Group"], "Tough")
+            # Only the 4 toughest are graded: "Soft" (the top 8) was removed as a dead signal (Dec batch).
+            grade = "Tough" if r["Group"] == "bottom" else ""
             row = b.open_group(f"{r['Team']} vs {r['Opp']}", f"MATCHUPS|{pos}|{r['Team']}", team=True)
             cells = b.layout.rows[row - 1]
             cells[pos_i], cells[grade_i] = pos, grade
@@ -2137,12 +2136,12 @@ def board_panel_lines(inputs: Inputs | None) -> list[str]:
         )
     )
     mu = inputs.matchups
-    best = []
+    worst = []
     if not mu.empty:
         for pos in POSITIONS:
-            part = mu[(mu["Position"] == pos) & (mu["Group"] == "top")]
+            part = mu[(mu["Position"] == pos) & (mu["Group"] == "bottom")]
             if not part.empty:
-                top = part.sort_values("Score", ascending=False).iloc[0]
-                best.append(f"{pos} {top['Team']} vs {top['Opp']}")
-    lines.append("Best offense per position: " + (" · ".join(best) or "none"))
+                low = part.sort_values("Score", ascending=True).iloc[0]
+                worst.append(f"{pos} {low['Team']} vs {low['Opp']}")
+    lines.append("Toughest offense per position: " + (" · ".join(worst) or "none"))
     return lines
