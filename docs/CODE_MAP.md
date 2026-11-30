@@ -171,7 +171,7 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
 
 - The Cockpit tab was removed in December 2026 (removal F10; `cockpit.py` and `sheet_cockpit.py` are gone, `dfs setup
   cockpit` with them, and `dfs doctor` lists a leftover tab as `retired-tab`). Sunday's last 90 minutes are the Week
-  page's Sunday view (`lock_state.py`, `week_sunday.py`; `docs/WEEK_PAGE.md`). `late-swap` still saves its run to
+  page's Lock view (`lock_state.py`, `week_sunday.py`; `docs/WEEK_PAGE.md`). `late-swap` still saves its run to
   `data/cockpit/late_swap.json` (`late_swap_store`) for the page, and every sync, `late-swap` and `week new` save the
   Lineups tab's built lineups for it (`cli._save_sheet_lineups` -> `week_inputs.save_sheet_lineups`; the live sheet in
   config.toml with a week in its title only, fail-soft). `stacks_tab.clock` is the Eastern clock the Cockpit used to own.

@@ -299,14 +299,14 @@ validation error.
 
 ## 6. Monitor
 
-**Where:** the Week page's Sunday view; Lineups and Movement on the sheet.
+**Where:** the Week page's Lock view; Lineups and Movement on the sheet.
 
 ```
 dfs sync --live              # re-pull odds/DK status/TFFB projections/weather, gameday only
 dfs lineups late-swap         # who's still swappable, and the best swaps for them
 ```
 
-**The Week page's Sunday view** is the one page for these last 90 minutes (below, "Sunday before lock"): what changed
+**The Week page's Lock view** is the one page for these last 90 minutes (below, "Before lock"): what changed
 among your players, the inactives with their pivots, which lineups still have open slots and the best change from the
 last `late-swap` run, and the checks before lock. The sheet's Cockpit tab did this until December 2026 (removal F10);
 nothing writes it any more, `dfs doctor` lists it as retired and you delete it by hand, template first. The page's "best
@@ -367,20 +367,22 @@ Late swap itself never syncs: it reads the last sync's EdgeRaw (`data/current/ed
 to `data/news/changes.csv`: a player's status, each source's projection, CalPts, ownership, and each team's spread and total, one
 row per changed value with the time the sync saw it. `dfs lineups late-swap --refresh-injuries` adds ESPN's escalations. Nothing
 in the file is ever rewritten. `dfs news changes` prints the week's status changes (`--field all` for everything, `--player` for
-one name); `dfs news backfill` loads the file from the saved snapshots. Nothing on the sheet reads it; the Week page's Sunday view does.
+one name); `dfs news backfill` loads the file from the saved snapshots. Nothing on the sheet reads it; the Week page's Lock view does.
 
-**Sunday before lock: the Week page's Sunday view.** From Sunday morning the Week page (`dfs week serve`) opens on **Sunday**
-(the Saturday and Tuesday tabs stay one click away). The status line reads Lock · News (changes since Saturday night) · Lineups
+**Before lock: the Week page's Lock view.** The page's tabs are **Build**, **Lock** and **Close**, each named with the slate's
+own day (on a Sunday slate Sat · Build, Sun · Lock, Tue · Close; on Thanksgiving Wed, Thu and Fri; Close is Tuesday on the main
+slate and the day after the last game on a secondary slate). On the slate's game day the Week page (`dfs week serve`) opens on
+**Lock** (Build and Close stay one click away). The status line reads Lock · News (changes since your build) · Lineups
 (the OUT / D / Q players in a lineup, and which lineups) · Swaps open · Entered. Then, in order:
 
-1. **What changed since Saturday night** (since the build your lineups came from, else Saturday 9 pm): the high-priority inactives
+1. **What changed since your build** (since the build your lineups came from, else the evening before): the high-priority inactives
    first (any OUT / D / Q player in a lineup, the Default or your pool, listed while he is there whatever the time of the change),
    then the moves that have a better swap, sorted by the points at stake; the rest of what moved is one "No action needed" fold.
    A player whose news reaches a lineup only through his teammates says so. It reads the Lineups tab fresh on each refresh, so
    rebuild as often as you like; you never need to record entries for it. **Swap** (only when there is one) records your choice
    and shows the swap to make on DraftKings, **Keep** and **Later** record that you saw it; none of them writes the sheet.
 2. **Chalk you're not on**: every 30%+ projected cash ownership player in the latest sync who is in none of your cash lineups, with
-   his move since Saturday night (Week 9's CeeDee Lamb: 20% Saturday night, 41% at 12:40 pm Sunday). Information; no button.
+   his move since your build (Week 9's CeeDee Lamb: 20% Saturday night, 41% at 12:40 pm Sunday). Information; no button.
 3. **Before lock**: the four checks, one line each (grey when fine, amber only when wrong).
 4. **Late window**, folded to one line (your players in later games and what could still swap).
 
@@ -397,7 +399,7 @@ its top players and a sentence on what the move means -- a big shift is
 worth a second look at anything you built around that number.
 
 **Done looks like:** `dfs lineups late-swap` shows no unexpected locked
-starters you meant to swap, the Week page's Sunday view has no swap left open, and every DK Upload entry has a Lineup picked.
+starters you meant to swap, the Week page's Lock view has no swap left open, and every DK Upload entry has a Lineup picked.
 
 ## 7. Reconcile
 
@@ -416,8 +418,8 @@ dfs week close --research
 `--monthly`) it also runs the monthly studies after them (research refresh, the stacks retro, the plays model's calls and their
 Flashback bans; under 45 minutes). Leave it off for a close on its own.
 
-**Tuesday: the Week page's Close view.** After the close the Week page opens on **Tuesday** (`#close`; Saturday and Sunday stay
-one click away). The status line reads Week net · Cash (x of y double-ups) · Scorecards · Next. Then, in order:
+**After the games: the Week page's Close view.** After the close the Week page opens on **Close** (`#close`; Tuesday on the
+main slate, the day after the last game on a secondary slate; Build and Lock stay one click away). The status line reads Week net · Cash (x of y double-ups) · Scorecards · Next. Then, in order:
 
 1. **The week, closed**: one sentence (your double-up points against the cash lines, how many cashed, the share of the field you
    beat, the week's net) with **the one thing worth changing** (usually nothing) directly under it.
@@ -570,8 +572,9 @@ Results row (both "12 Thu", inserted between 11 and 12), keeps its DK files (its
 `data/slates/thu/raw/dk_standings/`), scores its players once that day's games are final (`dfs results update
 --slate thu`: only players kicking off that day, so Sunday's never count), and runs its cash post-mortem, edge
 at lock, its four scorecards and you against the build, its spend against its own plan, Model Check on its
-sheet and its Tuesday view ("After" on its page). The main `dfs week close` leaves those entries out (each entry
-is booked once, in one ledger; Thanksgiving night's Showdown is the main week's) and first re-reads
+sheet and its Close view on its page. The main `dfs week close` leaves those entries out (each entry
+is booked once, in one ledger; a Showdown played on a secondary slate's day, Thanksgiving night's included, goes to that
+slate's ledger) and first re-reads
 Thanksgiving's Ending into Week 12's Starting Bankroll and its Season and Results rows into Week 12's tabs.
 `--research` writes its own report, `docs/research/weekly/<season>-wk12-thu-close.md` (`dfs research close-report
 --slate thu` reruns it): the weekly scorecards only, since the monthly studies refit main's models.

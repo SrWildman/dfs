@@ -415,7 +415,7 @@ It is a shadow column: Model Check scores it where it exists.
 The sheet still has the Player, Compare, `PlayerCardRaw` or `PlayerCardRows` tab, removed from the code in November
 (batch F9), or the Cockpit tab, removed in December (F10). Nothing reads or writes them. Delete each by hand
 (right-click the tab, Delete), template first, then the live week, and run `dfs doctor` on both. One player in full is
-the Week page's player drawer and its compare tray; Sunday's last 90 minutes are the Week page's Sunday view.
+the Week page's player drawer and its compare tray; Sunday's last 90 minutes are the Week page's Lock view.
 
 **The Stacks tab shows `-` in Field %, Boom % and Lev.**
 Not a fault. TFFB has not published ownership yet (usually midweek), so the generated field is built from a CalPts stand-in and the numbers that depend on the field's make-up are left out; the list sorts by the simulated Top 1% until the next `dfs sync` after ownership is out.

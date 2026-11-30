@@ -671,7 +671,7 @@ Their last layout is on main at `1535519` and in `CONTRIBUTING.md`'s structural 
 ### Cockpit (removed)
 
 Removed in December 2026 (removal F10): nothing writes or reads the tab, and `dfs doctor` reports it as `retired-tab`
-until Sam deletes it by hand (template first, then the live week). Sunday's last 90 minutes are the Week page's Sunday
+until Sam deletes it by hand (template first, then the live week). The last 90 minutes before lock are the Week page's Lock
 view (`dfs week serve`; `docs/WEEK_PAGE.md`): what changed among your players, the inactives with their pivots, the
 open slots with the last `late-swap` run's best change, and the checks before lock. The late-swap result is still kept
 in `data/cockpit/late_swap.json` (`late_swap_store`; the folder keeps the old name). Every sync, `late-swap` and `week
