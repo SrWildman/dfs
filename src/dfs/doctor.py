@@ -532,36 +532,51 @@ def _check_other_sports(
 def _check_literal_lookups(
     client: DoctorClient, tab_titles: set[str], headers_by_tab: dict[str, list[str]]
 ) -> list[DoctorIssue]:
-    """Plan D item 7: PlayerPoolRaw's and oddsFinal's hand-built VLOOKUPs with a typed column number are
-    still the formulas `sheet_literal_lookups` holds (whose numbers a test ties to the writers' order)."""
+    """The hand-built lookups on PlayerPoolRaw, oddsFinal and SoSComb (`sheet_literal_lookups`) are the
+    header form (December batch item 3). The old typed-column VLOOKUP is named with its fix (`dfs setup
+    header-lookups`, template first); anything else is a formula that drifted. Only each lookup's first
+    formula row is read: `dfs setup header-lookups` checks every row before it writes."""
     from dfs import sheet_literal_lookups as sll
 
     issues: list[DoctorIssue] = []
-    for tab in (sll.PLAYER_POOL_RAW, sll.ODDS_FINAL):
+    legacy: dict[str, list[str]] = {}
+    for tab in sll.LOOKUP_TABS:
         if tab not in tab_titles:
             continue
         header = [str(c).strip() for c in headers_by_tab.get(tab, [])]
-        wanted = [lu for lu in sll.ALL_LOOKUPS if lu.tab == tab and lu.header in header]
-        formulas: list = []
-        if wanted:
-            last = column_letter(max(header.index(lu.header) for lu in wanted))
-            row = client.read_formula(tab, f"A{sll.FORMULA_ROW}:{last}{sll.FORMULA_ROW}")
-            formulas = row[0] if row else []
-        for lookup in (lu for lu in sll.ALL_LOOKUPS if lu.tab == tab):
+        lookups = sll.lookups_for(tab)
+        for lookup in lookups:
             if lookup.header not in header:
                 issues.append(DoctorIssue("literal-lookups", f"{tab!r}: no {lookup.header!r} column"))
-                continue
+        present = [lu for lu in lookups if lu.header in header]
+        rows: dict[int, list] = {}
+        for first_row in sorted({lu.first_row for lu in present}):
+            last = column_letter(max(header.index(lu.header) for lu in present if lu.first_row == first_row))
+            row = client.read_formula(tab, f"A{first_row}:{last}{first_row}")
+            rows[first_row] = row[0] if row else []
+        for lookup in present:
+            formulas = rows[lookup.first_row]
             i = header.index(lookup.header)
             found = str(formulas[i]).strip() if i < len(formulas) else ""
-            if found != lookup.formula:
+            kind = sll.kind(lookup, lookup.first_row, found)
+            if kind == "legacy":
+                legacy.setdefault(tab, []).append(lookup.header)
+            elif kind != "header":
                 issues.append(
                     DoctorIssue(
                         "literal-lookups",
-                        f"{tab!r} {lookup.header!r} row {sll.FORMULA_ROW} is {found or '(blank)'!r}, "
-                        f"expected {lookup.formula!r} (its column number is checked against the writer's "
-                        "order; see sheet_literal_lookups.py)",
+                        f"{tab!r} {lookup.header!r} row {lookup.first_row} is {found or '(blank)'!r}, "
+                        f"expected {lookup.formula_at(lookup.first_row)!r} (see sheet_literal_lookups.py)",
                     )
                 )
+    for tab, heads in legacy.items():
+        issues.append(
+            DoctorIssue(
+                "literal-lookups",
+                f"{tab!r} {', '.join(heads)}: still the VLOOKUPs with a typed column number -- "
+                "`dfs setup header-lookups` rewrites them by header (template first, then the live week)",
+            )
+        )
     return issues
 
 

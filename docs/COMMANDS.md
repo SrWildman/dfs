@@ -900,6 +900,15 @@ Rewrite Player Pool's and Lineups' native PlayerPoolRaw lookups (Team, DK Sal, P
 | `--all` | Rewrite every native lookup, stale or not. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
+### `dfs setup header-lookups`
+
+Rewrite the sheet's hand-built VLOOKUPs that carry a typed column number (PlayerPoolRaw's Pts, Ceil, Own%, Venue from TFFBOptoRaw and O/U, Spread, Team Implied from oddsFinal; OppPosRank from SoSComb; oddsFinal's three from oddsraw; SoSComb's five from the SoS tabs) as INDEX/MATCH lookups that find each column by its header (`sheet_literal_lookups`), so a column a writer moves is still found by name. A cell is rewritten only while it still holds the old VLOOKUP; a tab with any other formula there is left alone. It re-reads before writing, writes each tab in one request, and reads back: every value must be what it was, or that tab is written back to the VLOOKUPs. Safe to re-run. Template first, then the live week; `dfs doctor` after (check `literal-lookups`).
+
+| Option | What it does |
+|---|---|
+| `--sheet-id STR` | Rewrite a different sheet -- template first, then live. |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
 ### `dfs setup lineup-chalk`
 
 Rewrites Lineups' Issues formulas and chips (the same step `dfs setup polish` runs) so a complete lineup that holds none of the heavily owned players (projected 16%+ owned, about 20% expected in a double-up; 25%+ for a lineup marked GPP) shows "Chalk: Name N% +k" on its Total row. Nothing else on the tab changes. On a small slate (`[small_slate] max_games` games or fewer, counted from EdgeRaw) the Total row leaves out DST/QB and RB/GAME, since both rules are off there. Template first, then the live sheet; run `dfs doctor` after.
