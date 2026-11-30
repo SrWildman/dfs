@@ -5907,11 +5907,33 @@ def _cash_postmortem_after_close(week: int | None) -> None:
         return
     try:
         lines = cash_postmortem.run(current_season(), week)
+    except FileNotFoundError as e:
+        if not slate.is_main() and not _slate_played_double_ups(current_season(), week):
+            console.print("Cash post-mortem: no double-ups on this slate.")
+        else:
+            console.print(f"[yellow]Cash post-mortem skipped ({escape(str(e))}).[/yellow]")
+        return
     except Exception as e:  # noqa: BLE001 - the close already succeeded; never fail it over this
         console.print(f"[yellow]Cash post-mortem skipped ({escape(str(e))}).[/yellow]")
         return
     for line in lines:
         console.print(escape(line), highlight=False, soft_wrap=True)
+
+
+def _slate_played_double_ups(season: int, week: int) -> bool:
+    """Whether the active secondary slate's own contest log rows (`slate_close.own_log`) hold a double-up in
+    `week`. True when the log cannot be read, so the close keeps its usual "download them" line."""
+    from dfs import slate_close
+    from dfs.contests import history
+
+    try:
+        typed = history.typed(slate_close.own_log(season))
+    except Exception:  # noqa: BLE001 - unreadable: say what the close always said
+        return True
+    if typed.empty:
+        return False
+    rows = typed[(typed["season"] == season) & (typed["week"] == week)]
+    return bool(rows["format"].astype(str).str.contains("Double Up", case=False).any())
 
 
 def _entered_record_warning(week: int | None) -> None:
