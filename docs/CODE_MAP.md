@@ -55,11 +55,17 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   `cli._refresh_results_row`.
   Its money (`slate_chain.py` pure, `sheet_bankroll_carry.py` I/O): every slate's sheet is a ledger of its own, in
   date order (`slate_chain.links` from config.toml's sheets and their titles, `previous`, `since_last_main`); an
-  entry's ledger is `slate_chain.entry_slate` (`for_slate`, `log_for_slate`); `cli._sync_bankroll_from_csv` books
+  entry's ledger is `slate_chain.entry_slate` (`for_slate`, `log_for_slate`; any game type on the slate's day, so
+  Thanksgiving night's Showdown is Thanksgiving's money, Dec batch; its standings stay Classic only,
+  `slate.contest_slate(..., any_game=False)`); `cli._sync_bankroll_from_csv` books
   only the slate's own; its Season row is `"12 Thu"` (`season.row_labels` / `ensure_slate_row`,
   `sheet_season_view.label_rows` / `insert_slate_row`, `season.carry_season` for `week new`); `dfs bankroll carry`
   and the close's `cli._carry_before_close` set Starting Bankroll from the previous slate's Ending.
-  Tests: `tests/test_slate.py`, `tests/test_slate_close.py`, `tests/test_slate_money.py`,
+  A slate's close review is its own (Dec batch): `numbers.projection_by_week_on` scores its players with the main
+  slate's CalPts fit, `field_own.slate_scores` its ownership against its own standings with the main model,
+  `scorecard.scorecards(double_ups=False)` says "no double-ups on this slate" on Calibration and Edge at lock, and
+  `contests_close.slate_tables` gives its Contests tab its own entries and only its own week's decisions.
+  Tests: `tests/test_slate.py`, `tests/test_slate_close.py`, `tests/test_slate_money.py`, `tests/test_slate_scorecards.py`,
   `tests/test_slate_learning.py`, `tests/test_results_rows.py`,
   `tests/sources/test_dk_salaries_slates.py`.
 

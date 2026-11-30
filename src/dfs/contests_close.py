@@ -202,11 +202,54 @@ def run_contests(
         from dfs import sheet_contests
 
         tables = sheet_contests.load_tables(slate.data_path(CONTESTS_DIR))
+        if not slate.is_main():
+            tables = slate_tables(tables, season, _slate_week(cfg))
         layout = sheet_contests.build_layout(tables, season)
         say(sheet_contests.write_contests(client, layout, cfg.contests.tab))
     except Exception as e:  # noqa: BLE001
         say(f"Contests tab not written ({e}).")
     return report
+
+
+def _slate_week(cfg: Config) -> int | None:
+    from dfs.results_update import slate_week
+
+    return slate_week(cfg)
+
+
+def slate_tables(tables, season: int, week: int | None):  # noqa: ANN001, ANN201 - sheet_contests.Tables
+    """A secondary slate's Contests tab is its own (Dec batch, item 8): its entries are its own rows of the
+    account's contest log (`slate_close.own_log`; the slate's folder has no log of its own, so the tab said "0
+    entries logged"), and its decisions, swings and pool hits are its own week's only, so the tab never quotes
+    a decisions block labelled with another week. `week` None (not known): the decisions are left out."""
+    import dataclasses
+
+    from dfs import slate_close
+    from dfs.contests import history
+
+    try:
+        log = slate_close.own_log(season)
+        typed = history.typed(log) if len(log) else pd.DataFrame()
+    except Exception:  # noqa: BLE001 - no log: the tab says no entries, as before
+        typed = tables.typed
+
+    def week_only(frame: pd.DataFrame) -> pd.DataFrame:
+        if frame is None or frame.empty or "week" not in frame.columns:
+            return frame
+        if week is None:
+            return frame.iloc[0:0]
+        keep = pd.to_numeric(frame["week"], errors="coerce") == week
+        if "season" in frame.columns:
+            keep &= pd.to_numeric(frame["season"], errors="coerce") == season
+        return frame[keep]
+
+    return dataclasses.replace(
+        tables,
+        typed=typed,
+        decisions=week_only(tables.decisions),
+        swings=week_only(tables.swings),
+        pool_hits=week_only(tables.pool_hits),
+    )
 
 
 POOL_HITS_FILE = "pool_hits.csv"

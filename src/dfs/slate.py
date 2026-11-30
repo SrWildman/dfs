@@ -323,7 +323,9 @@ def default_title(key: str, week: int) -> str:
 # -- a contest's slate (the close) ---------------------------------------------------------------------------
 
 
-def contest_slate(moment: datetime | None, game_type: str, keys: Sequence[str]) -> str | None:
+def contest_slate(
+    moment: datetime | None, game_type: str, keys: Sequence[str], *, any_game: bool = False
+) -> str | None:
     """The secondary slate (one of `keys`, the slates config.toml has a sheet for) a contest belongs to, or
     None
     for the main slate's week as today: a Classic contest whose start (Eastern, as DraftKings' history gives
@@ -331,7 +333,9 @@ def contest_slate(moment: datetime | None, game_type: str, keys: Sequence[str]) 
     falls on a secondary slate's day. A Sunday contest is never a secondary slate's; with no `keys` nothing
     is,
     so a week with no secondary slate closes exactly as before."""
-    if moment is None or not keys or str(game_type).strip().casefold() != "classic":
+    # `any_game` (the money, Dec batch item 8): a Showdown on the slate's day is that slate's entry too
+    # (Thanksgiving's 3 Showdowns went to main's ledger). Learning stays Classic only.
+    if moment is None or not keys or (not any_game and str(game_type).strip().casefold() != "classic"):
         return None
     for key in keys:
         if key in DAYS and moment.weekday() == DAYS[key]:

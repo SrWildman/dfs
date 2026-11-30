@@ -51,6 +51,40 @@ def projection_by_week(scored: pd.DataFrame) -> list[dict]:
     return sorted(out, key=lambda r: r["week"])
 
 
+def projection_by_week_on(rows: pd.DataFrame, train: pd.DataFrame) -> list[dict]:
+    """[{week, n, calpts, tffb}] for `rows` (a secondary slate's scored players), each week's CalPts from a
+    fit on `train` (the main slate's scored rows) BEFORE that week: the slate is judged with the main slate's
+    model, with no lookahead (Dec batch, item 8: Thanksgiving's own week, which `projection_by_week` could not
+    score from the slate's rows alone)."""
+    from dfs import calibration
+    from dfs.results_analysis import usable
+
+    if rows is None or rows.empty:
+        return []
+    out = []
+    shadow = calibration.configured_shadow()
+    for week in sorted(int(w) for w in pd.to_numeric(rows["week"], errors="coerce").dropna().unique()):
+        part = rows[pd.to_numeric(rows["week"], errors="coerce") == week].copy()
+        fitted = calibration.fit(train, before_week=week, sources=calibration.CAL_SOURCES, shadow=shadow)
+        part["CalPts"] = calibration.predict(part, fitted)
+        part = usable(part, "pool")
+        if part.empty:
+            continue
+        table = calibration.score_predictions(part, calibration.PROJECTIONS)
+        by = table[table["Position"] == "All"].set_index("Source")
+        if "CalPts" not in by.index or "TFFB" not in by.index:
+            continue
+        out.append(
+            {
+                "week": week,
+                "n": int(by.loc["TFFB", "n"]),
+                "calpts": float(by.loc["CalPts", "MAE"]),
+                "tffb": float(by.loc["TFFB", "MAE"]),
+            }
+        )
+    return out
+
+
 def cash_calibration(rows: list[dict]) -> dict:
     """Per week and overall: builds, the average Cash % shown, the share that cashed."""
     usable = [r for r in rows if r.get("shown") not in (None, "") and r.get("cashed") not in (None, "")]

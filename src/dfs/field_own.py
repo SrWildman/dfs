@@ -423,6 +423,53 @@ def score_weeks(frame: pd.DataFrame, curve=None) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=SCORE_COLUMNS)
 
 
+def slate_scores(season: int, week: int, key: str, curve=None) -> pd.DataFrame:  # noqa: ANN001
+    """A secondary slate's week scored with the MAIN slate's model (Dec batch, item 8): fitted on the main
+    slate's weeks before `week` (`training_frame` with main active), judged on the slate's own pre-lock
+    snapshot and its own standings (`retro` reads the slate's folders while it is active). Rows as
+    `score_weeks`; a format the slate had no contest in is left out (Thanksgiving: GPP only). Empty when the
+    main model or the slate's snapshot or standings are missing."""
+    from dfs import results_update, slate
+    from dfs.sim import retro
+
+    with slate.active(slate.MAIN):
+        train, _ = training_frame(season, through=week - 1)
+    if train.empty:
+        return pd.DataFrame(columns=SCORE_COLUMNS)
+    train = train[train["week"] < week]
+    with slate.active(key):
+        contests = [c for c in retro.load_contests() if c.week == week]
+        if not contests:
+            return pd.DataFrame(columns=SCORE_COLUMNS)
+        try:
+            path, _ = retro.edge_snapshot_before(week, season)
+        except FileNotFoundError:
+            return pd.DataFrame(columns=SCORE_COLUMNS)
+        edge = retro.with_calpts(pd.read_csv(path), results_update.load_all_scored(season), week, season)
+        test, counts = week_frame(edge, contests, week)
+    rows = []
+    for fmt in FORMATS:
+        if not counts.get(fmt) or not weeks_with(train, fmt):
+            continue
+        part = train[train["week"].isin(weeks_with(train, fmt))]
+        model = FieldOwnModel(
+            exponent={fmt: fit_exponent(part, fmt)},
+            totals={fmt: position_totals(part, fmt)},
+            response=0.0,
+            weeks=tuple(sorted(int(w) for w in part["week"].unique())),
+        )
+        actual = _target(test, fmt)
+        tffb = _num(test, "Own%").fillna(0.0).to_numpy()
+        candidates = [("TFFB Own%", tffb)]
+        if fmt == "cash" and curve is not None:
+            candidates.append(("Double-up curve", np.array([curve(x) for x in tffb])))
+        candidates.append(("Ours", predict(test, model, fmt).to_numpy()))
+        for label, predicted in candidates:
+            n, mae, chalk_n, bias = _score(actual, predicted, tffb, fmt)
+            rows.append([week, fmt, label, n, mae, chalk_n, bias])
+    return pd.DataFrame(rows, columns=SCORE_COLUMNS)
+
+
 def score_summary(scores: pd.DataFrame) -> pd.DataFrame:
     """`score_weeks` averaged over its weeks, per format and model (the Model Check table)."""
     if scores.empty:

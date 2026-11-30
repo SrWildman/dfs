@@ -172,15 +172,16 @@ def slate_weeks(chain: Iterable[Link]) -> dict[str, int]:
 def entry_slate(
     moment: datetime | None, game_type: str, season: int, weeks: dict[str, int], week: int | None = None
 ) -> str:
-    """The slate whose ledger an entry belongs to: a secondary slate's key when its contest is a Classic one
-    starting on that slate's day of the week the slate's sheet is for (`weeks`, from `slate_weeks`), else
-    "main". `week` is the entry's NFL week when the caller has it (else it is worked out from the date)."""
+    """The slate whose ledger an entry belongs to: a secondary slate's key when its contest (Classic or
+    Showdown: any game type, Dec batch item 8) starts on that slate's day of the week the slate's sheet is for
+    (`weeks`, from `slate_weeks`), else "main". `week` is the entry's NFL week when the caller has it (else it
+    is worked out from the date)."""
     if moment is None or not weeks:
         return slate.MAIN
     if week is None:
         week = nfl_calendar.season_week_for_date(moment.date(), season)
     keys = [k for k, wk in weeks.items() if wk == week]
-    found = slate.contest_slate(moment, game_type, keys)
+    found = slate.contest_slate(moment, game_type, keys, any_game=True)
     return found or slate.MAIN
 
 

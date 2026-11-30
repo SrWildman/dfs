@@ -23,7 +23,7 @@ ROWS = [
     "NFL,Classic,E1,NFL $5 Double Up,7001,2026-11-26 12:30:00,10,120.5,$10.00,$0.00,100,$5.00,$450.00,50",
     "NFL,Classic,E2,NFL $3 Thanksgiving Special,7002,2026-11-26 12:30:00,900,110.0,$0.00,$0.00,5000,$3.00,"
     '"$13,000.00",1000',
-    # Thanksgiving night's Showdown: not Classic, so not a secondary slate's (as today)
+    # Thanksgiving night's Showdown: Thanksgiving's money (Dec batch, item 8), not its standings (Classic)
     "NFL,Showdown Captain Mode,E3,NFL Showdown $5,7003,2026-11-26 20:20:00,40,60.0,$0.00,$0.00,100,$5.00,"
     "$450.00,20",
     # the Sunday main slate: a double-up and an H2H
@@ -64,7 +64,7 @@ def test_results_is_the_main_slates_record(tmp_path):
     entries = parse_contest_history(pd.read_csv(_history(tmp_path)))
     cfg = _cfg(thu="THU")
     kept = slate_close.main_slate_entries(entries, cfg, 2026, 12)
-    assert sorted(e.entry_key for e in kept) == ["E3", "E4", "E5", "E6"]
+    assert sorted(e.entry_key for e in kept) == ["E4", "E5", "E6"]  # the Thursday Showdown is Thanksgiving's
     results = compute_week_results(kept, 2026)
     assert results[12].cash_pts == 140.25  # Sunday's double-up, never Thanksgiving's 120.5
     assert results[11].cash_pts == 131.0
@@ -99,7 +99,8 @@ def test_thanksgiving_standings_are_kept_apart_from_the_main_slates(tmp_path):
     assert any("kept apart" in line for line in capture.describe(got))
     lines = slate_close.close_lines(_cfg(thu="THU"), csv, 2026, 12)
     assert len(lines) == 1
-    assert "2 entries" in lines[0] and "$8.00 in fees" in lines[0] and "1 file(s)" in lines[0]
+    # its money counts its night's Showdown (Dec batch, item 8); its standings stay the Classic ones
+    assert "3 entries" in lines[0] and "$13.00 in fees" in lines[0] and "1 file(s)" in lines[0]
     assert slate_close.close_lines(_cfg(thu="THU"), csv, 2026, 11) == []
 
 
