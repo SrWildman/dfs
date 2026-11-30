@@ -393,3 +393,168 @@ def propose(typed: pd.DataFrame, bankroll: float | None) -> Proposal:
         f"entries are this proposal's own assumptions (stakes.py), not findings. {NOT_ADVICE}"
     )
     return Proposal(weeks, sd, spend, k, pct_week, pct_entry, bankroll, lines)
+
+
+# ---- one source of truth: the Season tab (Dec batch, item 2) --------------------------------------------
+#
+# The Season tab is built from each week's own Bankroll tab, where Sam's hand edits (a promo fee zeroed, a win
+# corrected) are made and always win. So the money is the Season tab's: the STAKES block's THIS SEASON Cash,
+# GPP and All formats totals are taken from it, and the contest log (DraftKings' own record, per format) only
+# says how they split by format. Where the two differ on a week the block lists the difference; nothing is
+# changed to make them agree.
+
+
+@dataclass(frozen=True)
+class SeasonWeek:
+    """One Season row: its label ("11", "12 Thu") and its Cash / GPP net and risked (None = blank)."""
+
+    label: str
+    cash_net: float | None
+    cash_risked: float | None
+    gpp_net: float | None
+    gpp_risked: float | None
+
+    @property
+    def played(self) -> bool:
+        return any(
+            v not in (None, 0.0) for v in (self.cash_net, self.cash_risked, self.gpp_net, self.gpp_risked)
+        )
+
+
+@dataclass(frozen=True)
+class WeekDifference:
+    label: str
+    bucket: str  # CASH | GPP
+    season_net: float
+    season_risked: float
+    log_net: float
+    log_fees: float
+
+    def line(self) -> str:
+        return (
+            f"{self.label} {BUCKET_LABEL[self.bucket]}: Season {money(self.season_net)} on "
+            f"{money(self.season_risked)}; contest log {money(self.log_net)} on {money(self.log_fees)} "
+            f"({money(self.season_net - self.log_net)} net, {money(self.season_risked - self.log_fees)} fees)"
+        )
+
+
+def log_by_label(typed: pd.DataFrame, season: int) -> dict[tuple[str, str], tuple[float, float]]:
+    """`{(Season label, bucket): (net, fees)}` from the contest log for `season`: "12" for a main slate's
+    week, "12 Thu" for a secondary slate's (`slate_key`)."""
+    from dfs.slate_chain import season_label
+
+    frame = typed[(typed["season"] == season) & typed["week"].notna()]
+    if frame.empty:
+        return {}
+    keys = frame["slate_key"] if "slate_key" in frame.columns else pd.Series("main", index=frame.index)
+    out: dict[tuple[str, str], tuple[float, float]] = {}
+    for (week, key, bucket), part in frame.groupby(
+        [frame["week"].astype(int), keys.fillna("main").astype(str), frame["format"].map(bucket_of)]
+    ):
+        try:
+            label = season_label(int(week), key)
+        except ValueError:
+            label = str(int(week))
+        out[(label, bucket)] = (float((part["winnings"] - part["fee"]).sum()), float(part["fee"].sum()))
+    return out
+
+
+def season_differences(weeks: list[SeasonWeek], typed: pd.DataFrame, season: int) -> list[WeekDifference]:
+    """Every played Season row whose Cash or GPP net or risked differs from the contest log's by a cent or
+    more, in the tab's order."""
+    log = log_by_label(typed, season)
+    out = []
+    for w in weeks:
+        if not w.played:
+            continue
+        for bucket, net, risked in ((CASH, w.cash_net, w.cash_risked), (GPP, w.gpp_net, w.gpp_risked)):
+            lnet, lfees = log.get((w.label, bucket), (0.0, 0.0))
+            snet, srisked = net or 0.0, risked or 0.0
+            if abs(snet - lnet) >= 0.005 or abs(srisked - lfees) >= 0.005:
+                out.append(WeekDifference(w.label, bucket, snet, srisked, lnet, lfees))
+    return out
+
+
+def unbooked_log_labels(weeks: list[SeasonWeek], typed: pd.DataFrame, season: int) -> list[str]:
+    """Labels the contest log has paid entries for and the Season tab has no played row for (a week not
+    closed yet, or entries that went to another slate's row)."""
+    played = {w.label for w in weeks if w.played}
+    labels = []
+    for (label, _bucket), (_net, fees) in log_by_label(typed, season).items():
+        if fees > 0 and label not in played and label not in labels:
+            labels.append(label)
+    return labels
+
+
+def with_season_totals(rows: list[StatRow], weeks: list[SeasonWeek]) -> list[StatRow]:
+    """The by-format table with its THIS SEASON Cash, GPP and All formats totals taken from the Season tab
+    (net, risked, ROI = net / risked); entries, cash rate and weekly SD stay the contest log's (the Season tab
+    has no entry counts). Unchanged when the tab has no played row."""
+    import dataclasses
+
+    played = [w for w in weeks if w.played]
+    if not played:
+        return rows
+    totals = {
+        CASH: (sum(w.cash_net or 0.0 for w in played), sum(w.cash_risked or 0.0 for w in played)),
+        GPP: (sum(w.gpp_net or 0.0 for w in played), sum(w.gpp_risked or 0.0 for w in played)),
+    }
+    totals["all"] = (totals[CASH][0] + totals[GPP][0], totals[CASH][1] + totals[GPP][1])
+    by_label = {BUCKET_LABEL[CASH]: CASH, BUCKET_LABEL[GPP]: GPP}
+    out = []
+    for r in rows:
+        which = "all" if r.kind == "all" else (by_label.get(r.label) if r.kind == "bucket" else None)
+        if which is None:
+            out.append(r)
+            continue
+        net, risked = totals[which]
+        season_stat = dataclasses.replace(
+            r.season, net=net, fees=risked, roi=net / risked if risked > 0 else None
+        )
+        out.append(dataclasses.replace(r, season=season_stat))
+    return out
+
+
+# ---- spend against the limits (Dec batch, item 3: information, never a block or a warning) --------------
+
+
+@dataclass(frozen=True)
+class SpendLine:
+    """This week's spend (or largest entry) against a limit: Sam's own rule when set, else the proposal's."""
+
+    label: str
+    spent: float | None
+    limit: float | None
+    source: str  # "your rule" | "proposed, not set" | ""
+
+    def text(self) -> str:
+        if self.spent is None:
+            return f"{self.label}: nothing entered yet"
+        if self.limit is None or self.limit <= 0:
+            return f"{self.label}: {money(self.spent)} (no limit to compare)"
+        return (
+            f"{self.label}: {money(self.spent)} against {money(self.limit)} ({self.source}), "
+            f"{self.spent / self.limit:.0%} of it"
+        )
+
+
+def spend_lines(
+    plan: Plan, proposal: Proposal | None, *, spent: float | None, largest: float | None
+) -> list[SpendLine]:
+    """The week's spend and largest entry against the weekly and per-entry limits: the `[stakes]` rule when
+    set, else the proposal's value (`propose`) on this bankroll, labelled as not set. Facts only."""
+    bankroll = plan.bankroll if plan.bankroll is not None and plan.bankroll > 0 else None
+
+    def limit(cap: float | None, pct: float | None) -> tuple[float | None, str]:
+        if cap is not None:
+            return cap, "your rule"
+        if pct is not None and bankroll is not None:
+            return bankroll * pct / 100, f"proposed {pct:g}%, not set"
+        return None, ""
+
+    week_limit, week_src = limit(plan.week_cap, proposal.max_pct_bankroll_per_week if proposal else None)
+    entry_limit, entry_src = limit(plan.entry_cap, proposal.max_entry_fee_pct if proposal else None)
+    return [
+        SpendLine("Spent this week", spent, week_limit, week_src),
+        SpendLine("Largest entry this week", largest, entry_limit, entry_src),
+    ]

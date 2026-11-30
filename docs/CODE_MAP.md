@@ -196,7 +196,16 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   (`week.BANKROLL_WEEKLY_BUDGET_CELL`, never a second copy in config) and the optional `[stakes]` rules
   (`max_pct_bankroll_per_week`, `max_entry_fee_pct`, `split`). Math in `stakes.py`; phrased as arithmetic on his
   own settings, never advice. `--propose` prints suggested rule values with the arithmetic and writes nothing.
-  `dfs week new` rebuilds the block on the new sheet (never failing); `doctor` flags a sheet without it.
+  `dfs week new` and `dfs week close` rebuild the block (never failing); `doctor` flags a sheet without it.
+  **One source of truth** (Dec batch): this season's Cash / GPP / All formats totals are the Season tab's
+  (`sheet_stakes.read_season_weeks`, by header; `stakes.with_season_totals`), the contest log gives the format split,
+  and every week where the two differ is listed (`stakes.season_differences`). The week's spend and largest entry
+  are shown against the `[stakes]` rules, else against the proposal (`stakes.spend_lines`): information, nothing
+  is capped or shown as a warning.
+- **Sam's Season edits win** (`season_edits.py`): every Season cell the tool writes is recorded in
+  `data/contests/season_written.json` (by season and row label); `season.write_week_close(..., season=, kept=)`
+  leaves a cell holding anything else as he typed it and the close prints the difference. `dfs bankroll carry`
+  also re-reads the slate it carried from onto this sheet's Season tab (the `"12 Thu"` row).
 
 - `dfs setup other-sports [--history] [--csv <file>] [--dry-run] [--sheet-id <id>]` -- once per sheet, template
   first: non-NFL DK contests get their own Bankroll ledger (`[bankroll.other]`, default rows 151-171, its line on
