@@ -19,7 +19,7 @@ Pure: everything reads `WeekInputs` and the board.
 
 from __future__ import annotations
 
-from dfs import small_slate, week_plays
+from dfs import small_slate, week_plays, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import TRUST, builds_of, chip_html, e, num, pct, pn
@@ -143,8 +143,10 @@ def chalk_html(
     controls: bool = True,
     foot: str | None = None,
     how: str = CHALK_HOW,
+    since: str = "since your build",
 ) -> str:
-    """The card. `prev` (Sunday) maps a name to his CashOwn at the baseline, for the move column; `ds` are the
+    """The card. `prev` (Sunday) maps a name to his CashOwn at the baseline, for the move column (headed
+    `since`, the baseline in words: `lock_state.Baseline.since`); `ds` are the
     page's chalk decisions (`week_board.decisions`): a row with one carries its Play / Fade (`cash: Name` on
     Always use / Never use), the same answer the old decisions block gave. `lineup` is (names, where) when the
     caller knows the cash lineup (Sunday: the Lineups tab's cash lineups); `controls=False` leaves out the
@@ -160,7 +162,7 @@ def chalk_html(
         return card(sid, title, '<p class="empty">No cash lineup yet: it compares the chalk with one.</p>')
     if rows is None:
         return card(
-            sid, title, '<p class="empty">Ownership is not published yet (usually Thursday to Friday).</p>'
+            sid, title, f'<p class="empty">Ownership is not published yet ({week_today.own_publishes()}).</p>'
         )
     if not rows:
         return card(
@@ -194,7 +196,7 @@ def chalk_html(
     head = (
         '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">Proj</th>'
         f'<th class="n">Cash own {own_chip}</th>'
-        + ('<th class="n">since Sat night</th>' if prev is not None else "")
+        + (f'<th class="n">{e(since)}</th>' if prev is not None else "")
         + ("<th></th>" if controls else "")
         + "</tr>"
     )
@@ -298,7 +300,8 @@ def digest_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
         for pos, rows in best.items()
     )
     pending = (
-        '<p class="meta" style="padding:0 16px">Ownership is not published yet (usually Thursday to Friday): '
+        '<p class="meta" style="padding:0 16px">Ownership is not published yet '
+        f"({week_today.own_publishes()}): "
         "the plays are ranked without it.</p>"
         if board.cash_pending
         else ""

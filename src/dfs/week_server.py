@@ -683,7 +683,9 @@ def make_server(
     ctx.chat = chat or week_chat.ChatManager(
         runner or week_chat.SubprocessRunner(), season=season, week=week, log=ctx.log
     )
-    ctx.jobs = jobs or week_jobs.JobRunner(week_is_closed=lambda: ctx.read_only, log=ctx.log)
+    ctx.jobs = jobs or week_jobs.JobRunner(
+        week_is_closed=lambda: ctx.read_only, log=ctx.log, result=week_drops.job_result(season, week)
+    )
     server = Server((host, port), ctx)
     ctx.port = server.server_address[1]
     return server

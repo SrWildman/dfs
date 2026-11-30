@@ -49,9 +49,9 @@ SKILL = ("QB", "RB", "WR", "TE")
 VIEWS = (
     # the three day views (design pass): any one is reachable on any day; the clock (`lock_state.state`) picks
     # which one opens first
-    ("build", "Saturday"),
-    ("lock", "Sunday"),
-    ("close", "Tuesday"),
+    ("build", "Build"),  # the header labels them with the slate's own days (`week_shell.day_tabs`)
+    ("lock", "Lock"),
+    ("close", "Close"),
     # More (`week_shell.MORE`): every section the page has, one click away
     ("players", "Board"),
     ("explore", "Explorer"),

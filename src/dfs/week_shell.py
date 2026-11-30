@@ -1,12 +1,14 @@
 """The Week page's shell (design pass, PR 1): the sticky header with the three day views, the status line of
 each day, the side column's "This week" checklist, and the More bar.
 
-- **The day views** (Saturday · Build, Sunday · Lock, Tuesday · Close) are reachable on any day; the clock
-  (`lock_state.state`) only picks which one opens first (it carries the dot).
-- **The status line** changes by day (Sam, 2026-11-17): Saturday: Lock · Pool (by position) · Builds · News ·
-  Entered. Sunday: Lock · News (changes since Saturday night) · Lineups (at risk) · Swaps open · Entered.
-  Tuesday: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An item that
-  waits on a step says what it waits for: "not run yet" never takes a row.
+- **The day views** (Build, Lock, Close, each with the slate's own day: `Sat · Build`, `Sun · Lock`,
+  `Tue · Close` on a Sunday slate, `Wed · Build`, `Thu · Lock`, `Fri · Close` on Thanksgiving;
+  `week_today.slate_days`) are reachable on any day; the clock (`lock_state.state`) only picks which one opens
+  first (it carries the dot).
+- **The status line** changes by view (Sam, 2026-11-17): Build: Lock · Pool (by position) · Builds · News ·
+  Entered. Lock: Lock · News (changes since the build his lineups came from) · Lineups (at risk) · Swaps open
+  · Entered. Close: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An
+  item that waits on a step says what it waits for: "not run yet" never takes a row.
 - **This week** (the side): the six steps of the week as a checklist, each with its Run button; this is where a
   step that has not run is listed.
 - **More**: one row of pills, each a view of its own (`#name`), so every section the page has is one click away
@@ -17,7 +19,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from dfs import kickoff
+from dfs import kickoff, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import builds_of, e, num, run_button, suggest_time
@@ -25,7 +27,7 @@ from dfs.week_plays import POSITIONS
 from dfs.week_style import Fact, status_line
 from dfs.week_top import say as say_html
 
-DAYS = (("build", "Saturday"), ("lock", "Sunday"), ("close", "Tuesday"))
+VIEWS = ("build", "lock", "close")  # the day views; their labels are the slate's own days (`day_tabs`)
 # More: (view, label) groups; each is a view of its own (`week_views.VIEWS`)
 MORE = (
     (
@@ -52,19 +54,12 @@ NEWS_WINDOW = timedelta(hours=24)  # Saturday's News item before a build: the la
 # -- the header ------------------------------------------------------------------------------------------------
 
 
-def day_tabs() -> tuple[tuple[str, str], ...]:
-    """The day views' labels: Saturday / Sunday / Tuesday on the main slate; on a secondary slate (`slate.py`)
-    the day before it, its own day and After (the views are the same three, timed off its own kickoffs)."""
-    from dfs import slate
-
-    if slate.is_main():
-        return DAYS
-    day = slate.DAYS[slate.current()]
-    return (
-        ("build", slate.DAY_NAMES.get((day - 1) % 7, "Before")),
-        ("lock", slate.DAY_NAMES[day]),
-        ("close", "After"),
-    )
+def day_tabs(edge: list[dict] | None = None) -> tuple[tuple[str, str], ...]:
+    """The day views' labels, each with the slate's own day (`week_today.slate_days`, from its kickoffs in
+    `edge`): `Sat · Build`, `Sun · Lock`, `Tue · Close` on a Sunday slate; `Wed · Build`, `Thu · Lock`,
+    `Fri · Close` on a Thursday one (secondary slates and the playoffs alike)."""
+    days = week_today.slate_days(edge)
+    return tuple((k, days.tab(k)) for k in VIEWS)
 
 
 def slate_badge() -> str:
@@ -76,19 +71,43 @@ def slate_badge() -> str:
     return f' <b class="slate">· {e(slate.DAY_NAMES[slate.DAYS[slate.current()]])} slate</b>'
 
 
+def small_slate_rules(config: dict | None) -> list[tuple[str, bool, str]]:
+    """The rules a small slate can switch, each (name, on, note), as `[small_slate]` in config.toml sets
+    them (off by default; `config.SmallSlateConfig`)."""
+    sc = (config or {}).get("small_slate") or {}
+    hard = bool(sc.get("hard_rules", False))
+    return [
+        ("Cheap-pair rule", bool(sc.get("cheap_pair", False)), "a pair is still flagged"),
+        ("One RB a game", hard, ""),
+        ("No DST against his QB", hard, ""),
+    ]
+
+
 def small_slate_html(inp: WeekInputs) -> tuple[str, str]:
     """(` · 3-game slate` beside the week, the one-line note under the header) on a small slate
-    (`small_slate.py`); ("", "") on a main slate."""
+    (`small_slate.py`); ("", "") on a main slate. The rules a small slate switches are listed each with On or
+    Off (December batch item 2: "off: the cheap-pair rule, ..." read as a list of rules that are on)."""
     from dfs import small_slate, week_plays
 
     size = small_slate.rows_size(inp.edge)
     if size is None or not size.small:
         return "", ""
     cut = small_slate.percent(week_plays.slate_cut(inp.edge))
-    note = small_slate.NOTE.replace("not a flat 30%", f"{cut} here, not a flat 30%")
+    chalk = (
+        "Small slate: ownership concentrates, so chalk is the top 10% of this slate's projected double-up "
+        f"ownership ({cut} here, not a flat 30%); salary left is a fair way to differ."
+    )
+    rules = small_slate_rules(getattr(inp, "config", None))
+    items = " · ".join(
+        f'{e(name)} <b class="{"on" if on else "off"}">{"On" if on else "Off"}</b>'
+        + (f" ({e(why)})" if why and not on else "")
+        for name, on, why in rules
+    )
+    title = chalk + " Rules on this slate: " + "; ".join(f"{n} {'On' if on else 'Off'}" for n, on, _ in rules)
     return (
-        f' <b class="slate" title="{e(small_slate.NOTE)}">· {e(size.label)}</b>',
-        f'<p class="sub wk-meta small-slate">{e(note)} {e(small_slate.COPIES_NOTE)}</p>',
+        f' <b class="slate" title="{e(title)}">· {e(size.label)}</b>',
+        f'<p class="sub wk-meta small-slate">{e(chalk)} <span class="rules">Rules on this slate: {items}.</span> '
+        f"{e(small_slate.COPIES_NOTE)}</p>",
     )
 
 
@@ -97,7 +116,7 @@ def header_html(inp: WeekInputs, clock_state: str, live: bool, meta: str, stale:
         f'<a href="#{k}" data-view="{k}"{" class=on" if k == clock_state else ""}>{e(label)}'
         + ('<span class="now" title="Today, by the clock"></span>' if k == clock_state else "")
         + "</a>"
-        for k, label in day_tabs()
+        for k, label in day_tabs(inp.edge)
     )
     ask = (
         '<button type="button" class="askbtn" id="ask-open" title="Open the chat">Ask Claude</button>'
@@ -139,13 +158,26 @@ def _lock_fact(lv) -> Fact:  # noqa: ANN001
     return Fact("Lock", t.value, t.note, t.tone)
 
 
-def _entered_fact(lv) -> Fact:  # noqa: ANN001
+def _entered_fact(lv, inp: WeekInputs | None = None) -> Fact:  # noqa: ANN001
+    """Entered against the plan, and what `dfs entries record` last recorded (December batch item 3: a
+    Record from the drop zone shows here once the page refreshes, plan or no plan)."""
+    rec = (inp.entered if inp is not None else None) or {}
+    n = len(rec.get("lineups") or [])
+    at = parse_time(rec.get("recorded_at"))
+    recorded = (
+        f"{n} lineup{'s' if n != 1 else ''} recorded"
+        + (f" {kickoff.format_et(at, suffix=False)}" if at else "")
+        if n
+        else ""
+    )
     t = _tile(lv, "entered")
     if t is None:
-        return Fact("Entered", "-", "")
-    value = t.value if t.value != "not run yet" else "no plan yet"
-    note = t.note if t.value != "not run yet" else "contest plan not run"
-    return Fact("Entered", value, note, t.tone)
+        return Fact("Entered", f"{n} lineup{'s' if n != 1 else ''}" if n else "-", recorded)
+    if t.value == "not run yet":
+        if n:
+            return Fact("Entered", f"{n} lineup{'s' if n != 1 else ''}", f"{recorded} · no contest plan")
+        return Fact("Entered", "no plan yet", "contest plan not run", t.tone)
+    return Fact("Entered", t.value, recorded or t.note, t.tone)
 
 
 def pool_counts(inp: WeekInputs, by_id: dict[str, str]) -> dict[str, int]:
@@ -175,7 +207,7 @@ def saturday_facts(inp: WeekInputs, lv, by_id: dict[str, str]) -> list[Fact]:  #
         )
     else:
         builds = Fact("Builds", "none yet", "say “build me lineups”")
-    return [_lock_fact(lv), pool, builds, news_fact(inp, at), _entered_fact(lv)]
+    return [_lock_fact(lv), pool, builds, news_fact(inp, at), _entered_fact(lv, inp)]
 
 
 def news_fact(inp: WeekInputs, since=None) -> Fact:  # noqa: ANN001 - datetime | None
@@ -230,7 +262,7 @@ def _sunday_facts(inp: WeekInputs, lv) -> list[Fact]:  # noqa: ANN001
             Fact("News", "-"),
             Fact("Lineups", "-"),
             Fact("Swaps open", "-"),
-            _entered_fact(lv),
+            _entered_fact(lv, inp),
         ]
     ch = lv.changes
     n = len(ch.act) + len(ch.none) + ch.other
@@ -238,7 +270,7 @@ def _sunday_facts(inp: WeekInputs, lv) -> list[Fact]:  # noqa: ANN001
     news = Fact(
         "News",
         f"{n} change{'s' if n != 1 else ''}",
-        f"since Sat night ({kickoff.format_et(since, suffix=False)})",
+        f"{lv.base.since} ({kickoff.format_et(since, suffix=False)})",
     )
     # players at risk (Sam, 2026-11-18): each OUT / D / Q player in a lineup once, with the lineups he is in
     from dfs import week_sunday
@@ -264,7 +296,7 @@ def _sunday_facts(inp: WeekInputs, lv) -> list[Fact]:  # noqa: ANN001
         news,
         lineups,
         Fact("Swaps open", str(swaps), "changes with a better swap" if swaps else "nothing to take or leave"),
-        _entered_fact(lv),
+        _entered_fact(lv, inp),
     ]
 
 

@@ -13,8 +13,13 @@ More view and on Everything.
 
 ## The shell: day views, status lines, This week, More (`week_shell.py`, `week_style.py`)
 
-- **The header** (sticky): the week, three **day views** (Saturday `#build`, Sunday `#lock`, Tuesday `#close`;
-  `week_shell.DAYS`), player search (`#psearch`, `/` focuses it) and **Ask Claude**. Every day view is reachable on any
+- **The header** (sticky): the week, three **day views**, Build `#build`, Lock `#lock` and Close `#close`, each
+  labelled with the slate's own day (`week_shell.day_tabs` over `week_today.slate_days`: Lock is the day of the
+  slate's first kickoff, Build the day before, Close Tuesday on the main slate and the day after the last game
+  on a secondary one; `Sat · Build`, `Sun · Lock`, `Tue · Close` on a Sunday slate, `Wed · Build`, `Thu · Lock`,
+  `Fri · Close` on Thanksgiving; December batch). No line on the page names a hard-coded Saturday, Sunday or
+  Tuesday: the This week steps, the run panel's "when" (`{build}` / `{lock}` / `{close}` in `week_jobs.WEEKLY`),
+  the Sunday and inactives folds, the plan reminder and the Your tools groups take the same days. Player search (`#psearch`, `/` focuses it) and **Ask Claude**. Every day view is reachable on any
   day; the clock (`lock_state.state`) only picks the one that opens first, and carries the "now" dot. The last view is
   kept per week and clock state (`dfs-view-<season>-<week>-<state>`), so Saturday's choice never hides Sunday's page.
 - **The stale notice** (under the header, every view; `week_shell.stale_html` over `week_today.stale_notes`; Sam,
@@ -31,10 +36,12 @@ More view and on Everything.
 - **A status line per day** (`week_shell.status_lines`; Sam, 2026-11-17), grey, amber or green only for an outlier:
   - Saturday (`saturday_facts`): Lock · Pool (by position) · Builds · News (the last day of the change log before a
     build, `NEWS_WINDOW`; since the build after) · Entered;
-  - Sunday (`sunday_facts`): Lock · News since Saturday night · Lineups: players at risk (each OUT / D / Q player
+  - Sunday (`sunday_facts`): Lock · News since the baseline (`lock_state.Baseline.since`: "since your build",
+    or "since Wed night" with no build) · Lineups: players at risk (each OUT / D / Q player
     really in a lineup, the Default when none is on file, counted once and with the lineups that hold him; news that
     reaches a lineup only through a teammate is not counted, `week_sunday.at_risk` / `lineups_holding`) · Swaps open ·
-    Entered. News carries **Sync** (`dfs sync --live`) and Swaps open **Late swap** (`dfs lineups late-swap
+    Entered (also what `dfs entries record` last recorded: "10 lineups recorded Sun 12:41 pm", plan or no
+    plan). News carries **Sync** (`dfs sync --live`) and Swaps open **Late swap** (`dfs lineups late-swap
     --refresh-injuries`), "… again" with when each last ran once it has run this week (`SUNDAY_SYNC` /
     `SUNDAY_SWAP`, `Fact.run`; the run log; Sam's Week 11 note);
   - Tuesday (`tuesday_facts`): Week net · Cash x of y · Scorecards · Next.
@@ -121,7 +128,9 @@ More view and on Everything.
   Signals / All columns, show 3/10/25/all per position or across, filters, sort, a column picker, trust chips on headers, a
   player drawer from any name; a lens naming a column EdgeRaw no longer has fails `tests/test_week_explorer.py`). Below,
   collapsed with a one-line summary each and **ordered by the day** (`week_page.DAY_ORDER`): What changed, Contest plan,
-  Season-long, Last week, Cash, GPP, Sunday (with the unknowns), Your tools. Layout `week_top.py`, answers `week_board.py`
+  Season-long, Last week, Cash, GPP, Sunday (with the unknowns), Your tools. Season-long trades are done for
+  the year (Sam, 2026-11-28; `week_today.SEASON_TRADES = False`): the Season-long fold shows no trade finder
+  ideas and Wednesday to Friday's steps list the season sync in its place; waivers are unchanged. Layout `week_top.py`, answers `week_board.py`
   (pure). Read-only: it reads outputs that already exist (`week_inputs.py`) and a section whose input is missing says
   "not run yet". `sync`, `lineups suggest`, `lineups late-swap`, `contests plan`, `season sync`, `season check`, `week close`
   and `week new` rebuild it at the end (`week_page.after_command`, called from the CLI entry point; a failure warns and
@@ -135,14 +144,15 @@ More view and on Everything.
 
 - `--slate thu` (a secondary slate, `slate.py`): that slate's page, beside the main one, from `data/slates/thu/`
   (`week_inputs.data_root`), with its own pidfile, log, chats, jobs and edits log there. The header says "Week N ·
-  Thursday slate" and the day tabs are the day before, its day and After (`week_shell.day_tabs`), timed off its own
-  first kickoff (`lock_state` reads the slate's EdgeRaw); the Lock baseline with no build is 9 pm ET the night
-  before (`lock_state.saturday_night`). The server sets `DFS_SLATE`, so the chat's and the buttons' `dfs` commands
+  Thursday slate" and the day tabs are Build, Lock and Close (`week_shell.day_tabs`), timed off its own
+  first kickoff (`lock_state` reads the slate's EdgeRaw), labelled with its own days (Thanksgiving `Wed · Build`,
+  `Thu · Lock`, `Fri · Close`); the Lock baseline with no build is 9 pm ET the night before
+  (`lock_state.saturday_night`). The server sets `DFS_SLATE`, so the chat's and the buttons' `dfs` commands
   work on the same slate, and the chat's prompt opens with a paragraph saying so (`week_chat.slate_note`). With no
   `--slate` nothing on the page changes.
 - A small slate (`small_slate.py`, 4 games or fewer by its draft group, on either key): the header adds "· 3-game
-  slate" beside the week and one line under it (`week_shell.small_slate_html`: chalk at the slate's own cut, the rules
-  that are off, copies untested). Every 30% chalk line on the page reads `week_plays.slate_cut(inp.edge)` instead
+  slate" beside the week and one line under it (`week_shell.small_slate_html`: chalk at the slate's own cut, each rule a
+  small slate can switch with On or Off as `[small_slate]` sets it, copies untested). Every 30% chalk line on the page reads `week_plays.slate_cut(inp.edge)` instead
   (chalk core, chalk you're not on, the cash chalk check and its header, the brief, the board's hot cells, the
   Explorer's Chalk column), and the Default's band reads "small slate: line not calibrated". A main slate's page is
   unchanged.
@@ -161,7 +171,11 @@ More view and on Everything.
   read only), and the **file drop zone** (in This week; the check-this-contest form left in Removal F7) (`week_drops.py`: DK's entries file at lock, the
   history export and standings at close; only .csv / .zip, size and zip-bomb limits, existing parsers only, filed into
   Downloads where `entries record` and `week close` look, never deleted; after a drop it shows what was recognised and
-  offers the matching command). **The page's own writes** (`week_actions.py`
+  offers the matching command; the entries file's **Record these entries** runs at once from the drop card,
+shows running, then one line, `week_drops.record_line` added as the job's last line by `JobRunner`'s `result`
+hook: "10 lineups recorded · 2 changed since the last record", or the error; the refresh after it updates the
+Entered fact. A form opened from another view (a drop's Close the week, This week's Close) switches to the Run
+view). **The page's own writes** (`week_actions.py`
   over `week_writes.SheetEdits`; routes `/api/pool`, `/api/pool/start`, `/api/decide`): a player's EdgeRaw **Pool** cell
   (Cash / GPP / Both / none, the dropdown's cell), a decision (Play / Fade = `cash: Name` on Always use / Never use; the
   stack = `more QB`, `more Mate` on Max exposure; a pivot = his Pool cell to Both plus the `decisions` input; Wait writes
@@ -289,7 +303,7 @@ More view and on Everything.
 The Sunday view (`#lock`) is drawn by **`week_sunday.py`** (pure; design pass PR 2, Sam, 2026-11-17 and 11-18) from
 blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning. Its four cards:
 
-1. **What changed since Saturday night** (`#lock-card`, leads; `changed_html`, `lead_rows`): the high-priority inactives
+1. **What changed since your build** ("since Wed night" with no build; `#lock-card`, leads; `changed_html`, `lead_rows`): the high-priority inactives
    first (an OUT / D / Q player in a lineup, the Default or the pool, `is_inactive`), then the week's movement that has a
    better swap; each group in a lineup before pool-only, then by points at stake. The rest of what moved is one fold, "No
    action needed". A row whose news touches lineups only through teammates says so and shows its "who gains / loses"
@@ -297,7 +311,7 @@ blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning
    **Later** (it was "Look later") always.
 2. **Chalk you're not on, Sunday** (`#chalk-sun`, `chalk_html`): every 30%+ CashOwn player in the latest sync who is in
    none of his cash lineups (the Lineups tab's cash lineups before lock, the recorded entries after, the Default when
-   there are none; `cash_lineup`), not OUT or IR, with his **move since Saturday night** (the change log's cash
+   there are none; `cash_lineup`), not OUT or IR, with his **move since that baseline** (the change log's cash
    ownership at the baseline, `own_at_baseline`), shown on phones too. Information: no button, no sheet write.
    `tests/test_week_sunday.py` replays Week 9's real Sunday snapshots (`tests/fixtures/week9_sunday/`, 15 players)
    against Sam's real L1 and finds CeeDee Lamb at 11:57 am ET (36%, +17) and 12:40 pm (41%, +21), and 19.7% at
@@ -345,7 +359,11 @@ blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning
 
   The side adds **Next: Week N+1** (`#next-week`, `next_html`: say "start week N+1" with the new sheet's URL; a
   sentence, not a button). What won last week sits below, one line (open on Monday only, `week_page.OPEN_ON_DAY`).
-  Tests: `tests/test_week_tuesday.py`, `tests/test_close_view.py`.
+  A week (or slate) with no double-up entry (`close_view.no_double_ups`: the `close` input's `du_entered` is 0)
+  says "No double-ups on this slate" in the week line, What decided it and the edge tile, and so does the
+  close's review output (`week_review`), never "no double-up standings ... download them"; that line stays for
+  a week that had double-ups and no standings.
+  Tests: `tests/test_week_tuesday.py`, `tests/test_close_view.py`, `tests/test_week_slate_words.py`.
 - **The Close view's content** (blueprint Phase D; `close_view.py` pure, `scorecard.scorecards`, `edge_at_lock.py`,
   `decisions_log.py`): the Week page's **Tuesday** view (`#close`; the clock's `close` state opens it), the closed week on one
   screen from the `close` input that `dfs week review` (run by `week close`) saves: the week line (`close_view.week_line`: his

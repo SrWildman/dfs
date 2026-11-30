@@ -169,6 +169,19 @@ def scorecard_inputs(
     return cards, projection, own, edge
 
 
+def _no_du_text(season: int, week: int) -> str:
+    """`no double-ups on this slate` when the week's contest log has no double-up entry (so the missing
+    standings are not a missing download); "" otherwise, or when the log cannot be read."""
+    from dfs import close_view, ledger, slate_close
+
+    try:
+        frame = ledger.load(slate_close.own_log(season), through=(season, week))
+    except Exception:  # noqa: BLE001 - the plain message stands
+        return ""
+    rows = frame[(frame["Season"] == season) & (frame["Week"] == week)]
+    return "" if (rows["bucket"] == "Double-up").any() else close_view.NO_DOUBLE_UPS.lower()
+
+
 def close_input(season: int, week: int, *, edge_summary: dict | None, say: Callable[[str], None]) -> dict:
     """The `close` input (`close_view.payload`) from the files the close leaves. Each piece fails soft."""
     from dfs import cash_postmortem, close_view, entered, ledger, slate_close
@@ -180,9 +193,18 @@ def close_input(season: int, week: int, *, edge_summary: dict | None, say: Calla
     net, by_group = close_view.money(week_rows[["group", "net"]].to_dict("records"))
     fun = frame[(frame["Season"] == season) & (frame["group"] == ledger.FUN)]
     fun_by_week = [float(v) for _, v in sorted(fun.groupby(fun["Week"].astype(int))["fee"].sum().items())]
+    du_entered = int((week_rows["bucket"] == "Double-up").sum())
     try:
         pm = cash_postmortem.postmortem(cash_postmortem.load_week(season, week))
         decided = close_view.decided(pm.gaps, [e.names for e in pm.entered])
+    except FileNotFoundError as exc:
+        # no double-up standings: on a slate with no double-up entry there is nothing to download
+        say(
+            f"  what decided it: {close_view.NO_DOUBLE_UPS.lower()}"
+            if not du_entered
+            else f"  what decided it: {exc}"
+        )
+        decided = []
     except Exception as exc:  # noqa: BLE001
         say(f"  what decided it: skipped ({type(exc).__name__}: {exc})")
         decided = []
@@ -233,7 +255,7 @@ def close_input(season: int, week: int, *, edge_summary: dict | None, say: Calla
         one=one,
         contests=with_standings,
         entries=len(week_rows),
-        du_entered=int((week_rows["bucket"] == "Double-up").sum()),
+        du_entered=du_entered,
     )
 
 
@@ -333,7 +355,7 @@ def run(
         try:
             pm = cash_postmortem.postmortem(cash_postmortem.load_week(season, week))
         except FileNotFoundError as exc:
-            say(f"  Cash % shown vs cashed: {exc}")
+            say(f"  Cash % shown vs cashed: {_no_du_text(season, week) or exc}")
         else:
             rows = [
                 {

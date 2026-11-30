@@ -617,11 +617,18 @@ def close_tiles(c: dict) -> list[tuple[str, str, str, str]]:
             ("Edge at lock, on paper", f"{this['edge']:+.1f} pts", note_, "warn" if this["edge"] <= 0 else "")
         )
     else:
+        from dfs import close_view
+
+        why = (
+            f"{close_view.NO_DOUBLE_UPS.lower()}"
+            if close_view.no_double_ups(c)
+            else f"no lock-time snapshot or double-up standings for Week {c['week']}"
+        )
         out.append(
             (
                 "Edge at lock, on paper",
                 "-",
-                f"no lock-time snapshot or double-up standings for Week {c['week']}; season mean "
+                f"{why}; season mean "
                 f"{_signed(edge.get('season_edge'))} pts over {edge.get('n_weeks', 0)} weeks",
                 "",
             )

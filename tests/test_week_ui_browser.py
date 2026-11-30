@@ -88,6 +88,7 @@ class Served:
         extra_players: int = 0,
         latency: float = 0.0,
         job_script: str = "echo ran $@; echo second line",
+        job_result=None,  # noqa: ANN001 - week_jobs.JobRunner's result hook
     ):
         self.tmp_path = tmp_path
         self.rows = rows_with_more_wrs(**OWN)
@@ -143,6 +144,7 @@ class Served:
                 history_path=tmp_path / "jobs.jsonl",
                 cwd=tmp_path,
                 stop_waits=(0.05, 0.05, 0.05),
+                result=job_result or (lambda job: None),
             ),
         )
         threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.02), daemon=True).start()
@@ -923,3 +925,65 @@ def test_the_stale_notice_is_one_line_at_both_widths_with_the_rest_behind_a_clic
         assert items.count() == 3 and items.first.is_visible()
         assert "login expired" not in items.all_inner_texts()[0] and "tffb" in items.all_inner_texts()[0]
         ctx.close()
+
+
+def test_the_drop_zone_s_record_says_it_is_running_then_what_it_recorded(browser, tmp_path, monkeypatch):
+    """December batch item 3 (Nov 29: it recorded silently): Record these entries runs from the drop card,
+    shows running, then its one line, and the status line's Entered fact follows the refresh."""
+    from dfs import entered
+    from dfs.config import ContestPlanConfig
+    from tests.test_week_server import entries_bytes
+
+    downloads = tmp_path / "Downloads"
+    monkeypatch.setattr(week_server, "_load_config", lambda: (ContestPlanConfig(), str(downloads)))
+    record = entered.EnteredRecord(
+        2026, 9, "2026-11-08T17:41:00+00:00", "entries file DKEntries.csv",
+        [entered.EnteredLineup(names=[f"P{i}{j}" for j in range(9)]) for i in range(4)],
+    )  # fmt: skip
+    ready = tmp_path / "ready.json"
+    entered.save(record, ready)
+    target = tmp_path / "data" / "entered" / "2026-wk09.json"
+    target.parent.mkdir(parents=True)
+    line = "4 lineups recorded · the first record this week"
+    s = Served(
+        tmp_path,
+        job_script=f"sleep 1; cp {ready} {target}; echo Recorded to {target}",
+        job_result=lambda job: line if job.returncode == 0 else None,
+    )
+    try:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 1000})
+        pg = ctx.new_page()
+        errors: list[str] = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(s.url + "#build")
+        until(pg, "!!(window.dfsPool && window.dfsLive)")
+        assert "4 lineups" not in pg.locator("#status-build").inner_text()
+        src = tmp_path / "file"
+        src.mkdir()
+        entries_bytes(src)  # writes src/DKEntries.csv, DK's entries file for four lineups
+        pg.set_input_files("#drop-file", str(src / "DKEntries.csv"))
+        btn = pg.locator("#drop-out button.dropbtn")
+        btn.wait_for(timeout=8000)
+        assert btn.inner_text() == "Record these entries" and btn.is_visible()
+        btn.click()
+        until(pg, "document.querySelector('#drop-out button.dropbtn').textContent.startsWith('running')")
+        until(pg, "(document.querySelector('#drop-out .actst.ok') || {}).textContent?.includes('recorded')")
+        status = pg.locator("#drop-out .actst").inner_text()
+        assert line in status and status.startswith("done ")
+        assert btn.inner_text() == "Record these entries" and btn.is_enabled()
+        until(pg, "document.querySelector('#status-build').innerText.includes('4 lineups')")
+        ctx.close()
+        assert errors == []
+    finally:
+        s.close()
+
+
+def test_a_form_opened_from_another_view_shows_the_run_view(page):
+    """December batch item 3: the run form lives on More › Run a command; a form opened from a day view
+    (This week's Close, a drop's Close the week) switches to that view, so it is never filled in out of
+    sight."""
+    page.goto(page.url.split("#")[0] + "#build")
+    until(page, "!!(window.dfsPool && window.dfsLive)")
+    page.locator('#progress button.runbtn[data-form="1"]').first.click()
+    until(page, "location.hash === '#run' && !document.querySelector('#run-form').hidden")
+    assert page.locator("#run-form").is_visible()

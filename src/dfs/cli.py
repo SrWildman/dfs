@@ -4233,7 +4233,7 @@ class _SmallSlate:
         ]
         return (
             f"Small slate ({self.size.label}): chalk is this slate's own top 10% of double-up ownership"
-            + (f"; off: {', '.join(off)}" if off else "")
+            + (f"; switched off on this slate: {', '.join(off)}" if off else "")
             + "."
         )
 

@@ -257,6 +257,14 @@ def test_the_header_names_a_small_slate_and_says_what_changes():
     badge, note = small_slate_html(SimpleNamespace(edge=rows))
     assert "3-game slate" in badge and "Small slate" in note and "untested" in note
     assert small_slate.percent(week_plays.slate_cut(rows)) in note
+    # December batch item 2: each rule says On or Off, never a bare "off: <rules>" that reads as on
+    assert "off: " not in note and "are off" not in note
+    for rule in ("Cheap-pair rule", "One RB a game", "No DST against his QB"):
+        assert f'{rule} <b class="off">Off</b>' in note
+    _, on = small_slate_html(
+        SimpleNamespace(edge=rows, config={"small_slate": {"cheap_pair": True, "hard_rules": True}})
+    )
+    assert on.count('<b class="on">On</b>') == 3 and "Off</b>" not in on
 
 
 # -- late swap game by game across three windows --
@@ -375,6 +383,7 @@ def test_the_run_line_names_what_a_small_slate_turns_off():
     small = _small_slate(cfg)
     assert small.small and small.relax_rules and not small.enforce_pair
     assert "3-game slate" in small.line() and "cheap-pair" in small.line()
+    assert "switched off on this slate: the cheap-pair rule" in small.line() and "; off:" not in small.line()
     on = cfg.model_copy(update={"small_slate": SmallSlateConfig(cheap_pair=True, hard_rules=True)})
     assert _small_slate(on).enforce_pair and not _small_slate(on).relax_rules
 

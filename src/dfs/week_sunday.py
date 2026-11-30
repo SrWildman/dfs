@@ -1,14 +1,15 @@
 """The design pass's Sunday (Sam, 2026-11-17 and 2026-11-18): the Week page's Lock view, in the order he reads it
-on Sunday morning.
+on the slate's morning (Sunday's, or its own day's on a secondary slate).
 
-1. **What changed since Saturday night** (`#lock-card`): the high-priority inactives first (an OUT / D / Q player
-   in a lineup, the Default or the pool, listed while he is there, whatever the time of the change), then the
-   week's movement that has a better swap, by points at stake. The rest of what moved sits in one fold, "No
+1. **What changed since your build** (`#lock-card`; since the night before the slate when there is no build):
+   the high-priority inactives first (an OUT / D / Q player in a lineup, the Default or the pool, listed while
+   he is there, whatever the time of the change), then the week's movement that has a better swap, by points
+   at stake. The rest of what moved sits in one fold, "No
    action needed". Every rule is blueprint C2's (`lock_state`): before lock the lineups are the Lineups tab
    (read fresh on the served page, no recording needed), swaps are the inactives check's pivots, and Swap /
    Keep / Later record to the decision log (`/api/lock`) and never write a sheet.
 2. **Chalk you're not on** (`#chalk-sun`): every 30%+ CashOwn player, from the latest sync, who is in none of
-   his cash lineups, with the move since Saturday night. Week 9's CeeDee Lamb (20% Saturday night, 36% at
+   his cash lineups, with the move since that baseline. Week 9's CeeDee Lamb (20% Saturday night, 36% at
    11:57 am and 41% at 12:40 pm Sunday) is the case it must catch. Information: no button writes the rules box.
 3. **Before lock** (`#prelock`): the four checks, one line each.
 4. **Late window** (`#late`): folded to one line.
@@ -30,7 +31,7 @@ LATE_ID = "late"
 
 LOCK_HOW = (
     "The news change log (data/news/changes.csv) netted from the baseline (the build your lineups came from, "
-    "else Saturday 9 pm ET). First: every OUT / D / Q player in a lineup, the Default or your pool, listed while "
+    "else 9 pm ET the night before the slate). First: every OUT / D / Q player in a lineup, the Default or your pool, listed while "
     "he is there whatever the time of the change. Then what moved (a status, CalPts by 1+ pt, ownership by 5+ "
     "points) and has a better swap. Sorted by points at stake. Best swap = the inactives check's pivot (same "
     "slot, the salary he frees plus what the lineup leaves, game not started, clean status; CalPts for cash, "
@@ -41,8 +42,9 @@ LOCK_HOW = (
 CHALK_SUN_HOW = (
     "Every player with CashOwn 30% or more in the latest sync (the double-up field's projected ownership) who is "
     "in none of your cash lineups (the Lineups tab's cash lineups before lock, your recorded entries after; "
-    "the Default when there are none) and is not OUT or IR. The last column is his move since Saturday night "
-    "(the news change log's cash ownership at the baseline). From: EdgeRaw CashOwn / CalPts / Salary / Avail, "
+    "the Default when there are none) and is not OUT or IR. The last column is his move since the "
+    "baseline (the build your lineups came from, else the night before the slate: the news change log's cash "
+    "ownership then). From: EdgeRaw CashOwn / CalPts / Salary / Avail, "
     "changes.csv."
 )
 CHECKS_HOW = (
@@ -162,7 +164,7 @@ def _row(r: ls.Row, lv: ls.LockView, live: bool, mine: set[str]) -> str:
 
 
 def changed_html(inp: WeekInputs, lv: ls.LockView | None, live: bool) -> str:
-    title = "What changed since Saturday night"
+    title = f"What changed {lv.base.since}" if lv is not None else "What changed"
     if lv is None:
         return card(LOCK_ID, title, '<p class="empty">Nothing to show: no slate synced.</p>')
     lead, rest = lead_rows(lv)
@@ -244,6 +246,7 @@ def chalk_html(inp: WeekInputs, lv: ls.LockView | None) -> str:
         foot="Information: the double-up field is expected to play them and your cash lineup does not. A swap "
         "is yours to make on DraftKings; nothing here writes a sheet.",
         how=CHALK_SUN_HOW,
+        since=lv.base.since if lv is not None else "since your build",
     )
 
 

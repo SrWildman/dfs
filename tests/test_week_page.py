@@ -350,7 +350,8 @@ def test_every_section_renders_from_fixture_outputs(full):
     assert "Tyler Higbee" in text and "HOLD" in text and "nothing beats it" in text
     assert "Safe game-day sync" in text and "never blanks a started player" in text
     # season
-    assert "Choppa" in text and "SWAP QB Dak: OUT" in text and "give A | get B" in text
+    assert "Choppa" in text and "SWAP QB Dak: OUT" in text
+    assert "give A | get B" not in text and "Trade finder" not in text  # trades are done for the year
     # last week: the newest week in the log, NFL paid entries only (no MLB, no freeroll)
     assert "Week 8" in text and "$8" in text and "5 of 10 cash builds would have cashed" in text
     assert "114.6 against a line of 123.3" in text and "-8.7" in text

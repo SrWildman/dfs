@@ -29,6 +29,17 @@ ANY = "Any day"
 REFERENCE = "Reference and one-time setup"
 DAY_GROUPS = [MON, TUE, SAT, SUN, SEASON, ANY, REFERENCE]
 
+
+def group_label(group: str, days) -> str:  # noqa: ANN001 - week_today.SlateDays
+    """A group's heading on the page: the build and game-day groups carry the slate's own days
+    (`Wednesday: build and enter` on Thanksgiving); every other group as it is."""
+    if group == SAT:
+        return f"{days.name('build')}: build and enter"
+    if group == SUN:
+        return f"{days.name('lock')}: game day"
+    return group
+
+
 # Command -> the day it belongs to. Anything not here goes by its commands_doc section: "Also used most weeks"
 # is ANY, the season-long section is SEASON, everything else is REFERENCE.
 TOOL_DAY: dict[str, str] = {
