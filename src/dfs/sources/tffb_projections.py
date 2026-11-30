@@ -96,9 +96,8 @@ DAY_WORDS: dict[str, tuple[str, ...]] = {
 # column F, so appending more fields here can't break them.
 CORE_FIELDS = ["Id", "Name", "Position", "TeamAbbrev", "ProjPts", "ProjOwn"]
 EXTRA_FIELDS = ["Opp", "Salary", "Ceiling", "ImpPts", "OU", "Spread", "Game", "GameStart", "Venue"]
-# TFFBOptoRaw's columns, A onward, when TFFB sends every field. PlayerPoolRaw VLOOKUPs into this tab by column
-# NUMBER (`sheet_literal_lookups.PLAYER_POOL_RAW_LOOKUPS`; a test ties the two together), so a new field goes
-# at the end of EXTRA_FIELDS, never in the middle.
+# TFFBOptoRaw's columns, A onward, when TFFB sends every field. PlayerPoolRaw's lookups into this tab find
+# their column by header (`sheet_literal_lookups`); a new field still goes at the end of EXTRA_FIELDS.
 SHEET_COLUMNS = ["Team" if f == "TeamAbbrev" else f for f in CORE_FIELDS] + EXTRA_FIELDS
 
 

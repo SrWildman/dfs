@@ -377,13 +377,10 @@ def checks(inp: WeekInputs) -> list[ina.LineupCheck] | None:
 
 
 def pivot_text(p: ina.Pivot, by: str) -> str:
-    value = (
-        f"Lev {p.leverage:+.0f}"
-        if by == "Leverage" and p.leverage is not None
-        else f"{p.calpts:.1f} pts"
-        if p.calpts
-        else ""
-    )
+    # a GPP pivot ranks by CalPts and shows his GppOwn (Dec batch, item 7; Leverage no longer ranks)
+    value = f"{p.calpts:.1f} pts" if p.calpts else ""
+    if by == ina.GPP_RANKED_BY and p.gpp_own is not None:
+        value = f"{value}, {p.gpp_own:.0f}% GPP owned".lstrip(", ")
     return f"{p.name} ({p.position} {p.team}, ${p.salary:,}, {value}, {p.kickoff_text})"
 
 
@@ -395,9 +392,7 @@ def pivot_html(p: ina.Pivot, by: str, inp: WeekInputs) -> str:
     row = next((r for r in inp.edge if r.get("Name") == p.name and r.get("Team") == p.team), None)
     pid = str((row or {}).get("Id") or "")
     add = (
-        ""
-        if not pid or inp.pool.get(p.name)
-        else " " + add_button(pid, "GPP" if by == "Leverage" else "Cash")
+        "" if not pid or inp.pool.get(p.name) else " " + add_button(pid, "Cash" if by == "CalPts" else "GPP")
     )
     return pn(p.name, p.team, pid) + e(rest) + add
 

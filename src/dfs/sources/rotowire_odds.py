@@ -78,9 +78,9 @@ def parse_draftkings_odds(raw_games: list[dict]) -> list[dict]:
     return parsed
 
 
-# The oddsraw tab's columns, A onward: the parsed field each one holds ("" = left blank). oddsFinal VLOOKUPs
-# into this tab by column NUMBER (`sheet_literal_lookups.ODDS_FINAL_LOOKUPS`; a test ties the two together),
-# so a column added here goes at the end.
+# The oddsraw tab's columns, A onward: the parsed field each one holds ("" = left blank). oddsFinal's lookups
+# into this tab find their column by header (`sheet_literal_lookups`); a column added here still goes at the
+# end.
 ODDSRAW_COLUMNS = ("team", "date", "moneyline", "spread", "total", "", "team_points", "", "")
 
 

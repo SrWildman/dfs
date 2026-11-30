@@ -123,7 +123,7 @@ TIPS = {  # plain words, the header's tooltip
     "PropsGap": "Props projection minus CalPts.",
     "SrcSpread": "The widest gap between the sources' projections: high = the sources disagree.",
     "Floor": "Floor: the 20th percentile of his outcomes.",
-    "Ceiling": "TFFB's ceiling.",
+    "Ceiling": "TFFB's ceiling (a TE's shown 1.20 times wider: TFFB's was beaten 21% of the time, not 14%).",
     "CeilM": "Our ceiling: the 85th percentile of his outcomes.",
     "OppPosRank": "How the opponent ranks against his position, 1 = easiest (the schedule-strength rank).",
     "Chalk": "30%+ in double-ups.",
@@ -170,7 +170,7 @@ def trust_of(column: str) -> tuple[str, str]:
         "TPRR~ L3",
         "xFP/G%ile",
     ):
-        return SHADOW, "Opportunity per dollar: shadow signals in Model Check, no verdict yet."
+        return DATA, "Opportunity per dollar: data only (off Model Check in the Dec batch, not proven)."
     if column in ("ValAdj", "Val", "Val%ile", "AggPts", "AggPts%ile", "GameEnv", "OppEPA", SRC_SPREAD):
         return UNTESTED, "A derived score the tool computes; not scored against results on its own."
     return (
@@ -315,7 +315,8 @@ LENSES: tuple[Lens, ...] = (
     Lens(
         "signals",
         "Signals",
-        "Every player with a signal chip (FADE↓, USAGE↑/↓, the teammate bump INJ+, Proj ▲▼) and the props gap. "
+        "Every player with a signal chip (FADE↓, USAGE↑/↓, INJ+ for a back ahead of him confirmed out, Proj ▲▼) "
+        "and the props gap. "
         "FADE↓ is proven; the others are context.",
         ("CalPts", "Edge", "Flags", PROPS_GAP, "Avail"),
         "CalPts",
