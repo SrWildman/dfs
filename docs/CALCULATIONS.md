@@ -2016,8 +2016,11 @@ moved (`season.season_row_changes`).
 **Sam's hand edits to Season win** (Dec batch, item 2; `season_edits.py`). Every Season cell the tool writes is
 recorded (`data/contests/season_written.json`, by season and row label, each value it has written there on any
 sheet). A later write leaves a cell alone when it holds anything else (not blank, not 0, not a value the tool
-wrote): "Season 11 Betting Net: yours 40.00, the Bankroll says 39.30 (kept yours)". A row written before the
-record existed is rewritten as before, with the change printed. `dfs bankroll carry` re-reads the slate it
+wrote): "Season 11 Betting Net: yours 40.00, the Bankroll says 39.30 (kept yours)". A cell the tool has no
+record of writing (its row written before the record existed) is kept too, never overwritten (Sam, Dec 1):
+"Season 8 GPP Net: yours -48.00, the Bankroll says -53.50 (kept: no record the tool wrote it; clear the cell to
+take the Bankroll's)". The close prints the whole keep-list; Sam clears a stale tool value himself, and the next
+re-read fills the blank cell. `dfs bankroll carry` re-reads the slate it
 carried from onto this sheet's Season tab (Week 12 main's `"12 Thu"` row), the same way.
 
 **The reconcile, Weeks 1-12 (Nov 29).** The Season tab and the contest log agree on Cash every week. GPP differs on
