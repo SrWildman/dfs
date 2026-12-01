@@ -377,7 +377,7 @@ async function refreshSections() {
 }
 
 /* ---------- run buttons (Plan O item 1b: the weekly ones, curated forms, recent runs) ---------- */
-let COMMANDS = null;
+let COMMANDS = null, commandsReady = null;   // the command list; a form asked for before it lands waits for it
 async function loadCommands() {
   COMMANDS = await get('/api/commands');
   const P = COMMANDS.panel, menu = $('#run-menu');
@@ -419,6 +419,9 @@ function splitCommand(command, spec) {
   return [path, vals];
 }
 function openForm(command, values, note) {
+  // a run button clicked before /api/commands answered (right after the page loads) opens its form once the
+  // list lands, instead of throwing on a null list and doing nothing
+  if (!COMMANDS) { if (commandsReady) commandsReady.then(() => { if (COMMANDS) openForm(command, values, note); }, () => {}); return; }
   const path0 = command.split(/\s+/).filter((w) => !w.startsWith('-')).join(' ');
   const spec = COMMANDS.forms[path0]; if (!spec) return;
   const [path, fromCmd] = splitCommand(command, spec);
@@ -764,7 +767,7 @@ function tierTable(t) {
   wrap.append(det); return wrap;
 }
 
-loadCommands().catch((e) => showRunError(e.message)); loadHistory(); loadChats(); status();
+commandsReady = loadCommands(); commandsReady.catch((e) => showRunError(e.message)); loadHistory(); loadChats(); status();
 })();
 """
 
