@@ -987,3 +987,25 @@ def test_a_form_opened_from_another_view_shows_the_run_view(page):
     page.locator('#progress button.runbtn[data-form="1"]').first.click()
     until(page, "location.hash === '#run' && !document.querySelector('#run-form').hidden")
     assert page.locator("#run-form").is_visible()
+
+
+def test_a_form_clicked_before_the_command_list_lands_opens_when_it_does(page, served):
+    """The cause of the flake above: a run button clicked right after the page loads, before /api/commands
+    answered, threw on a null command list and did nothing. Held back here, the click now opens its form
+    once the list lands, with no page error."""
+    pg = page.context.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    held: list = []
+    pg.route("**/api/commands*", lambda route: held.append(route))
+    pg.goto(served.url + "#build")
+    until(pg, "!!(window.dfsPool && window.dfsLive)")
+    until(pg, "!!document.querySelector('#progress button.runbtn[data-form=\"1\"]')")
+    assert held, "the command list was not requested"
+    pg.locator('#progress button.runbtn[data-form="1"]').first.click()
+    pg.wait_for_timeout(200)
+    assert pg.evaluate("document.querySelector('#run-form').hidden") and errors == []
+    held[0].continue_()
+    until(pg, "location.hash === '#run' && !document.querySelector('#run-form').hidden")
+    pg.locator("#run-form").wait_for(state="visible", timeout=5000)
+    assert errors == []
