@@ -1720,3 +1720,77 @@ def test_the_shown_te_ceiling_is_widened_and_nothing_else_moves():
     assert derived.SHOWN_CEILING_FACTOR == {"TE": 1.20}
     raw_rank = ceiling[:2].rank(pct=True)
     assert shown[:2].rank(pct=True).equals(raw_rank)
+
+
+def _te_and_wr_slate():
+    proj = _projections(
+        [
+            {"Id": "1", "Name": "Tight End", "Position": "TE", "Ceiling": 20.0, "Salary": 5000},
+            {"Id": "2", "Name": "Wide Out", "Position": "WR", "Ceiling": 30.0, "Salary": 6000},
+        ]
+    )
+    sal = _salaries(
+        [
+            {"ID": "1", "Name": "Tight End", "Position": "TE", "Roster Position": "TE/FLEX", "Salary": 5000},
+            {"ID": "2", "Name": "Wide Out", "Position": "WR", "Roster Position": "WR/FLEX", "Salary": 6000},
+        ]
+    )
+    return proj, sal
+
+
+def test_the_edge_frame_and_the_rescoring_keep_tffbs_raw_te_ceiling():
+    """The widened TE Ceiling is display only: the frame `build_edge_frame` returns (saved as edge.csv and
+    the raw snapshots) and the frame `results_loop.rebuild_week_frame` scores keep TFFB's raw Ceiling and
+    CeilVal, so Model Check's ceiling check never scores the shown number."""
+    from dfs import results_loop
+
+    proj, sal = _te_and_wr_slate()
+    frame = build_edge_frame(proj, sal).frame.set_index("Id")
+    assert frame.loc["1", "Ceiling"] == 20.0 and frame.loc["1", "CeilVal"] == 4.0
+    inputs = results_loop.WeekInputs(
+        salaries=sal,
+        games=None,
+        weather=None,
+        line_movement=None,
+        sos_by_position={},
+        sleeper=None,
+        fantasypros=None,
+        snaps=None,
+        team_metrics=None,
+        present=[],
+    )
+    rebuilt = results_loop.rebuild_week_frame(proj, inputs).set_index("Id")
+    assert rebuilt.loc["1", "Ceiling"] == 20.0 and rebuilt.loc["1", "CeilVal"] == 4.0
+    assert rebuilt.loc["2", "Ceiling"] == 30.0
+
+
+def test_edgeraw_and_the_page_show_the_te_ceiling_widened():
+    """The two display boundaries: the EdgeRaw rows and the page's edge loader show a TE's Ceiling x1.20 and
+    its CeilVal from it; a WR is untouched, and the frame handed in is not changed."""
+    from dfs import week_inputs
+    from dfs.sources.edge import EdgeSource
+
+    proj, sal = _te_and_wr_slate()
+    frame = build_edge_frame(proj, sal).frame
+    rows = EdgeSource().to_sheet_rows(frame)
+    header = rows[0]
+    by_id = {r[header.index("Id")]: r for r in rows[1:]}
+    te, wr = by_id["1"], by_id["2"]
+    assert te[header.index("Ceiling")] == 24.0 and te[header.index("CeilVal")] == 4.8
+    assert wr[header.index("Ceiling")] == 30.0 and wr[header.index("CeilVal")] == 5.0
+    assert frame.set_index("Id").loc["1", "Ceiling"] == 20.0  # the caller's frame keeps the raw value
+
+    page = {
+        r["Id"]: r
+        for r in (
+            week_inputs.shown_ceiling_row(r)
+            for r in [
+                {"Id": "1", "Position": "TE", "Ceiling": "20.0", "CeilVal": "4.0", "Salary": "5000"},
+                {"Id": "2", "Position": "WR", "Ceiling": "30.0", "CeilVal": "5.0", "Salary": "6000"},
+                {"Id": "3", "Position": "TE", "Ceiling": "", "CeilVal": "", "Salary": "2500"},
+            ]
+        )
+    }
+    assert page["1"]["Ceiling"] == "24.0" and page["1"]["CeilVal"] == "4.8"
+    assert page["2"]["Ceiling"] == "30.0" and page["2"]["CeilVal"] == "5.0"
+    assert page["3"]["Ceiling"] == ""

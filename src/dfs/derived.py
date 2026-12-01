@@ -120,11 +120,14 @@ LEVERAGE_FLAG_TOP_SHARE = 0.07
 
 # The SHOWN Ceiling, widened by position (Dec batch, item 9; Sam: TE x1.20). TFFB's TE Ceiling was beaten
 # 21.4% of the time (Weeks 1-11, 299 scored TEs) against the 14% an 86th percentile should be. Walk-forward,
-# the widened one is beaten 15.4% held out, and pinball loss at 0.86 falls 1.841 -> 1.765. Display only:
-# EdgeRaw's `Ceiling` (and `CeilVal`) and the page. Nothing that builds, simulates, saves or scores the model
-# reads it: the simulator and the odds use `CeilM`, the scored tables and Model Check's ceiling check take
-# TFFB's raw Ceiling from the projections snapshots, `CeilPct` / `Leverage` are within-position ranks (a
-# TE-only factor keeps them), and Player Pool's Ceiling is TFFB's (PlayerPoolRaw's lookup into TFFBOptoRaw).
+# the widened one is beaten 15.4% held out, and pinball loss at 0.86 falls 1.841 -> 1.765. Display only: the
+# frame `build_edge_frame` returns keeps TFFB's raw `Ceiling` and `CeilVal`, so `data/current/edge.csv`, the
+# raw snapshots, the scored tables (`results_loop.rebuild_week_frame`) and Model Check's ceiling check never
+# see the factor. It is applied at the two display boundaries only: the EdgeRaw write
+# (`sources/edge.py`'s `to_sheet_rows`, via `with_shown_ceiling`) and the page's edge loader
+# (`week_inputs.load_edge` / `load_prev_edge`, via `shown_ceiling_row`). The simulator and the odds use
+# `CeilM`; `CeilPct` / `Leverage` / the %ile columns are within-position ranks (a TE-only factor keeps
+# them); Player Pool's Ceiling is TFFB's (PlayerPoolRaw's lookup into TFFBOptoRaw).
 SHOWN_CEILING_FACTOR: dict[str, float] = {"TE": 1.20}
 # Confirmed against the same slate: 5/744 players (0.7%) clear this today.
 # An absolute ownership percentage, not a percentile -- correctly untouched
@@ -708,6 +711,41 @@ def shown_ceiling(ceiling: pd.Series, position: pd.Series) -> pd.Series:
     factor = position.map(SHOWN_CEILING_FACTOR).fillna(1.0)
     widened = (pd.to_numeric(ceiling, errors="coerce") * factor).round(2)
     return ceiling.where(factor == 1.0, widened)
+
+
+def with_shown_ceiling(frame: pd.DataFrame) -> pd.DataFrame:
+    """A copy of an edge frame as EdgeRaw shows it: `Ceiling` widened by `shown_ceiling` and `CeilVal`
+    recomputed from it (points per $1,000). For display only: never save or score what this returns."""
+    if "Ceiling" not in frame.columns or "Position" not in frame.columns:
+        return frame
+    shown = frame.copy()
+    shown["Ceiling"] = shown_ceiling(frame["Ceiling"], frame["Position"])
+    if "CeilVal" in frame.columns and "Salary" in frame.columns:
+        widened = frame["Position"].map(SHOWN_CEILING_FACTOR).notna()
+        salary = pd.to_numeric(frame["Salary"], errors="coerce")
+        ceil_val = (pd.to_numeric(shown["Ceiling"], errors="coerce") / (salary / 1000)).round(2)
+        shown["CeilVal"] = frame["CeilVal"].where(~widened, ceil_val)
+    return shown
+
+
+def shown_ceiling_row(row: dict) -> dict:
+    """`with_shown_ceiling` for one row of edge.csv read as strings (the page's loader): the same factor and
+    rounding, a blank or unparsable value left as it is."""
+    factor = SHOWN_CEILING_FACTOR.get(row.get("Position") or "")
+    if not factor:
+        return row
+    try:
+        ceiling = round(float(row["Ceiling"]) * factor, 2)
+    except (KeyError, TypeError, ValueError):
+        return row
+    shown = {**row, "Ceiling": str(ceiling)}
+    if "CeilVal" not in row:
+        return shown
+    try:
+        shown["CeilVal"] = str(round(ceiling / (float(row["Salary"]) / 1000), 2))
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    return shown
 
 
 def _leverage_flag_eligible(leverage: pd.Series, pool_mask: pd.Series) -> pd.Series:
@@ -1405,7 +1443,6 @@ def build_edge_frame(
     val_adj_pts_pct = _percentile_against_pool(merged["ProjPts"], merged["Position"], val_adj_pool)
     val_adj_edge_pct = _percentile_against_pool(val_adj_residual, merged["Position"], val_adj_pool)
     merged["ValAdj"] = _val_adj_blend(val_adj_pts_pct, val_adj_edge_pct)
-    merged["Ceiling"] = shown_ceiling(merged["Ceiling"], merged["Position"])
     merged["CeilVal"] = (merged["Ceiling"] / (merged["Salary"] / 1000)).round(2)
     merged["CeilPct"] = _percentile_within(merged["Ceiling"], merged["Position"]).round(1)
 
