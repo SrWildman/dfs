@@ -985,7 +985,9 @@ def test_a_form_opened_from_another_view_shows_the_run_view(page):
     page.goto(page.url.split("#")[0] + "#build")
     until(page, "!!(window.dfsPool && window.dfsLive)")
     page.locator('#progress button.runbtn[data-form="1"]').first.click()
-    until(page, "location.hash === '#run' && !document.querySelector('#run-form').hidden")
+    # `dfsViews.show` sets the hash at once; the view switches in the hashchange handler, a task later: wait
+    # for the view itself, then the form must be on screen
+    until(page, "document.body.dataset.view === 'run' && !document.querySelector('#run-form').hidden")
     assert page.locator("#run-form").is_visible()
 
 
@@ -1006,6 +1008,6 @@ def test_a_form_clicked_before_the_command_list_lands_opens_when_it_does(page, s
     pg.wait_for_timeout(200)
     assert pg.evaluate("document.querySelector('#run-form').hidden") and errors == []
     held[0].continue_()
-    until(pg, "location.hash === '#run' && !document.querySelector('#run-form').hidden")
-    pg.locator("#run-form").wait_for(state="visible", timeout=5000)
+    until(pg, "document.body.dataset.view === 'run' && !document.querySelector('#run-form').hidden")
+    assert pg.locator("#run-form").is_visible()
     assert errors == []
