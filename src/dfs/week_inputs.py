@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from dfs import paths, runlog, slate
+from dfs.derived import shown_ceiling_row
 
 INPUTS_SUBDIR = Path("week") / "inputs"
 
@@ -354,12 +355,16 @@ EDGE_COLUMNS_USED = [
 def load_edge(data_dir: Path) -> list[dict] | None:
     """The synced slate's rows, every column (the Explorer shows every EdgeRaw column, and the usage chart
     reads Snap% / Tgt%: a short list here left 50 of its columns blank), or None when nothing is synced.
-    `EDGE_COLUMNS_USED` (always present, blank when edge.csv lacks one) is what the rest of the page reads."""
+    `EDGE_COLUMNS_USED` (always present, blank when edge.csv lacks one) is what the rest of the page reads.
+    The page shows a TE's Ceiling / CeilVal widened (`derived.shown_ceiling_row`); edge.csv keeps TFFB's."""
     rows = _read_csv(data_dir / "current" / "edge.csv")
     if not rows:
         return None
     return [
-        {**{k: "" for k in EDGE_COLUMNS_USED}, **{k: v for k, v in r.items() if k is not None}} for r in rows
+        shown_ceiling_row(
+            {**{k: "" for k in EDGE_COLUMNS_USED}, **{k: v for k, v in r.items() if k is not None}}
+        )
+        for r in rows
     ]
 
 
@@ -379,7 +384,7 @@ def load_prev_edge(data_dir: Path, current: list[dict] | None) -> tuple[list[dic
         at = datetime.strptime(path.stem, SNAPSHOT_STAMP).replace(tzinfo=UTC)
     except ValueError:
         return None
-    rows = [{k: r.get(k, "") for k in EDGE_COLUMNS_USED} for r in _read_csv(path)]
+    rows = [shown_ceiling_row({k: r.get(k, "") for k in EDGE_COLUMNS_USED}) for r in _read_csv(path)]
     if not rows:
         return None
     now_games = {r["GameID"] for r in current or [] if r.get("GameID")}

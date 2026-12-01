@@ -16,7 +16,13 @@ from __future__ import annotations
 import pandas as pd
 
 from dfs import edge_finder, nfl_calendar, store
-from dfs.derived import EDGE_SHEET_ORDER, build_edge_frame, edge_last_letter, edge_sheet_letter
+from dfs.derived import (
+    EDGE_SHEET_ORDER,
+    build_edge_frame,
+    edge_last_letter,
+    edge_sheet_letter,
+    with_shown_ceiling,
+)
 from dfs.gps_check import find_gps_mismatches
 from dfs.line_movement import LineMovementError, diff_odds
 from dfs.log import get_logger
@@ -260,7 +266,9 @@ class EdgeSource(Source):
         blank placeholder, so the column exists and is labeled even on a
         brand-new EdgeRaw tab."""
         # The tab is written in `EDGE_SHEET_ORDER` (a permutation of the frame's own `EDGE_COLUMNS` order).
-        rows = super().to_sheet_rows(df[EDGE_SHEET_ORDER])
+        # The display boundary for the shown TE Ceiling (`derived.with_shown_ceiling`): the frame and
+        # edge.csv keep TFFB's raw value.
+        rows = super().to_sheet_rows(with_shown_ceiling(df)[EDGE_SHEET_ORDER])
         header, *data = rows
         return [[POOL_HEADER, *header]] + [["", *row] for row in data]
 
