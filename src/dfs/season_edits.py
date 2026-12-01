@@ -13,8 +13,12 @@ sync`, the close):
 - it holds anything else: **kept**, and the close prints "Season 11 Betting Net: yours 40.00, the Bankroll
   says 39.30 (kept yours)".
 
-A row the tool has no record for (written before this record existed) is written as before, and the change is
-printed (`season.season_row_changes`); from then on it is recorded. Pure apart from `load` / `save`.
+A cell the tool has no record of writing (its row written before this record existed, or a cell kept
+before) is **kept** too, never overwritten (Sam, Dec 1: his hand edits always win, Week 8's promos
+included), and said: "Season 8 GPP Net: yours -48.00, the Bankroll says -53.50 (kept: no record the tool
+wrote it; clear the cell to take the Bankroll's)". The close prints the whole keep-list, so Sam clears a
+stale tool value himself: a blank cell is written at the next re-read, and recorded from then on. Pure
+apart from `load` / `save`.
 """
 
 from __future__ import annotations
@@ -55,11 +59,17 @@ class KeptEdit:
     column: str  # its letter
     yours: object  # what the cell holds
     ledger: object  # what the tool would have written
+    unrecorded: bool = False  # no record the tool wrote this cell: a hand edit, or a stale tool value
 
     def line(self) -> str:
+        why = (
+            "kept: no record the tool wrote it; clear the cell to take the Bankroll's"
+            if self.unrecorded
+            else "kept yours"
+        )
         return (
             f"Season {self.label} {HEADERS.get(self.column, self.column)}: yours {_text(self.yours)}, the "
-            f"Bankroll says {_text(self.ledger)} (kept yours)"
+            f"Bankroll says {_text(self.ledger)} ({why})"
         )
 
 
@@ -113,13 +123,14 @@ def decide(
         cur = current.get(column)
         if same(cur, value):
             continue
-        if written is None or _blank(cur) or (_number(cur) == 0.0):
+        if _blank(cur) or (_number(cur) == 0.0):
             write[column] = value
             continue
-        if any(same(cur, before) for before in written.get(column, [])):
+        history = (written or {}).get(column, [])
+        if any(same(cur, before) for before in history):
             write[column] = value
             continue
-        kept.append(KeptEdit(str(label), column, cur, value))
+        kept.append(KeptEdit(str(label), column, cur, value, unrecorded=not history))
     return write, kept
 
 

@@ -45,9 +45,38 @@ def test_decide_keeps_a_value_the_tool_never_wrote():
     assert kept[0].line() == "Season 11 Betting Net: yours 40.00, the Bankroll says 39.30 (kept yours)"
 
 
-def test_a_row_with_no_record_is_written_as_before():
-    write_, kept = season_edits.decide("11", {"D": 27.58}, {"D": 39.30}, None)
-    assert write_ == {"D": 39.30} and kept == []
+def test_a_row_with_no_record_is_kept_and_said_never_overwritten():
+    """Sam, Dec 1: a cell the tool has no record of writing is kept (Week 8's promos); blank / 0 fill."""
+    current = {"C": -48.0, "H": 101.0, "B": 0.0, "D": ""}
+    new = {"C": -53.5, "H": 104.0, "B": 12.0, "D": 5.0}
+    write_, kept = season_edits.decide("8", current, new, None)
+    assert write_ == {"B": 12.0, "D": 5.0}
+    assert [k.line() for k in kept] == [
+        "Season 8 GPP Net: yours -48.00, the Bankroll says -53.50 (kept: no record the tool wrote it; "
+        "clear the cell to take the Bankroll's)",
+        "Season 8 GPP Risked: yours 101.00, the Bankroll says 104.00 (kept: no record the tool wrote it; "
+        "clear the cell to take the Bankroll's)",
+    ]
+
+
+def test_an_unrecorded_cell_stays_kept_until_sam_clears_it_then_fills_and_is_recorded(record):
+    """The first pass keeps an old row's cell; later passes keep it again (still no record of it); once Sam
+    clears it the re-read writes the Bankroll's value, and from then on it moves with the Bankroll."""
+    grid = tab(F3=383.40)  # written by the close before the record existed; Sam's Bankroll now says 394.12
+    kept: list = []
+    write(grid, close(), kept)
+    assert grid.cells["Season"]["F3"] == 383.40
+    assert [k.column for k in kept] == ["F"] and kept[0].unrecorded
+    kept = []
+    write(grid, close(), kept)
+    assert grid.cells["Season"]["F3"] == 383.40 and [k.column for k in kept] == ["F"]
+    grid.cells["Season"]["F3"] = ""  # Sam clears the stale tool value
+    kept = []
+    write(grid, close(), kept)
+    assert grid.cells["Season"]["F3"] == 394.12 and kept == []
+    kept = []
+    write(grid, close(ending=395.0), kept)  # the Bankroll moves again: the tool's own value follows it
+    assert grid.cells["Season"]["F3"] == 395.0 and kept == []
 
 
 def test_the_reread_moves_what_the_tool_wrote_and_keeps_what_sam_typed(record):
@@ -84,3 +113,26 @@ def test_without_the_guard_arguments_the_write_is_unchanged(record):
     assert season.write_week_close(grid, CFG, close(), other_columns=True)
     assert grid.cells["Season"]["B3"] == 72.6
     assert not record.exists()
+
+
+def test_the_close_prints_the_whole_keep_list_with_a_count(monkeypatch):
+    from rich.console import Console
+
+    from dfs import cli
+
+    out = Console(record=True, width=200)
+    monkeypatch.setattr(cli, "console", out)
+    cli._print_kept_season_edits(
+        [
+            season_edits.KeptEdit("8", "C", -48.0, -53.5, unrecorded=True),
+            season_edits.KeptEdit("11", "B", 70.0, 72.6),
+        ]
+    )
+    lines = out.export_text().splitlines()
+    assert lines[0] == (
+        "Season: 2 cell(s) kept as they are (your edits win); 1 with no record the tool wrote them: "
+        "clear any that is a stale tool value:"
+    )
+    assert lines[1].startswith("Season 8 GPP Net: yours -48.00") and lines[2].endswith("(kept yours)")
+    cli._print_kept_season_edits([])
+    assert out.export_text() == ""

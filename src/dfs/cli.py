@@ -6470,7 +6470,15 @@ def _refresh_closed_week_row(
 
 def _print_kept_season_edits(kept: list) -> None:
     """One line per Season cell Sam changed by hand and the write left alone (`season_edits`): his edits win,
-    and the difference from his Bankroll tab is said, never fixed."""
+    and the difference from his Bankroll tab is said, never fixed. The whole keep-list, so a stale tool value
+    (a cell the tool has no record of writing) can be cleared by hand: the next re-read fills a blank cell."""
+    if not kept:
+        return
+    stale = sum(1 for edit in kept if edit.unrecorded)
+    head = f"Season: {len(kept)} cell(s) kept as they are (your edits win)"
+    if stale:
+        head += f"; {stale} with no record the tool wrote them: clear any that is a stale tool value"
+    console.print(f"[yellow]{escape(head)}:[/yellow]")
     for edit in kept:
         console.print(f"[yellow]{escape(edit.line())}[/yellow]")
 
