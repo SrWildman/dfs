@@ -3648,11 +3648,12 @@ def _chalk_warnings(edge: pd.DataFrame, built: list[tuple[list[str], str]], now:
         for n, g in zip(edge["Name"], edge.get("GameStart", pd.Series("", index=edge.index)), strict=True)
         if (k := parse_kickoff(g)) is not None and k <= now
     }
-    for goal, threshold in (("cash", cw.CASH_PROJECTED_OWN), ("gpp", cw.GPP_PROJECTED_OWN)):
-        threshold = small_slate.column_cut(edge, "Own%", threshold)  # a small slate: its own
+    cash_col, cash_bar = cw.cash_column(edge)  # CashOwn where published, else projected Own%
+    gpp_bar = small_slate.column_cut(edge, "Own%", cw.GPP_PROJECTED_OWN)  # a small slate: its own
+    for goal, column, threshold in (("cash", cash_col, cash_bar), ("gpp", "Own%", gpp_bar)):
         sets = [names for names, g in built if g == goal]
         line = cw.warning_line(
-            cw.missing_chalk(edge, sets, threshold=threshold, started=kicked),
+            cw.missing_chalk(edge, sets, threshold=threshold, started=kicked, column=column),
             kind=goal,
         )
         if line:
@@ -4558,11 +4559,12 @@ def _run_suggest(
         console.print()
     if report.cash_core is not None:
         from dfs import cash_core as cc
+        from dfs.sim_inputs import cash_field_source
 
         band = cc.band(
             (core_payload or {}).get("default", {}).get("band", {}).get("shown"),
             _cash_record(),
-            *_du_line_offset(),
+            *_du_line_offset(cash_field_source(edge)),
             small=small_slate.frame_is_small(edge),
         )
         for line in cc.summary_lines(report.cash_core, band):
@@ -4621,15 +4623,19 @@ def _cash_record() -> tuple[int, int] | None:
         return None
 
 
-def _du_line_offset() -> tuple[float | None, tuple[int, ...]]:
-    """The measured double-up offset and the weeks it was fitted on (`du_line.json`), or (None, ())."""
+def _du_line_offset(source: str | None = None) -> tuple[float | None, tuple[int, ...]]:
+    """The measured double-up offset and the weeks it was fitted on (`du_line.json`), or (None, ()). `source`
+    is whose ownership this slate's double-up field is built from (`sim_inputs.cash_field_source`): an offset
+    fitted on the other field's mean is not this slate's line, so it is not returned."""
     from dfs.sim import du_line
 
     try:
         cal = du_line.load_calibration()
     except Exception:  # noqa: BLE001 - the band says nothing about the line rather than fail the run
         return None, ()
-    return (cal.offset, tuple(cal.weeks)) if cal is not None else (None, ())
+    if cal is None or (source is not None and cal.field != source):
+        return None, ()
+    return cal.offset, tuple(cal.weeks)
 
 
 def _cash_cfg(cfg):  # noqa: ANN001, ANN202
@@ -4655,7 +4661,9 @@ def _cash_core_payload(  # noqa: ANN001
     number = next(
         (b.number for b in report.builds if b.kind == "cash" and {p.name for p in b.players} == default), None
     )
-    offset, weeks = _du_line_offset()
+    from dfs.sim_inputs import cash_field_source
+
+    offset, weeks = _du_line_offset(cash_field_source(edge))
     band = cc.band(
         shown.get(number) if number is not None else None,
         _cash_record(),

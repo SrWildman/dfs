@@ -118,7 +118,9 @@ def lineup_sim_notes(
         notes[P_CASH_HEADER] = (
             "CASH %: the chance this lineup beats the double-up cash line. That line moves with the slate: "
             f"it sits about {offsets.cash_offset:g} points above the field's average score, which the "
-            "simulator works out in every one of its 20,000 draws from projected ownership (the players "
+            "simulator works out in every one of its 20,000 draws from projected ownership"
+            + (f" ({lines.field_basis})" if lines.field_basis else "")
+            + " (the players "
             "your lineup shares with the field move the line with it). 50% or more is a solid cash build "
             "and turns green. The Cash or GPP marker in column A of the Total row says which number this "
             "lineup is judged on." + (f" {lines.haircut_note}" if lines.haircut_note else "")

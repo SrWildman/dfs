@@ -142,6 +142,10 @@ class OffsetCalibration:
     passes: bool
     z: float
     fitted: str  # ISO date
+    # Whose ownership the double-up field was built from when it was fitted (`field.CASH_FROM_*`): an offset
+    # is points above THAT field's mean, so it is only applied to a field built the same way. A file written
+    # before CashOwn went live has no `field` and reads as TFFB's.
+    field: str = "tffb"
 
     def to_dict(self) -> dict:
         return {**asdict(self), "weeks": list(self.weeks)}
@@ -163,6 +167,7 @@ def load_calibration(path: Path = CALIBRATION_FILE) -> OffsetCalibration | None:
             passes=bool(d["passes"]),
             z=float(d["z"]),
             fitted=str(d["fitted"]),
+            field=str(d.get("field", "tffb")),
         )
     except (OSError, ValueError, KeyError, TypeError):
         return None

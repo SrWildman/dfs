@@ -174,6 +174,8 @@ class SimLinesConfig(BaseModel):
     `fallback_top1_line`, which left unset mean the old fixed numbers (the season median of the Cash Lines Sam
     typed on Results, and `[sim] gpp_target`).
 
+    `cash_own_field` builds the double-up field from `CashOwn` where it is published (see its comment below).
+
     `double_up_own_curve` / `gpp_own_curve` map PROJECTED Own% to the Own% a contest type is expected to have:
     a list of `[projected, expected]` points (fractions), piecewise-linear, anchored at (0, 0) and (1, 1);
     empty (the default) is the identity. Double-ups are chalkier than the large-field projection (players
@@ -195,6 +197,11 @@ class SimLinesConfig(BaseModel):
     # close`; docs/SIM.md "The double-up cash line"), instead of + `double_up_offset`. Display only: late swap
     # keeps today's line, and no Cash % ranks a cash build any more (blueprint Phase A). Default on.
     calibrated_cash_offset: bool = True
+    # The double-up field (Cash %, the cash line, the cash duplicate estimate, the chalk warning) is built
+    # from `CashOwn`, our double-up ownership model (`field_own`), wherever it is published; `Own%` (TFFB's
+    # projected ownership) stands in where it is blank and always on a small slate. Off: TFFB's `Own%` as it
+    # was before CashOwn went live. GPP numbers are not affected either way.
+    cash_own_field: bool = True
 
     @field_validator("double_up_own_curve", "gpp_own_curve")
     @classmethod
@@ -416,6 +423,20 @@ class LearningConfig(BaseModel):
     fit_secondary_slates: bool = False
 
 
+class CalibrationConfig(BaseModel):
+    """`[calibration]`: optional corrections on top of CalPts (`calibration.py`).
+
+    `residual_signals` names the measured misses CalPts is moved by, each fitted only on the weeks before the
+    one it is applied to: `"fade"` (FADE↓ players ran about 2.4 points under CalPts), `"matchup"` (bottom-4
+    matchups about 1.0 under) and `"valadj"` (ValAdj's top fifth over, bottom fifth under). Empty (the
+    default) is CalPts as it always was. A signal is switched on only after it beats plain CalPts on the
+    walk-forward scorecard and does not hurt the builder backtest (docs/RESEARCH.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    residual_signals: list[Literal["fade", "matchup", "valadj"]] = []
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -427,6 +448,7 @@ class Config(BaseModel):
     season: SeasonConfig = SeasonConfig()
     sim: SimConfig = SimConfig()
     projection: ProjectionConfig = ProjectionConfig()
+    calibration: CalibrationConfig = CalibrationConfig()
     contests: ContestsConfig = ContestsConfig()
     odds_api: OddsApiConfig = OddsApiConfig()
     stakes: StakesConfig = StakesConfig()

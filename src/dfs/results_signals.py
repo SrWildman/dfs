@@ -216,16 +216,39 @@ def evaluation_frame(scored: pd.DataFrame, season: int, r6_flags: pd.DataFrame |
     out["Edge"] = out["Edge"].fillna("")
     out["InjFrom"] = out["InjFrom"].fillna("")
     out["MatchupGroup"] = out["MatchupGroup"].fillna("")
-    score = pd.to_numeric(out.get("CalPts"), errors="coerce").fillna(
-        pd.to_numeric(out["ProjPts"], errors="coerce")
-    )
-    rank = (
-        score.groupby([out["week"], out["Team"], out["Position"]]).rank(ascending=False, method="first")
-        if not out.empty
-        else score
-    )
-    out["MatchupTop"] = rank <= 2
+    out["MatchupTop"] = matchup_top(out)
     return attach_r6(out, r6_flags)
+
+
+def matchup_top(frame: pd.DataFrame) -> pd.Series:
+    """Whether each row is in the top two at his position on his team (CalPts, else ProjPts; within week when
+    the frame has one): the players the matchup group is about."""
+    score = pd.to_numeric(frame.get("CalPts"), errors="coerce").fillna(
+        pd.to_numeric(frame["ProjPts"], errors="coerce")
+    )
+    if frame.empty:
+        return score <= 2
+    keys = ([frame["week"]] if "week" in frame.columns else []) + [frame["Team"], frame["Position"]]
+    return score.groupby(keys).rank(ascending=False, method="first") <= 2
+
+
+def live_flags(players: pd.DataFrame) -> pd.DataFrame:
+    """`FadeFlag` and `MatchupBottom4` for a live slate's signal rows (`signals.build_signals`' players):
+    the same two definitions `attach_signal_flags` reads from a week's archive, so a flag means the same on
+    a live slate and in the weeks the residual was fitted on."""
+    has = (
+        _tokens(players["Edge"].fillna(""))
+        if "Edge" in players.columns
+        else pd.Series([()] * len(players), index=players.index)
+    )
+    group = players["MatchupGroup"].fillna("") if "MatchupGroup" in players.columns else ""
+    return pd.DataFrame(
+        {
+            calibration.FADE_COLUMN: has.map(lambda parts: "FADE↓" in parts).astype(bool),
+            calibration.MATCHUP_COLUMN: ((group == "bottom") & matchup_top(players)).astype(bool),
+        },
+        index=players.index,
+    )
 
 
 def _tokens(edge: pd.Series) -> pd.Series:
@@ -287,6 +310,41 @@ def signal_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
         f"{BASELINE_PREFIX}{pos}": (frame["Position"] == pos) & ~flagged for pos in BASELINE_POSITIONS
     }
     return {**groups, **baselines}
+
+
+def attach_signal_flags(
+    scored: pd.DataFrame, season: int, r6_flags: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """`scored` with the two flags the CalPts residual step reads (`calibration.FADE_COLUMN` and
+    `MATCHUP_COLUMN`): whether FADE↓ was on the player's Edge chips, and whether he was in the bottom-4
+    matchup group and his team's top 2 at his position, as the week's own archive said BEFORE his kickoff
+    (`evaluation_frame`'s join, the flags the signal table scores). A row with no archive is False. Rows are
+    never dropped or reordered."""
+    out = scored.copy()
+    fade_col, matchup_col = calibration.FADE_COLUMN, calibration.MATCHUP_COLUMN
+    out[fade_col] = False
+    out[matchup_col] = False
+    seasons = pd.to_numeric(out["season"], errors="coerce") if "season" in out.columns else None
+    mine = out if seasons is None else out[seasons == season]
+    frame = evaluation_frame(mine, season, r6_flags)
+    if frame.empty:
+        return out
+    masks = signal_masks(frame)
+    flagged = pd.DataFrame(
+        {
+            "week": frame["week"].to_numpy(),
+            "Id": frame["Id"].to_numpy(),
+            fade_col: masks["FADE↓"].to_numpy(),
+            matchup_col: masks["Matchup bottom 4"].to_numpy(),
+        }
+    ).drop_duplicates(["week", "Id"])
+    keys = pd.MultiIndex.from_frame(out[["week", "Id"]])
+    lookup = flagged.set_index(["week", "Id"])
+    for column in (fade_col, matchup_col):
+        out[column] = (
+            pd.Series(keys.map(lookup[column].to_dict()), index=out.index).fillna(False).astype(bool)
+        )
+    return out
 
 
 def signal_report(frame: pd.DataFrame) -> pd.DataFrame:

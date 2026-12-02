@@ -45,7 +45,6 @@ from dfs.contests import standings as st
 from dfs.kickoff import format_et, parse_kickoff
 from dfs.player_join import normalize_name, normalize_team
 from dfs.sim import marginal
-from dfs.sim.field import build_field
 from dfs.sim.shape_table import default_lookup
 from dfs.sim.simulate import (
     PlayerSpec,
@@ -578,10 +577,9 @@ def projected_lines(
     """Today's lines (the field mean from TFFB's `Own%` through the config's curves, plus the offsets,
     `sim.field`) on `draws`: every player of the field model is in the draws, so there is no tail to
     approximate. `lines` is the config's `[sim.lines]`. Raises ValueError when no ownership is published."""
-    own = sim_inputs.ownership_by_name(edge)
-    model = build_field(
+    model = sim_inputs.slate_field(  # the double-up weights read CashOwn where published, else TFFB's Own%
         specs.values(),
-        own,
+        edge,
         cash_offset=lines.double_up_offset,
         top_offset=lines.gpp_top1_offset,
         cash_curve=lines.double_up_own_curve,

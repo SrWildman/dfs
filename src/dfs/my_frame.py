@@ -9,7 +9,9 @@ suggest` and `--iterate`, `lineups late-swap`, the simulator's field and odds, c
   The copy carries it in a `MyPts` column and in the projection columns the builders read (`CalPts`, and the
   run's own metric), so nothing downstream needs to know the difference.
 - **Own%** of an overridden player is his typed share (`40%` is 0.40). The field model, the duplicate
-  estimates, chalk watch and the Lineups meter all read it from this column.
+  estimates, chalk watch and the Lineups meter all read it from this column. **CashOwn** (the double-up
+  field's own ownership model, `field_own`) takes the same typed share, where the slate has one, so the typed
+  value wins in the double-up field too, not only in the GPP one.
 
 The copy is never saved: `data/current/edge.csv`, EdgeRaw and Model Check keep the raw numbers, so the
 projection track record scores the model, not Sam's opinion of it."""
@@ -142,11 +144,19 @@ def apply(
             )
         else:
             mine["Own%"] = own
+            cash_published = False
+            if (
+                "CashOwn" in mine.columns
+            ):  # only where CashOwn is built: one typed cell must not start a field
+                mine["CashOwn"] = pd.to_numeric(mine["CashOwn"], errors="coerce")
+                cash_published = bool((mine["CashOwn"] > 0).any())
             for name, share in ownership.items():
                 rows = mine["Name"].astype(str) == name
                 if not rows.any():
                     frame.notes.append(f"Ownership: {name} is not on the slate")
                     continue
                 mine.loc[rows, "Own%"] = share
+                if cash_published:  # the double-up field reads CashOwn: his typed share wins there too
+                    mine.loc[rows, "CashOwn"] = share
                 frame.ownership[name] = share
     return frame

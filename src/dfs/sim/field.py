@@ -36,6 +36,11 @@ from dfs.sim import marginal
 if TYPE_CHECKING:  # simulate.py imports this module; only the type is needed here
     from dfs.sim.simulate import PlayerSpec
 
+# Where the double-up (cash) weights came from: TFFB's projected Own% (through the config's curve, empty = as
+# is) or `CashOwn`, which is already a double-up ownership (the role the curve plays) and so takes no curve.
+CASH_FROM_TFFB = "tffb"
+CASH_FROM_CASHOWN = "cashown"
+
 LINEUP_SIZE = 9.0  # ownership sums to one lineup's worth: nine players
 DEFAULT_COVERAGE = 0.95  # the simulated field players hold at least this share of the total ownership
 EXPECTATION_GRID = 400  # midpoints of the probability axis used for a tail player's expected points
@@ -59,6 +64,7 @@ class FieldModel:
     cash_offset: float
     top_offset: float
     coverage: float = DEFAULT_COVERAGE
+    cash_source: str = CASH_FROM_TFFB  # `CASH_FROM_*`: whose ownership the cash weights are
 
     @property
     def cover_players(self) -> list[PlayerSpec]:
@@ -146,19 +152,41 @@ def build_field(
     cash_curve: Curve = (),
     top_curve: Curve = (),
     coverage: float = DEFAULT_COVERAGE,
+    cash_own: Mapping[str, object] | None = None,
 ) -> FieldModel | None:
     """The field for `specs` (every player the simulator can rate) given `own` (name -> projected share).
 
     Only players with a spec AND a positive ownership are in it; the weights are normalised over those, so
     ownership on a player the simulator cannot rate is dropped, not guessed. Returns None when no ownership is
     published (the caller falls back to fixed lines and says so). Players are ordered by name, so the model
-    does not depend on the order `specs` came in."""
+    does not depend on the order `specs` came in.
+
+    `cash_own` (name -> `CashOwn`, optional) is the double-up field's own ownership model: when it holds any
+    positive share the cash weights are built from it, with NO `cash_curve` (it is already a double-up
+    ownership, so the curve would convert it twice), and a player it gives no share (listed out, say) has no
+    cash weight. The GPP weights always come from `own`. Without `cash_own` (or with an empty one) nothing
+    changes: the cash weights are `own` through `cash_curve`."""
     shares = clean_ownership(own)
-    rated = sorted({s.id: s for s in specs if shares.get(s.id, 0.0) > 0}.values(), key=lambda s: s.id)
+    cash_shares = clean_ownership(cash_own) if cash_own is not None else {}
+    use_cash = any(v > 0 for v in cash_shares.values())
+    rated = sorted(
+        {
+            s.id: s
+            for s in specs
+            if shares.get(s.id, 0.0) > 0 or (use_cash and cash_shares.get(s.id, 0.0) > 0)
+        }.values(),
+        key=lambda s: s.id,
+    )
     if not rated:
         return None
-    raw = np.array([shares[s.id] for s in rated])
-    cash_w, top_w = field_weights(raw, cash_curve), field_weights(raw, top_curve)
+    raw = np.array([shares.get(s.id, 0.0) for s in rated])
+    top_w = field_weights(raw, top_curve) if raw.sum() > 0 else np.zeros(len(rated))
+    if use_cash:
+        cash_w = field_weights(np.array([cash_shares.get(s.id, 0.0) for s in rated]))
+        if not top_w.sum() > 0:
+            top_w = cash_w.copy()
+    else:
+        cash_w = field_weights(raw, cash_curve)
     cover = sorted(set(cover_indices(cash_w, coverage)) | set(cover_indices(top_w, coverage)))
     return FieldModel(
         players=tuple(rated),
@@ -168,6 +196,7 @@ def build_field(
         cash_offset=float(cash_offset),
         top_offset=float(top_offset),
         coverage=coverage,
+        cash_source=CASH_FROM_CASHOWN if use_cash else CASH_FROM_TFFB,
     )
 
 

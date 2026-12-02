@@ -694,8 +694,9 @@ cash builds. Against a line that moves with the field the lineup that wins is th
 
 **The method** (`field.py`, `simulate_lineups(..., field=...)`; pure functions, deterministic under the seed):
 
-1. **Weights.** Each player's projected ownership (EdgeRaw's `Own%`, a fraction) goes through the optional
-   per-contest-type curve (below) and is normalised to sum to **9**, one lineup's worth. Only players the simulator
+1. **Weights.** Each player's projected ownership (EdgeRaw's `Own%`, a fraction; for the double-up field `CashOwn`
+   where it is published, see "The double-up field is built from `CashOwn`") goes through the optional
+   per-contest-type curve (below; not for `CashOwn`) and is normalised to sum to **9**, one lineup's worth. Only players the simulator
    can rate (a projection) and that have an ownership number are in the field; ownership on a player it cannot rate
    is dropped before normalising, never guessed.
 2. **The simulated set** is the union of the lineups' players and the **top-owned players, enough to cover at least
@@ -1985,6 +1986,51 @@ today's and the note says so.
 
 Code: `du_line.py` (pure: `lines`, `cash_probability`, `fit`; the saved calibration), `du_line_retro.py` (the retro,
 `calibrated_value`, `refresh_summary`); tests `tests/sim/test_du_line.py`, `tests/test_sim_lines.py`.
+
+## The double-up field is built from `CashOwn` (model-use round, 2026-12-02)
+
+**What changed.** The double-up (cash) field (the field mean behind Cash %, the cash line the builds and late swap
+rank on, the cash duplicate estimate and the cash chalk warning) was TFFB's projected `Own%`. It is now `CashOwn`
+(`field_own.py`: the same softmax model, fitted on the weeks before, on his double-ups' real %Drafted) wherever it is
+published; `Own%` stands in where it is blank, and always on a small slate (`CashOwn` is fitted on main slates). The
+GPP weights, the Top 1% line and every GPP number are untouched. `[sim.lines] cash_own_field = false` puts TFFB back.
+
+- **No second conversion.** `CashOwn` already IS a double-up ownership (it plays the role of
+  `dups.DOUBLE_UP_OWN_CURVE`), so `build_field(cash_own=...)` takes no `double_up_own_curve` and
+  `lineup_suggest.cash_dup_shares` does not push it through `dups.double_up_shares`. A TFFB-built field still does,
+  exactly as before.
+- **The basis is said wherever it is printed:** "double-up field: CashOwn", "double-up field: TFFB own (CashOwn not
+  built)" (Own% only, or no CashOwn yet), "... (small slate: ...)" or "... ([sim.lines] cash_own_field is off)"
+  (`SimLines.note`, `.cash_basis`, `.status`, the Cash % header note, the Suggested status line).
+- **A calibrated offset belongs to one field.** `du_line.json` now records the field it was fitted on
+  (`OffsetCalibration.field`, an old file reads as `tffb`); `calibrated_cash_offset` and the Default cash lineup's
+  band ignore an offset fitted on the other field and say "run `dfs research refresh`". `dfs research refresh` refits it
+  on the CashOwn field (the retro simulates against `resolve_lines`' own field).
+- **Sam's typed `Ownership` line wins in both fields** (`my_frame.apply` writes his share to `CashOwn` too, but only
+  where CashOwn is already published: one typed cell never starts a field).
+
+**Evidence** (`du_line_retro` run twice on the same lineups, draws and weeks: the field from TFFB `Own%` against a
+walk-forward `CashOwn`, refitted on the weeks before each week; Weeks 2, 4-9, 11 and 12; there is no Week 10 and Week 3
+has no double-up standings; Week 2 has no earlier week to fit on, so both arms use TFFB there; 5,495 lineups, 180 cash builds,
+simulated 5,000 draws; offsets calibrated on the other weeks, as the shown number is):
+
+| | TFFB, field + 0.6 | CashOwn, field + 0.6 | TFFB, calibrated (+9.5) | CashOwn, calibrated (+1.0) |
+|---|---|---|---|---|
+| Real double-up line minus the line's median: mean error | -9.15 | -1.55 | -0.08 | -1.15 |
+| ... mean absolute error | 16.74 | 15.61 | 16.12 | 15.55 |
+| ... RMSE | 21.68 | 18.96 | 19.88 | 18.93 |
+| Cash % shown / cashed, all lineups | 50.3% / 36.9% (+14.2) | 38.7% / 36.9% (+3.0) | 36.0% (-0.1) | 38.1% (+2.5) |
+| ... his cash builds (n 180) | 70.0% / 50.0% (+20.0) | 56.9% / 50.0% (+6.9) | 54.5% (+4.5) | 56.2% (+6.2) |
+| Brier, all lineups | 0.2511 | 0.2301 | 0.2337 | 0.2302 |
+
+The calibrated line is closer to the real one in 7 of 8 weeks with CashOwn (+1.7 points, SE 1.5: within noise); the
+uncalibrated line, which is what builds and late swap rank on, moves from 9 points low to 1.6 low, and its Cash %
+from 14 points high to 3. The same check without a simulator (`model_use.cash_line_gains`: the field mean on the REAL
+points plus each source's own average gap to the real line over the weeks before) gives a line error of **8.1 vs 15.1**
+over Weeks 6-12 (better in 5 of 6; Weeks 4 and 5 have too few earlier weeks to learn a gap from). Not proven by the scorecards' 2 SE bar
+(the ownership scorecard has CashOwn against the double-up curve at +0.0029 a week, SE 0.0026), and the herd still
+decides weeks like 4 and 11 (line errors of 15-41 points); this ships because it is no worse on the line and better on
+calibration, which was the bar set for it, and the close report now says each week whether it still is.
 
 ## Plan S: three checks from the tool comparison (2026-11-09)
 

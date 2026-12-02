@@ -30,6 +30,14 @@ training rows (a week counts when the source rated at least `SHADOW_MIN_ROWS_PER
 byte-identical to a table that does not have the column at all (`tests/test_calibration.py` asserts it).
 Once active it goes through steps 2-4 like every other source.
 
+**Residual signals** (optional, `[calibration] residual_signals`, default none). Two flags keep missing in the
+same direction against CalPts: FADE↓ players (about -2.4 points) and the bottom-4 matchup group (about -1.0),
+and the top and bottom fifths of ValAdj (+1.1 / -1.6). `fit_residual` learns a points offset per flag from the
+weeks before the target week only, on each earlier week's OWN out-of-sample CalPts (the one its week really
+had), jointly (a ridge regression on the flags, `RESIDUAL_SHRINK_K` pseudo-rows pulling each offset toward
+0, so overlapping flags are not counted twice), then holds each offset to its measured sign and size
+(`RESIDUAL_BOUNDS`). With nothing switched on, CalPts is byte-identical (`tests/test_calibration.py`).
+
 **No lookahead, ever.** `fit` takes the scored table and `before_week`, and uses only weeks
 strictly before it, rosterable pool, `Status == "scored"`. Week 1 has no history, so its `CalPts`
 is `AggPts` exactly. `tests/test_calibration.py` changes a week's actuals and asserts nothing in
@@ -43,6 +51,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from dataclasses import replace as dataclasses_replace
 
 import numpy as np
 import pandas as pd
@@ -190,6 +199,7 @@ class Calibration:
     weight_rows: dict[str, int] = field(default_factory=dict)
     train_rows: int = 0
     weeks: tuple[int, ...] = ()
+    residual: Residual | None = None  # the optional residual step (`fit(residual_signals=...)`), else None
 
     @property
     def is_empty(self) -> bool:
@@ -226,10 +236,12 @@ def fit(
     season: int | None = None,
     sources: tuple[str, ...] = CAL_SOURCES,
     shadow: ShadowPolicy | None = None,
+    residual_signals: tuple[str, ...] = (),
 ) -> Calibration:
     """Learn the cell biases and the position weights from weeks `< before_week` only. A shadow source
     (see `ShadowPolicy`) is left out until it has enough scored weeks; a source that is out takes no part
-    in any of the maths below, so its column cannot move a single weight or bias."""
+    in any of the maths below, so its column cannot move a single weight or bias. `residual_signals` (default
+    none: CalPts is as it always was) adds the residual step, `fit_residual`."""
     train = training_rows(scored, before_week, season)
     sources = resolve_sources(train, sources, shadow or DEFAULT_SHADOW)
     sources = tuple(s for s in sources if train.empty or s in train.columns)
@@ -271,6 +283,18 @@ def fit(
         total = sum(inverse.values())
         weights[position] = {s: blended_weight(inverse[s] / total, equal, n) for s in sources}
 
+    residual = (
+        fit_residual(
+            scored,
+            before_week=before_week,
+            season=season,
+            signals=residual_signals,
+            sources=sources,
+            shadow=shadow,
+        )
+        if residual_signals
+        else None
+    )
     return Calibration(
         sources=tuple(sources),
         bias=bias,
@@ -279,6 +303,7 @@ def fit(
         weight_rows=weight_rows,
         train_rows=len(train),
         weeks=tuple(sorted(int(w) for w in train["week"].unique())),
+        residual=residual,
     )
 
 
@@ -323,7 +348,187 @@ def predict(frame: pd.DataFrame, calibration: Calibration) -> pd.Series:
         agg = pd.to_numeric(frame["AggPts"], errors="coerce")
         use = frame["Position"].isin(AGGPTS_POSITIONS) & agg.notna()
         value = value.where(~use, agg)
-    return value.round(CAL_DECIMALS)
+    return apply_residual(frame, value.round(CAL_DECIMALS), calibration.residual)
+
+
+# ---------------------------------------------------------------------------------------------
+# Residual signals: measured misses CalPts does not correct for (optional, default off)
+# ---------------------------------------------------------------------------------------------
+
+RESIDUAL_FADE, RESIDUAL_MATCHUP, RESIDUAL_VALADJ = "fade", "matchup", "valadj"
+RESIDUAL_SIGNALS = (RESIDUAL_FADE, RESIDUAL_MATCHUP, RESIDUAL_VALADJ)
+# The terms (one points offset each) a signal contributes.
+RESIDUAL_TERMS: dict[str, tuple[str, ...]] = {
+    RESIDUAL_FADE: ("fade",),
+    RESIDUAL_MATCHUP: ("matchup",),
+    RESIDUAL_VALADJ: ("valadj_top", "valadj_bottom"),
+}
+FADE_COLUMN = "FadeFlag"  # FADE↓ was on the player's Edge chips when the week's signals were built
+MATCHUP_COLUMN = "MatchupBottom4"  # in the bottom 4 matchup group, and in his team's top 2 at his position
+VALADJ_FIFTH = 0.2  # ValAdj's top and bottom fifths within position and week
+# Each offset is held to the sign and size it was measured at (DK points against CalPts, Dec 2: FADE↓ -2.4
+# (n 57), bottom-4 matchup -1.0 (n 259), ValAdj top fifth +1.13 and bottom fifth -1.55): a shrunk mean that
+# came out the other way, or bigger, is held at 0 or at the measured size.
+RESIDUAL_BOUNDS: dict[str, tuple[float, float]] = {
+    "fade": (-2.4, 0.0),
+    "matchup": (-1.0, 0.0),
+    "valadj_top": (0.0, 1.13),
+    "valadj_bottom": (-1.55, 0.0),
+}
+RESIDUAL_LABELS = {
+    "fade": "FADE history",
+    "matchup": "bottom-4 matchup",
+    "valadj_top": "ValAdj top fifth",
+    "valadj_bottom": "ValAdj bottom fifth",
+}
+RESIDUAL_SHRINK_K = CAL_SHRINK_K  # pseudo-rows pulling each offset toward 0, as for the cell biases
+RESIDUAL_MIN_MOVE = 0.5  # a player moved this far by the step gets its reason in the hover text
+
+
+@dataclass(frozen=True)
+class Residual:
+    """What `fit_residual` learned: per term, the shrunk and bounded offset, the flagged rows behind it and
+    the raw mean miss of those rows (CalPts's own out-of-sample miss, actual minus CalPts)."""
+
+    signals: tuple[str, ...] = ()
+    offsets: dict[str, float] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    raw: dict[str, float] = field(default_factory=dict)
+    weeks: tuple[int, ...] = ()
+
+    @property
+    def active(self) -> bool:
+        return any(abs(v) > 0 for v in self.offsets.values())
+
+
+def configured_residual() -> tuple[str, ...]:
+    """`[calibration] residual_signals` from `config.toml`: none when there is no usable config (tests, a
+    fresh checkout) or none are switched on."""
+    from dfs.config import ConfigError, load_config
+
+    try:
+        return tuple(load_config().calibration.residual_signals)
+    except (ConfigError, AttributeError):
+        return ()
+
+
+def term_flags(frame: pd.DataFrame, terms: tuple[str, ...] | list[str]) -> pd.DataFrame:
+    """One bool column per term: which rows the flag marks. FADE↓ and the matchup read their own columns
+    (False without one); the ValAdj fifths are ranked within week (when the frame has one) and position
+    among the rosterable pool, so a live slate and a scored week mean the same thing."""
+    out = pd.DataFrame(index=frame.index)
+    for term in terms:
+        if term == "fade":
+            out[term] = _flag(frame, FADE_COLUMN)
+        elif term == "matchup":
+            out[term] = _flag(frame, MATCHUP_COLUMN)
+        elif term in ("valadj_top", "valadj_bottom"):
+            out[term] = _valadj_fifth(frame, top=term == "valadj_top")
+        else:
+            raise ValueError(f"unknown residual term {term!r}")
+    return out
+
+
+def _flag(frame: pd.DataFrame, column: str) -> pd.Series:
+    if column not in frame.columns:
+        return pd.Series(False, index=frame.index)
+    return frame[column].fillna(False).astype(bool)
+
+
+VALADJ_COLUMNS = {"valadj_top": "ValAdjTop", "valadj_bottom": "ValAdjBottom"}  # precomputed on a live slate
+
+
+def _valadj_fifth(frame: pd.DataFrame, *, top: bool) -> pd.Series:
+    precomputed = VALADJ_COLUMNS["valadj_top" if top else "valadj_bottom"]
+    if precomputed in frame.columns:
+        return _flag(frame, precomputed)
+    if "ValAdj" not in frame.columns or "Position" not in frame.columns:
+        return pd.Series(False, index=frame.index)
+    valadj = pd.to_numeric(frame["ValAdj"], errors="coerce")
+    pool = frame["RosterablePool"].astype(bool) if "RosterablePool" in frame.columns else True
+    valid = valadj.notna() & pool
+    keys = [frame["Position"]] + ([pd.to_numeric(frame["week"], errors="coerce")] if "week" in frame else [])
+    pct = valadj.where(valid).groupby(keys).rank(pct=True, method="first")
+    return (pct > 1.0 - VALADJ_FIFTH) if top else (pct <= VALADJ_FIFTH)
+
+
+def fit_residual(
+    scored: pd.DataFrame,
+    *,
+    before_week: int,
+    season: int | None = None,
+    signals: tuple[str, ...] = (),
+    sources: tuple[str, ...] = CAL_SOURCES,
+    shadow: ShadowPolicy | None = None,
+) -> Residual:
+    """The offsets from weeks strictly BEFORE `before_week`, on each of those weeks' own out-of-sample CalPts
+    (fitted on the weeks before it, the CalPts that week really had; week 1 has none and is left out).
+
+    Jointly: a ridge regression of (actual - CalPts) on the flags of every term the signals name, the ridge
+    `RESIDUAL_SHRINK_K` (the cell biases' own shrinkage), so one flag's offset is what is left after the
+    others', and with no overlap it is exactly sum / (n + K). Each offset is then held to `RESIDUAL_BOUNDS`.
+    No lookahead: nothing at or after `before_week` is read."""
+    terms = tuple(t for s in signals for t in RESIDUAL_TERMS[s])
+    if not terms:
+        return Residual()
+    train = training_rows(scored, before_week, season)
+    pieces = []
+    for week in sorted(int(w) for w in pd.to_numeric(train["week"], errors="coerce").dropna().unique()):
+        fitted = fit(scored, before_week=week, season=season, sources=sources, shadow=shadow)
+        if fitted.is_empty:
+            continue
+        part = train[pd.to_numeric(train["week"], errors="coerce") == week].copy()
+        part["_plain"] = predict(part, fitted)
+        pieces.append(part)
+    if not pieces:
+        return Residual(signals=tuple(signals))
+    data = pd.concat(pieces, ignore_index=True)
+    miss = pd.to_numeric(data["DkActual"], errors="coerce") - data["_plain"]
+    keep = miss.notna()
+    data, miss = data[keep], miss[keep]
+    x = term_flags(data, terms).astype(float)
+    n = x.sum()
+    gram = x.T.to_numpy() @ x.to_numpy() + RESIDUAL_SHRINK_K * np.eye(len(terms))
+    beta = np.linalg.solve(gram, x.T.to_numpy() @ miss.to_numpy())
+    offsets = {}
+    for term, value in zip(terms, beta, strict=True):
+        low, high = RESIDUAL_BOUNDS[term]
+        offsets[term] = float(min(max(value, low), high))
+    return Residual(
+        signals=tuple(signals),
+        offsets=offsets,
+        counts={t: int(n[t]) for t in terms},
+        raw={t: float(miss[x[t] > 0].mean()) for t in terms if n[t] > 0},
+        weeks=tuple(sorted(int(w) for w in pd.to_numeric(data["week"], errors="coerce").unique())),
+    )
+
+
+def residual_adjustment(frame: pd.DataFrame, residual: Residual | None) -> pd.Series:
+    """The points each row moves by (0 where no flag is on or the step is off)."""
+    if residual is None or not residual.active:
+        return pd.Series(0.0, index=frame.index)
+    flags = term_flags(frame, list(residual.offsets))
+    shift = pd.Series(0.0, index=frame.index)
+    for term, offset in residual.offsets.items():
+        shift = shift + flags[term].astype(float) * offset
+    return shift
+
+
+def apply_residual(frame: pd.DataFrame, plain: pd.Series, residual: Residual | None) -> pd.Series:
+    """`plain` CalPts moved by the residual step, never below 0, rounded as CalPts is; a row with no CalPts
+    stays NaN. `plain` itself when the step is off."""
+    if residual is None or not residual.active:
+        return plain
+    return (plain + residual_adjustment(frame, residual)).clip(lower=0.0).round(CAL_DECIMALS)
+
+
+def residual_reasons(row: pd.Series, residual: Residual | None) -> list[tuple[str, float]]:
+    """`[(label, points)]` for the flags on one player, strongest first: what the hover text names."""
+    if residual is None or not residual.active:
+        return []
+    flags = term_flags(row.to_frame().T, list(residual.offsets)).iloc[0]
+    out = [(RESIDUAL_LABELS[t], o) for t, o in residual.offsets.items() if flags[t] and o != 0]
+    return sorted(out, key=lambda r: -abs(r[1]))
 
 
 @dataclass(frozen=True)
@@ -343,6 +548,10 @@ class GapExplanation:
     higher: tuple[str, ...]  # of those, the ones above TFFB
     lower: tuple[str, ...]
     missing: tuple[str, ...]  # sources he lacks (TFFB included, in which case there is no gap to explain)
+    # The residual step's part of the gap (points) and why, as `(label, points)`; 0 and () with it off. `bias`
+    # and `sources` still add up to the rest of the gap.
+    residual: float = 0.0
+    residual_reasons: tuple[tuple[str, float], ...] = ()
 
 
 def explain_gap(row: pd.Series, fitted: Calibration | None) -> GapExplanation | None:
@@ -370,9 +579,11 @@ def explain_gap(row: pd.Series, fitted: Calibration | None) -> GapExplanation | 
     lower = tuple(SOURCE_LABELS[s] for s in others if values[s] < tffb)
     missing = tuple(SOURCE_LABELS[s] for s in fitted.sources if s not in present)
     gap = float(cal - tffb)
+    reasons = residual_reasons(row, fitted.residual)
+    moved = round(sum(points for _, points in reasons), 1)
     return GapExplanation(
         bias=round(bias, 1) if fitted.train_rows else 0.0,
-        sources=round(gap - (round(bias, 1) if fitted.train_rows else 0.0), 1),
+        sources=round(gap - (round(bias, 1) if fitted.train_rows else 0.0) - moved, 1),
         n=n,
         raw_bias=raw,
         cell=cell,
@@ -380,6 +591,9 @@ def explain_gap(row: pd.Series, fitted: Calibration | None) -> GapExplanation | 
         higher=higher,
         lower=lower,
         missing=missing,
+        residual=moved,
+        # named only when the step moved him `RESIDUAL_MIN_MOVE` or more: a smaller move is not worth a line
+        residual_reasons=tuple(reasons) if abs(moved) >= RESIDUAL_MIN_MOVE else (),
     )
 
 
@@ -390,16 +604,28 @@ def calpts_for_week(
     season: int | None = None,
     sources: tuple[str, ...] = CAL_SOURCES,
     shadow: ShadowPolicy | None = None,
+    residual_signals: tuple[str, ...] = (),
 ) -> tuple[pd.DataFrame, Calibration]:
-    """The week's own rows with a `CalPts` column, fit only on weeks before it."""
+    """The week's own rows with a `CalPts` column, fit only on weeks before it. `residual_signals` (default
+    none) adds the residual step (flags `FadeFlag` / `MatchupBottom4` on `scored`, `fit_residual`); the plain
+    CalPts is then kept in `CalPtsPlain`."""
     rows = scored[pd.to_numeric(scored["week"], errors="coerce") == week].copy()
     if season is not None and "season" in rows.columns:
         rows = rows[rows["season"] == season].copy()
-    calibration = fit(scored, before_week=week, season=season, sources=sources, shadow=shadow)
+    calibration = fit(
+        scored,
+        before_week=week,
+        season=season,
+        sources=sources,
+        shadow=shadow,
+        residual_signals=residual_signals,
+    )
     if rows.empty:
         rows["CalPts"] = pd.Series(dtype=float)
         return rows, calibration
     rows["CalPts"] = predict(rows, calibration)
+    if calibration.residual is not None:
+        rows["CalPtsPlain"] = predict(rows, dataclasses_replace(calibration, residual=None))
     return rows, calibration
 
 

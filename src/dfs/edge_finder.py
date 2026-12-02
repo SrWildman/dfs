@@ -22,6 +22,7 @@ Sleeper / FantasyPros blend, and UM is scored only in Model Check.)
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -173,14 +174,22 @@ def _enrich(
     )
 
     with perf.phase("edge finder: CalPts"):
+        residual_signals = (
+            calibration.configured_residual()
+        )  # `[calibration] residual_signals`: none by default
+        if residual_signals:  # the flags the step is fitted on come from the weeks' own signal archives
+            scored = results_signals.attach_signal_flags(scored, ctx.season)
         fitted = calibration.fit(
             scored,
             before_week=ctx.week,
             season=ctx.season,
             sources=calibration.CAL_SOURCES,
             shadow=calibration.configured_shadow(),
+            residual_signals=residual_signals,
         )
-        df["CalPts"] = calibration.predict(df, fitted)
+        # The plain CalPts first: the signals below (and the archive) are built on it, and the residual step
+        # moves it only once they say who is flagged (`_moved_players`).
+        df["CalPts"] = calibration.predict(df, replace(fitted, residual=None))
 
     r6_features = _r6_features(ctx, notes)
     r6_tokens = _r6_tokens(df, r6_features)
@@ -199,9 +208,8 @@ def _enrich(
             projection_snapshots=proj_snaps,
             r6_tokens=r6_tokens,
         )
-    extras = output.players.set_index("Id")[
-        [c for c in EDGE_FINDER_VALUE_COLUMNS if c in output.players.columns]
-    ]
+    shown = _moved_players(output.players, frame, df, fitted)  # CalPts moved by the residual step, if on
+    extras = shown.set_index("Id")[[c for c in EDGE_FINDER_VALUE_COLUMNS if c in shown.columns]]
     enriched = attach_edge_finder_columns(frame, extras)
     for column in EDGE_SOURCE_COLUMNS:  # the shadow sources' own projections, from the frame built above
         if column in df.columns:
@@ -225,9 +233,35 @@ def _enrich(
         log.warning("Opportunity and per-player columns skipped: %s", e)
 
     if write:
-        _write_outputs(output, ctx, now, fitted, data, df, notes, join, enriched, proj_snaps)
+        _write_outputs(output, ctx, now, fitted, data, df, notes, join, enriched, proj_snaps, shown)
         _save_r6_features(r6_features, ctx)
     return enriched
+
+
+def _moved_players(
+    players: pd.DataFrame, frame: pd.DataFrame, df: pd.DataFrame, fitted: calibration.Calibration
+) -> pd.DataFrame:
+    """The signal players with the CalPts residual step applied (`calibration.apply_residual`): CalPts moved,
+    the plain one kept in `CalPtsPlain`, and the flags it read (`FadeFlag`, `MatchupBottom4`, `ValAdjTop`,
+    `ValAdjBottom`) beside it so the Edge Finder tab can say why. `players` unchanged when the step is off."""
+    residual = fitted.residual
+    if residual is None or not residual.active:
+        return players
+    out = players.join(results_signals.live_flags(players))
+    if "ValAdj" in frame.columns:
+        out["ValAdj"] = out["Id"].map(frame.drop_duplicates("Id").set_index("Id")["ValAdj"])
+    if "RosterablePool" in df.columns:
+        out["RosterablePool"] = (
+            out["Id"]
+            .map(df.drop_duplicates("Id").set_index("Id")["RosterablePool"])
+            .fillna(False)
+            .astype(bool)
+        )
+    fifths = calibration.term_flags(out, ["valadj_top", "valadj_bottom"])
+    out["ValAdjTop"], out["ValAdjBottom"] = fifths["valadj_top"], fifths["valadj_bottom"]
+    out["CalPtsPlain"] = out["CalPts"]
+    out["CalPts"] = calibration.apply_residual(out, out["CalPtsPlain"], residual)
+    return out.drop(columns=["ValAdj", "RosterablePool"], errors="ignore")
 
 
 def _attach_one_place(
@@ -320,12 +354,15 @@ def _write_outputs(
     join,  # noqa: ANN001 - JoinResult | None
     enriched: pd.DataFrame,
     proj_snaps: list[tuple[str, pd.DataFrame]],
+    shown: pd.DataFrame | None = None,
 ) -> None:
-    """The signals archive (`data/signals/`) and the tab's source tables (`data/current/edge_finder/`)."""
+    """The signals archive (`data/signals/`) and the tab's source tables (`data/current/edge_finder/`). The
+    archive keeps the plain CalPts the signals were built on (the signal table scores the flags against it);
+    the tab's players are `shown`, with the residual step's move and flags."""
     signals_data.write_archive(output.players, ctx.season, ctx.week, now)
     output_dir().mkdir(parents=True, exist_ok=True)
     source_cols = [c for c in SOURCE_PROJECTION_COLUMNS if c in df.columns]
-    players = output.players.drop(columns=source_cols, errors="ignore")
+    players = (shown if shown is not None else output.players).drop(columns=source_cols, errors="ignore")
     if source_cols:  # the tab splits CalPts - ProjPts by source, so it needs each source's own projection
         players = players.merge(df[["Id", *source_cols]].drop_duplicates("Id"), on="Id", how="left")
     players.to_csv(output_dir() / PLAYERS_FILE, index=False)

@@ -175,6 +175,7 @@ class WeekDraws:
     field_mean: np.ndarray
     herd: np.ndarray | None
     offset: float
+    cash_source: str = "tffb"  # whose ownership the double-up field was built from (`field.CASH_FROM_*`)
 
 
 def simulate_week(
@@ -214,6 +215,7 @@ def simulate_week(
         field_mean=result.cash_lines - offset,
         herd=scores[:, -1] if has_herd else None,
         offset=offset,
+        cash_source=lines.field.cash_source,
     )
 
 
@@ -292,12 +294,15 @@ class Retro:
     offsets: dict[int, dict[str, float]]
     final_offset: float = float("nan")  # the offset calibrated on EVERY week (what the display switch uses)
     calibration_weeks: tuple[int, ...] = ()  # the weeks with real double-up lineups behind it
+    final_source: str = (
+        "tffb"  # the double-up field the latest week was simulated against (the offset's basis)
+    )
     entries: pd.DataFrame | None = None  # the calibration set's rows (weighted by entries), each fold's p
 
 
 # Each simulated week is kept (`data/research/du_line/weeks/`, gitignored), so the weekly refresh only
 # simulates the week just closed. Bump the version when anything that feeds a week's draws changes.
-WEEK_CACHE_VERSION = 4  # 4: common random numbers (draws keyed by game, the slate as the universe)
+WEEK_CACHE_VERSION = 5  # 5: the double-up field may be CashOwn (4: common random numbers)
 
 
 def _week_cache_path(week: int, n_sims: int, seed: int) -> Path:
@@ -316,6 +321,7 @@ def save_week(path: Path, frame: pd.DataFrame, draws: WeekDraws) -> None:
         "field_mean": np.asarray(draws.field_mean, dtype=float),
         "herd": None if draws.herd is None else np.asarray(draws.herd, dtype=float),
         "offset": float(draws.offset),
+        "cash_source": draws.cash_source,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as fh:
@@ -327,7 +333,14 @@ def load_week(path: Path) -> tuple[pd.DataFrame, WeekDraws]:
 
     with open(path, "rb") as fh:
         d = pickle.load(fh)  # noqa: S301 - our own file under data/
-    draws = WeekDraws([tuple(k) for k in d["kept"]], d["scores"], d["field_mean"], d["herd"], d["offset"])
+    draws = WeekDraws(
+        [tuple(k) for k in d["kept"]],
+        d["scores"],
+        d["field_mean"],
+        d["herd"],
+        d["offset"],
+        d.get("cash_source", "tffb"),
+    )
     return d["frame"], draws
 
 
@@ -449,6 +462,7 @@ def run(
         offsets,
         final_offset=final,
         calibration_weeks=calibration_weeks,
+        final_source=simulated[max(simulated)][1].cash_source if simulated else "tffb",
         entries=every[every["set"] == CALIBRATION_SET].reset_index(drop=True),
     )
 
@@ -605,6 +619,7 @@ def refresh_summary(season: int, through: int) -> dict:
             passes=passes,
             z=pair_brier.z,
             fitted=date.today().isoformat(),
+            field=retro.final_source,
         )
     )
     table = calibration(retro.rows).set_index(["setting", "set"])
