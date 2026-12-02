@@ -152,6 +152,10 @@ gpp_top1_offset = 63.2
 # cash line"). Display only: builds, late swap and rankings keep today's line. The refresh report says when it clears
 # the bar; until then leave it off.
 # calibrated_cash_offset = false
+# cash_own_field: the double-up field (Cash %, the cash line, the cash duplicate estimate, the cash chalk warning) is built
+# from CashOwn, our own double-up ownership model, wherever it is published; TFFB's Own% stands in where it is blank, and
+# always on a small slate. Set false for TFFB's Own% as before. GPP numbers are not affected.
+# cash_own_field = true
 
 # Which projection the model-driven tools act on: late swap, the Lineups simulator, the Suggested builds and the
 # Board's portfolio line. "CalPts" is our corrected projection (TFFB corrected for its known biases and blended with
@@ -165,6 +169,15 @@ default = "CalPts"
 # shrinkage as TFFB, Sleeper and FantasyPros. A name with no column in the scored table yet is never active.
 shadow_sources = ["EspnPts", "PropPts"]
 shadow_min_weeks = 3
+
+# Optional corrections on top of CalPts. residual_signals names the measured misses CalPts is moved by, each learned
+# only from the weeks before the one it is applied to, shrunk toward 0 by how many players it has seen and held to
+# the size it was measured at: "fade" (FADE↓ players ran about 2.4 points under CalPts), "matchup" (bottom-4
+# matchups about 1.0 under), "valadj" (ValAdj's top fifth over, bottom fifth under). A moved player's reason shows
+# in the Edge Finder tab's why text. Empty (the default) is CalPts as it always was; a signal goes in only after it
+# beats plain CalPts walk-forward and does not hurt the builder backtest (docs/RESEARCH.md, "CalPts residual step").
+# [calibration]
+# residual_signals = ["fade"]
 
 # `dfs lineups suggest --iterate`: when you remove a build's bring-back, a rebuild of it keeps none unless the best
 # build WITH one is better than the best without by more than this share (relative: 0.25 = 25% better on the

@@ -76,9 +76,9 @@ from dfs.late_swap_search import (
 from dfs.lineup_shapes import can_stack, is_stacked  # noqa: F401 - re-exported: callers and tests use both
 from dfs.models import ROSTER_SLOTS
 from dfs.sim import dups
-from dfs.sim.field import FieldModel, build_field, has_ownership
+from dfs.sim.field import CASH_FROM_CASHOWN, FieldModel
 from dfs.sim.simulate import PlayerSpec
-from dfs.sim_inputs import N_SIMS, SEED, lineup_from_names, ownership_by_name
+from dfs.sim_inputs import N_SIMS, SEED, cash_field_source, lineup_from_names, slate_field
 
 DEFAULT_CASH_BUILDS = 1  # one Default cash lineup, its core and open spots (blueprint Phase A)
 SECOND_BUILD_MIN_DIFFERENCE = 2  # a QB's second build need only differ from the others by this many players
@@ -742,11 +742,20 @@ def ownership_shares(
     not published (then there is no duplicate estimate and the GPP objective is the plain Top 1% chance)."""
     if field is not None:
         return field.shares(contest)
-    own = ownership_by_name(edge)
-    if not has_ownership(own):
-        return None
-    built = build_field(specs.values(), own, cash_offset=0.0, top_offset=0.0)
+    built = slate_field(specs.values(), edge, cash_offset=0.0, top_offset=0.0)
     return None if built is None else built.shares(contest)
+
+
+def cash_dup_shares(
+    shares: dict[str, float] | None, field: FieldModel | None, edge: pd.DataFrame
+) -> dict[str, float] | None:
+    """The shares the cash duplicate estimate reads, as double-up ownership. A field built from TFFB's
+    projected Own% still has to go through the double-up curve (`dups.double_up_shares`); one built from
+    `CashOwn` already IS double-up ownership, so it is used as it is (the curve would convert it twice)."""
+    if shares is None:
+        return None
+    source = field.cash_source if field is not None else cash_field_source(edge)
+    return shares if source == CASH_FROM_CASHOWN else dups.double_up_shares(shares)
 
 
 def gpp_candidates(
@@ -915,7 +924,7 @@ def suggest_builds(
         cash_shares = ownership_shares(specs, edge, field, "cash")
         picks = annotate(
             picks,
-            None if cash_shares is None else dups.double_up_shares(cash_shares),
+            cash_dup_shares(cash_shares, field, edge),
             double_up_entries,
             objective=False,
             dup_model=cash_dup_model,
@@ -998,11 +1007,12 @@ def suggest_builds(
                 )
 
     report.builds = number_builds(picked, gpp_entries=gpp_entries, double_up_entries=double_up_entries)
-    for kind, threshold in (("cash", chalk_watch.CASH_PROJECTED_OWN), ("gpp", chalk_watch.GPP_PROJECTED_OWN)):
-        threshold = small_slate.column_cut(edge, "Own%", threshold)  # a small slate: its own
+    cash_col, cash_bar = chalk_watch.cash_column(edge)  # CashOwn where published, else projected Own%
+    gpp_bar = small_slate.column_cut(edge, "Own%", chalk_watch.GPP_PROJECTED_OWN)  # a small slate: its own
+    for kind, column, threshold in (("cash", cash_col, cash_bar), ("gpp", "Own%", gpp_bar)):
         sets = [[p.name for p in b.players] for b in report.builds if b.kind == kind]
         line = chalk_watch.warning_line(
-            chalk_watch.missing_chalk(edge, sets, threshold=threshold),
+            chalk_watch.missing_chalk(edge, sets, threshold=threshold, column=column),
             kind=kind,
         )
         if line:

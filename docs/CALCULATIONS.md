@@ -1413,6 +1413,47 @@ ranking where it was (rho .516 to .517): exactly what the planning session predi
 not help QB or TE (small n, and TFFB's QB/TE bias is small). UM trails the others on rho and is not part of the blend. These are three small weeks; Model Check's Projection
 Race rebuilds this table every week.
 
+### The residual step (`calibration.fit_residual`, `[calibration] residual_signals`, default none)
+
+Optional, after step 4 above. Two flags keep missing in the same direction against CalPts: FADE↓ players (-2.4 points,
+hit 65%, n 57) and the bottom-4 matchups (-1.0, n 259); ValAdj's top and bottom fifths run +1.13 and -1.55. For the target week
+`k`, with each signal's terms `fade`, `matchup`, `valadj_top`, `valadj_bottom`:
+
+1. **Residuals** are measured on weeks `< k` only, each against the CalPts THAT week really had (fitted on the weeks before
+   it; week 1 has none and is left out): `r = DkActual - CalPts_j`.
+2. **Joint ridge**: `beta = (X'X + K I)^-1 X'r`, `X` the 0/1 flags of the named terms, `K = RESIDUAL_SHRINK_K = 30` (the cell
+   biases' own shrinkage). With no overlap `beta = sum(r) / (n + 30)`; with overlap the flags share the miss instead of each
+   taking all of it.
+3. **Bounds**: each offset is clipped to the sign and size it was measured at (`RESIDUAL_BOUNDS`: fade `[-2.4, 0]`, matchup
+   `[-1.0, 0]`, valadj top `[0, +1.13]`, bottom `[-1.55, 0]`), so a flag whose shrunk mean came out the other way is 0.
+4. `CalPts = max(0, plain CalPts + sum(offset * flag))`, rounded to 0.1. The plain value is kept (`CalPtsPlain` in
+   `calpts_for_week`'s rows and the Edge Finder tab's players) and the signals archive keeps the plain CalPts the flags were
+   built on. The flags are the week's own archive's, before kickoff: `FadeFlag` = FADE↓ on the Edge chips, `MatchupBottom4` =
+   `MatchupGroup == bottom` and top 2 at his position on his team by CalPts, `ValAdj` fifths = ranked within position (and week)
+   among the rosterable pool.
+5. A player the step moved by `RESIDUAL_MIN_MOVE` (0.5) or more gets the reason in the Edge Finder tab's "why" text
+   (`-1.2 FADE history`); the part is taken out of the "other sources" part so the three still add up to the gap.
+
+Hit3x%, Boom%, Bust%, Floor and CeilM are built on the plain CalPts and are not moved. `tests/test_calpts_residual.py` checks
+that nothing at or after `k` (its actuals, its later weeks) moves an offset, and that with the switch empty CalPts is
+byte-identical.
+
+**Walk-forward evidence** (Weeks 2, 4-9, 11, 12; MAE of CalPts against DK points, weeks as the unit, gain = plain minus the
+step; the scorecard's own bar is more than 2 SE):
+
+| Signals | MAE | gain a week | SE | z | better / worse / tied weeks |
+|---|---|---|---|---|---|
+| plain CalPts | 4.761 | | | | |
+| fade | 4.757 | +0.0044 | 0.0024 | 1.8 | 3 / 0 / 6 |
+| matchup | 4.741 | +0.0200 | 0.0067 | 3.0 | 7 / 1 / 1 |
+| valadj | 4.753 | +0.0078 | 0.0043 | 1.8 | 4 / 0 / 5 |
+| fade + matchup | 4.737 | +0.0244 | 0.0071 | 3.4 | 7 / 1 / 1 |
+| all three | 4.731 | +0.0300 | 0.0083 | 3.6 | 7 / 1 / 1 |
+
+and against TFFB (the scorecard's +0.49 pts/wk) 0.493 -> 0.523 with all three. `valadj_top` is always 0: the top fifth ran
+UNDER CalPts in these weeks, the opposite of its measured +1.13, so its bound holds it at 0. The FADE and matchup flags overlap on 8 rows
+(61 and 318 flagged), so the joint fit hardly differs from separate ones.
+
 ### Shadow sources (`calibration.ShadowPolicy`, `[projection] shadow_sources`, `shadow_min_weeks`)
 
 A projection source can be **tracked before it is trusted**. A column named in `[projection] shadow_sources`

@@ -432,11 +432,17 @@ def load_inputs(*, scored: pd.DataFrame | None = None, season: int | None = None
         status = json.loads(status_path.read_text())
     fitted = None
     if scored is not None and not scored.empty and status.get("week"):
+        residual_signals = calibration.configured_residual()  # the step's offsets, so a hover can name them
+        if residual_signals:
+            from dfs import results_signals
+
+            scored = results_signals.attach_signal_flags(scored, int(season or status.get("season")))
         fitted = calibration.fit(
             scored,
             before_week=int(status["week"]),
             season=season or status.get("season"),
             shadow=calibration.configured_shadow(),
+            residual_signals=residual_signals,
         )
     history = {}
     if status.get("week") and (season or status.get("season")):
@@ -895,6 +901,8 @@ def disagreement_reason(row: pd.Series, fitted: calibration.Calibration | None) 
     if abs(why.bias) >= 0.05:
         thin = "; shrunk, small sample" if 0 < why.n < calibration.CAL_SHRINK_K else ""
         parts.append(f"{why.bias:+.1f} from TFFB's measured bias on {why.cell} (n={why.n}{thin})")
+    for label, points in why.residual_reasons:
+        parts.append(f"{points:+.1f} {label}")
     if abs(why.sources) >= 0.05:
         side = "higher" if why.higher and not why.lower else "lower"
         names = why.higher if side == "higher" else why.lower
@@ -918,6 +926,7 @@ def disagreement_short(row: pd.Series, fitted: calibration.Calibration | None) -
         parts.append(f"{why.sources:+.1f} other sources")
     if abs(why.bias) >= 0.05:
         parts.append(f"{why.bias:+.1f} bias")
+    parts += [f"{points:+.1f} {label}" for label, points in why.residual_reasons]
     return ", ".join(parts) or "sources agree with TFFB"
 
 
@@ -1064,6 +1073,7 @@ def gap_short(r, fitted) -> str:  # noqa: ANN001
     if why is None:
         return ""
     parts = []
+    parts += [f"{points:+.1f} {label}" for label, points in why.residual_reasons]
     if abs(why.bias) >= 0.3:
         parts.append(f"TFFB bias on {why.cell}")
     if abs(why.sources) >= 0.3 and bool(why.higher) != bool(why.lower):

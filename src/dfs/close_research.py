@@ -7,7 +7,7 @@ battery is the four scorecards; everything else is monthly):
 
 | stage | set | what | module |
 |---|---|---|---|
-| `scorecards` | weekly | the four scorecards (projection, ownership, calibration, edge) | `week_review` |
+| `scorecards` | weekly | the four scorecards, and a line per change in use | `week_review`, `model_use` |
 | `refresh` | monthly | `dfs research refresh --through <week>`: the weekly studies | `research.refresh` |
 | `stacks` | monthly | `dfs stacks --retro`: the field refit and the retro | `sim.stacks_retro` |
 | `calls` | monthly | the plays model's calls scored and its weights refitted | `research.plays_backtest` |
@@ -289,7 +289,50 @@ def stage_scorecards(season: int, week: int) -> list[StageResult]:
                 metrics=metrics,
             )
         )
+    out.extend(_model_use_results(season, week))
     return out
+
+
+def _model_use_results(season: int, week: int) -> list[StageResult]:
+    """One more result after the four scorecards: one line per change that is switched on (the CashOwn
+    double-up field, the CalPts residual step), each against the old way (`model_use`). Main slate only: both
+    are fitted on its weeks. Nothing here switches anything off."""
+    from dfs import model_use, slate
+
+    if not slate.is_main():
+        return []
+    standings = model_use.close_lines(season, week, say=_stamped)
+    if not standings:
+        return []
+    metrics: dict[str, float | bool] = {}
+    for s in standings:
+        metrics.update(
+            {
+                f"{s.key} weeks": float(s.weeks),
+                f"{s.key} mean gain": round(s.mean, 3),
+                f"{s.key} recent gain": round(s.recent, 3),
+                f"{s.key} stopped": s.stopped,
+            }
+        )
+    stopped = [s.label for s in standings if s.stopped]
+    return [
+        StageResult(
+            key="scorecards.model_use",
+            title="Models in use: still earning their place?",
+            verdict=(
+                f"Not ahead of the old way over the last {model_use.RECENT_WEEKS} weeks: {', '.join(stopped)}"
+                if stopped
+                else "Every change in use is ahead of the old way over its last "
+                f"{model_use.RECENT_WEEKS} weeks"
+            ),
+            ship_bar=(
+                f"A line says so when the change has not beaten the old way over its last "
+                f"{model_use.RECENT_WEEKS} weeks. It never switches anything off: that is Sam's call."
+            ),
+            headline=[s.line() for s in standings],
+            metrics=metrics,
+        )
+    ]
 
 
 def first_close_of_month(season: int, week: int) -> bool:

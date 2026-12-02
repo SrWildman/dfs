@@ -413,7 +413,9 @@ weeks, then sends an empty file**, so grab them on Monday or Tuesday; they canno
 dfs week close --research
 ```
 
-`--research` is the Monday option: once the close is done it runs the four scorecards (a minute or two) and writes ONE report,
+`--research` is the Monday option: once the close is done it runs the four scorecards (a minute or two; they carry one more line per
+change in use: the CashOwn double-up field and, once any is on, the CalPts residual step, each against the old way, saying so when it has
+not beaten it over its last four weeks) and writes ONE report,
 `docs/research/weekly/<season>-wk<NN>-close.md`, plus a 15-line summary to paste to planning. On the first close of a month (or with
 `--monthly`) it also runs the monthly studies after them (research refresh, the stacks retro, the plays model's calls and their
 Flashback bans; under 45 minutes). Leave it off for a close on its own.

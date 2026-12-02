@@ -23,10 +23,12 @@ used and says so.
 **Lines.** `resolve_lines` decides what a lineup is scored against. Normally the lines move with the slate
 (`dfs.sim.field`): Cash % is P(lineup >= field mean + the double-up offset) and Top 1% is P(lineup >= field
 mean + the top-1% offset), the field mean being the ownership-weighted sum of the draw's points
-(`[sim.lines]`). Before ownership publishes (EdgeRaw's `Own%` is blank) there is no field, and it falls back
-to the FIXED lines (`[sim.lines] fallback_cash_line` / `fallback_top1_line`, left unset the old numbers: the
-cash line above and `[sim] gpp_target`) and says so; `--fixed-lines` asks for the fixed lines on purpose, for
-one season, so the old and new numbers can be compared.
+(`[sim.lines]`). The double-up field's ownership is `CashOwn` where it is published (`slate_field`; `Own%`
+where it is not, on a small slate, or with `[sim.lines] cash_own_field` off, and the lines say which), the
+GPP field's is TFFB's `Own%`. Before ownership publishes (EdgeRaw's `Own%` is blank) there is no field, and it
+falls back to the FIXED lines (`[sim.lines] fallback_cash_line` / `fallback_top1_line`, left unset the old
+numbers: the cash line above and `[sim] gpp_target`) and says so; `--fixed-lines` asks for the fixed lines on
+purpose, for one season, so the old and new numbers can be compared.
 
 **Swaps.** `swap_deltas` simulates a lineup and every candidate swap of it in ONE run, so players the versions
 share have identical draws and the difference in P(cash) / P(GPP) is the swap's own effect (this is
@@ -38,6 +40,7 @@ from __future__ import annotations
 
 import dataclasses
 import statistics
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -45,7 +48,14 @@ import pandas as pd
 
 from dfs import small_slate
 from dfs.player_join import normalize_team
-from dfs.sim.field import FieldModel, build_field, has_ownership
+from dfs.sim.field import (
+    CASH_FROM_CASHOWN,
+    CASH_FROM_TFFB,
+    DEFAULT_COVERAGE,
+    FieldModel,
+    build_field,
+    has_ownership,
+)
 from dfs.sim.roles import ROLE_NAMES
 from dfs.sim.simulate import DEFAULT_CASH_LINE, PlayerSpec, simulate_lineups
 
@@ -143,6 +153,9 @@ class SimLines:
     # (`cash_haircut.py`, Dec batch item 8); 1.0 = as simulated. Main slates only; nothing ranks on it.
     cash_haircut: float = 1.0
     haircut_note: str = ""
+    # Whose ownership the double-up field is built from, said wherever the basis is printed: "double-up field:
+    # CashOwn" or "double-up field: TFFB own (CashOwn not built)" (`cash_field_basis`). Empty with no field.
+    field_basis: str = ""
 
     @property
     def relative(self) -> bool:
@@ -165,6 +178,7 @@ class SimLines:
             return (
                 f"{small_slate.CASH_LINE_NOTE}: the cash band's line = field average +{field.cash_offset:g}, "
                 f"Top 1% = field average +{field.top_offset:g}"
+                + (f"  ·  {self.field_basis}" if self.field_basis else "")
             )
         calibrated = (
             f" (calibrated on {self.calibrated_on or 'your double-ups'})"
@@ -174,21 +188,93 @@ class SimLines:
         return (
             f"lines move with the slate: the cash band's line = field average +{field.cash_offset:g}"
             f"{calibrated}, Top 1% = field average +{field.top_offset:g}"
+            + (f"  ·  {self.field_basis}" if self.field_basis else "")
         )
+
+
+def _ownership_column(edge: pd.DataFrame, column: str) -> dict[str, float]:
+    if column not in edge.columns or "Name" not in edge.columns:
+        return {}
+    own: dict[str, float] = {}
+    for name, value in zip(edge["Name"], pd.to_numeric(edge[column], errors="coerce"), strict=True):
+        key = str(name or "").strip()
+        if key and key not in own and pd.notna(value):
+            own[key] = float(value)
+    return own
 
 
 def ownership_by_name(edge: pd.DataFrame) -> dict[str, float]:
     """`{Name: Own%}` from the synced EdgeRaw frame (fractions: 0.146 is 14.6%); first row wins for a
     repeated name. Blank / non-numeric cells are left out. Empty when the column is missing or blank (Own% is
     blank until TFFB publishes ownership)."""
-    if "Own%" not in edge.columns or "Name" not in edge.columns:
+    return _ownership_column(edge, "Own%")
+
+
+CASH_OWN_COLUMN = "CashOwn"
+CASH_BASIS_CASHOWN = "double-up field: CashOwn"
+CASH_BASIS_TFFB = "double-up field: TFFB own (CashOwn not built)"
+CASH_BASIS_OFF = "double-up field: TFFB own ([sim.lines] cash_own_field is off)"
+CASH_BASIS_SMALL = "double-up field: TFFB slate ownership (small slate: CashOwn is fitted on main slates)"
+
+
+def cash_own_enabled() -> bool:
+    """`[sim.lines] cash_own_field` from config.toml; on when there is no usable config (tests, a fresh
+    checkout). The one place this module reads the config file."""
+    from dfs.config import ConfigError, load_config
+
+    try:
+        return bool(load_config().sim.lines.cash_own_field)
+    except (ConfigError, AttributeError):
+        return True
+
+
+def cash_ownership_by_name(edge: pd.DataFrame) -> dict[str, float]:
+    """`{Name: CashOwn}`: the double-up field's own ownership model (`field_own`), fractions like `Own%`.
+    Empty when the column is missing or blank (the model needs earlier weeks' standings and TFFB's
+    ownership), and on a small slate: `CashOwn` is fitted on main slates, so a small slate keeps TFFB's slate
+    ownership."""
+    if small_slate.frame_is_small(edge) or not cash_own_enabled():
         return {}
-    own: dict[str, float] = {}
-    for name, value in zip(edge["Name"], pd.to_numeric(edge["Own%"], errors="coerce"), strict=True):
-        key = str(name or "").strip()
-        if key and key not in own and pd.notna(value):
-            own[key] = float(value)
-    return own
+    return _ownership_column(edge, CASH_OWN_COLUMN)
+
+
+def cash_field_basis(edge: pd.DataFrame) -> str:
+    """Which ownership the double-up field is built from for this slate, as a sentence for wherever the basis
+    is printed: CashOwn when it is published, else TFFB's `Own%` and why."""
+    if has_ownership(cash_ownership_by_name(edge)):
+        return CASH_BASIS_CASHOWN
+    if small_slate.frame_is_small(edge):
+        return CASH_BASIS_SMALL
+    return CASH_BASIS_TFFB if cash_own_enabled() else CASH_BASIS_OFF
+
+
+def slate_field(
+    specs: Iterable[PlayerSpec],
+    edge: pd.DataFrame,
+    *,
+    cash_offset: float,
+    top_offset: float,
+    cash_curve=(),  # noqa: ANN001 - the config's [(projected, expected)] points
+    top_curve=(),  # noqa: ANN001
+    coverage: float = DEFAULT_COVERAGE,
+) -> FieldModel | None:
+    """The slate's field, the one place the double-up weights pick their ownership: `CashOwn` where it is
+    published (no curve: it is already a double-up ownership), else TFFB's `Own%` through `cash_curve`. The
+    GPP weights are always TFFB's. None before ownership publishes."""
+    own = ownership_by_name(edge)
+    cash = cash_ownership_by_name(edge)
+    if not has_ownership(own):
+        return None  # a CashOwn column is built from Own%, so a blank Own% means no field at all
+    return build_field(
+        specs,
+        own,
+        cash_offset=cash_offset,
+        top_offset=top_offset,
+        cash_curve=cash_curve,
+        top_curve=top_curve,
+        coverage=coverage,
+        cash_own=cash if has_ownership(cash) else None,
+    )
 
 
 def resolve_lines(
@@ -214,21 +300,18 @@ def resolve_lines(
             cash.basis,
             gpp_label(gpp_target),
         )
-    own = ownership_by_name(edge)
-    field = (
-        build_field(
-            specs.values(),
-            own,
-            cash_offset=lines.double_up_offset,
-            top_offset=lines.gpp_top1_offset,
-            cash_curve=lines.double_up_own_curve,
-            top_curve=lines.gpp_own_curve,
-            coverage=lines.own_coverage,
-        )
-        if has_ownership(own)
-        else None
+    field = slate_field(
+        specs.values(),
+        edge,
+        cash_offset=lines.double_up_offset,
+        top_offset=lines.gpp_top1_offset,
+        cash_curve=lines.double_up_own_curve,
+        top_curve=lines.gpp_own_curve,
+        coverage=lines.own_coverage,
     )
+    basis = cash_field_basis(edge)
     if field is None:
+        basis = ""  # no field, so no basis to say
         cash_line = lines.fallback_cash_line if lines.fallback_cash_line is not None else cash.value
         top_line = lines.fallback_top1_line if lines.fallback_top1_line is not None else gpp_target
         source = "[sim.lines] fallback" if lines.fallback_cash_line is not None else cash.note
@@ -266,10 +349,12 @@ def resolve_lines(
             field,
             f"Lines move with this small slate's field, but {small_slate.CASH_LINE_NOTE}: Cash % beats the "
             f"field average +{lines.double_up_offset:g}, Top 1% beats it +{lines.gpp_top1_offset:g} "
-            "(untested on a small slate).",
-            f"{small_slate.CASH_LINE_NOTE}; cash line = the field's average score +{field.cash_offset:g}",
+            f"(untested on a small slate). {basis}.",
+            f"{small_slate.CASH_LINE_NOTE}; cash line = the field's average score +{field.cash_offset:g}; "
+            f"{basis}",
             "Top 1%",
             small=True,
+            field_basis=basis,
         )
     return SimLines(
         "relative",
@@ -278,14 +363,16 @@ def resolve_lines(
         field,
         f"Lines move with the slate: Cash % beats the field average +{lines.double_up_offset:g}, Top 1% "
         f"beats it +{lines.gpp_top1_offset:g} (ownership of {len(field.players)} players, "
-        f"{len(field.cover)} simulated with your lineups).{calibrated}",
+        f"{len(field.cover)} simulated with your lineups); {basis}.{calibrated}",
         f"cash line = the field's average score +{(display or field).cash_offset:g}"
-        + (f" (calibrated on {calibrated_on})" if display is not None else ""),
+        + (f" (calibrated on {calibrated_on})" if display is not None else "")
+        + f"; {basis}",
         "Top 1%",
         display,
         calibrated_on if display is not None else "",
         cash_haircut=(haircut := _haircut()).factor,
         haircut_note=haircut.note(),
+        field_basis=basis,
     )
 
 
@@ -306,6 +393,15 @@ def week_span(weeks: tuple[int, ...]) -> str:
     return "Weeks " + ", ".join(str(w) for w in ordered)
 
 
+_SOURCE_WORDS = {"tffb": "TFFB", "cashown": "CashOwn"}
+
+
+def cash_field_source(edge: pd.DataFrame) -> str:
+    """`field.CASH_FROM_CASHOWN` or `CASH_FROM_TFFB`: whose ownership this slate's double-up field is built
+    from (what `slate_field` will pick), for tagging a calibration with the field it was fitted on."""
+    return CASH_FROM_CASHOWN if has_ownership(cash_ownership_by_name(edge)) else CASH_FROM_TFFB
+
+
 def _calibrated_display(field: FieldModel) -> tuple[FieldModel | None, str, str]:
     """`[sim.lines] calibrated_cash_offset`: `field` with the saved calibrated cash offset, for the SHOWN
     Cash % only, a sentence saying so (or that no calibration is saved, and Cash % is today's), and what it
@@ -318,6 +414,15 @@ def _calibrated_display(field: FieldModel) -> tuple[FieldModel | None, str, str]
             None,
             " calibrated_cash_offset is on but no calibration is saved yet (`dfs research refresh` writes "
             "it): Cash % is today's.",
+            "",
+        )
+    if cal.field != field.cash_source:  # an offset is relative to ONE field's mean: never apply it to another
+        return (
+            None,
+            " calibrated_cash_offset is on but the saved calibration was fitted on the "
+            f"{_SOURCE_WORDS.get(cal.field, cal.field)} double-up field and this slate's is "
+            f"{_SOURCE_WORDS.get(field.cash_source, field.cash_source)}: run `dfs research refresh` to refit "
+            "it. Cash % is today's.",
             "",
         )
     on = f"{week_span(cal.weeks)} double-ups"
