@@ -239,7 +239,9 @@ def study_shadows(ctx: Context) -> Study:
     progress = calibration.shadow_progress(ctx.scored, policy)
     race = calibration.shadow_race(ctx.scored, shadow=policy)
     lines = [
-        f"{label}: {weeks} of {needed} scored weeks" + (" (in the blend)" if joined else "")
+        f"{label}: {weeks} scored weeks (in the blend)"
+        if joined
+        else f"{label}: {weeks} of {needed} scored weeks"
         for label, weeks, needed, joined in progress
     ]
     for label, weeks, _needed, _joined in progress:

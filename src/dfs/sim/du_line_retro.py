@@ -404,13 +404,19 @@ def run(
     stats = contest_stats(real, frames)
     simulated: dict[int, tuple[pd.DataFrame, WeekDraws]] = {}
     for week in weeks:
-        got = simulated_week(week, inputs, n_sims=n_sims, seed=seed, cache=cache)
+        try:
+            got = simulated_week(week, inputs, n_sims=n_sims, seed=seed, cache=cache)
+        except FileNotFoundError:  # as the curse study does: a week with no salary snapshot is left out
+            log(f"week {week}: no salary snapshot, skipped")
+            continue
         if got is None:
             log(f"week {week}: no ownership, skipped")
             continue
         simulated[week] = got
         log(f"week {week}: {len(got[0])} lineups, herd {'found' if got[1].herd is not None else 'none'}")
 
+    if not simulated:
+        return Retro(pd.DataFrame(), pd.DataFrame(), {}, {})
     misses = {w: offset_miss(f, d, OFFSET_GRID) for w, (f, d) in simulated.items()}
     settings = SETTINGS if herd_offset else tuple(s for s in SETTINGS if s != "herd_offset")
     parts, line_rows, models, offsets = [], [], {}, {}
@@ -602,15 +608,18 @@ def refresh_summary(season: int, through: int) -> dict:
 
     from dfs.research import curse
 
+    needs_weeks = {
+        "headline": [
+            f"The double-up line study needs {curse.SEASON} and three weeks from Week {FIRST_WEEK}."
+        ],
+        "metrics": {},
+        "ship_bar": SHIP_BAR,
+    }
     if season != curse.SEASON or through < FIRST_WEEK + 2:
-        return {
-            "headline": [
-                f"The double-up line study needs {curse.SEASON} and three weeks from Week {FIRST_WEEK}."
-            ],
-            "metrics": {},
-            "ship_bar": SHIP_BAR,
-        }
+        return needs_weeks
     retro = run(list(range(FIRST_WEEK, through + 1)), herd_offset=False, log=lambda _m: None)
+    if len(retro.models) < 3:  # weeks left out (no ownership, no salary snapshot) can leave too few
+        return needs_weeks
     passes, pair_brier, pair_gap = verdict(retro)
     du_line.save_calibration(
         du_line.OffsetCalibration(

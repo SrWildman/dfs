@@ -129,3 +129,70 @@ def test_a_cached_week_reads_back_without_this_modules_classes(tmp_path):
     pd.testing.assert_frame_equal(got_frame, frame)
     assert got.kept == [("A", "B")] and got.herd is None and got.offset == 0.6
     assert np.array_equal(got.scores, draws.scores) and np.array_equal(got.field_mean, draws.field_mean)
+
+
+def _stub_retro_inputs(monkeypatch, missing):
+    """`run`'s inputs stubbed out: every week in `missing` has no salary snapshot (as Week 10 has none today);
+    the others are small synthetic weeks."""
+    import pandas as pd
+
+    from dfs import results_update
+    from dfs.research import curse
+    from dfs.sim import contest_retro, retro
+    from dfs.sim import du_line_retro as r
+
+    monkeypatch.setattr(curse, "lines_through", lambda season, week: {})
+    monkeypatch.setattr(results_update, "load_all_scored", lambda season: pd.DataFrame())
+    monkeypatch.setattr(retro, "load_contests", lambda: [])
+    monkeypatch.setattr(curse, "load_jobs", lambda: [])
+    monkeypatch.setattr(contest_retro, "load_real_contests", lambda: [])
+    calls = []
+
+    def simulated_week(week, inputs, *, n_sims, seed, cache):
+        calls.append(week)
+        if week in missing:
+            raise FileNotFoundError(f"no DraftKings salary snapshot for Week {week}")
+        rng = np.random.default_rng(week)
+        mu = 120.0 + rng.normal(0, 5, 400)
+        scores = (mu[:, None] + rng.normal(0, 20, (400, 6))).astype(np.float32)
+        frame = pd.DataFrame(
+            {
+                "set": [r.CALIBRATION_SET] * 4 + ["random"] * 2,
+                "names": [(f"p{i}",) for i in range(6)],
+                "week": week,
+                "realized": 125.0,
+                "cashed": [1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
+                "weight": 1.0,
+                "line": 118.0,
+                "col": range(6),
+            }
+        )
+        return frame, r.WeekDraws([(f"p{i}",) for i in range(6)], scores, mu, None, 0.6)
+
+    monkeypatch.setattr(r, "simulated_week", simulated_week)
+    return calls
+
+
+def test_a_week_with_no_salary_snapshot_is_left_out_and_the_rest_are_calibrated(monkeypatch):
+    from dfs.sim import du_line_retro as r
+
+    calls = _stub_retro_inputs(monkeypatch, missing={4})
+    said = []
+    got = r.run([2, 3, 4, 5], herd_offset=False, cache=False, log=said.append)
+    assert calls == [2, 3, 4, 5]  # it carried on past Week 4
+    assert "week 4: no salary snapshot, skipped" in said
+    assert sorted(got.models) == [2, 3, 5] and sorted(got.rows["week"].unique()) == [2, 3, 5]
+
+
+def test_when_too_few_weeks_are_left_the_refresh_says_it_needs_three_and_saves_nothing(monkeypatch):
+    from dfs.research import curse
+    from dfs.sim import du_line
+    from dfs.sim import du_line_retro as r
+
+    _stub_retro_inputs(monkeypatch, missing={3, 4})
+    monkeypatch.setattr(du_line, "save_calibration", lambda *a, **k: pytest.fail("nothing to save"))
+    out = r.refresh_summary(curse.SEASON, 5)  # Weeks 2 and 5 only
+    assert out["headline"] == [f"The double-up line study needs {curse.SEASON} and three weeks from Week 2."]
+    assert out["metrics"] == {}
+    _stub_retro_inputs(monkeypatch, missing={2, 3, 4, 5})
+    assert r.refresh_summary(curse.SEASON, 5)["metrics"] == {}  # no week at all: the same, not a crash

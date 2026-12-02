@@ -206,3 +206,19 @@ def test_the_backtest_is_optional_so_a_plain_refresh_does_not_run_it(monkeypatch
     ctx = refresh.Context(2026, 6)
     assert [s.key for s in refresh.run_studies(ctx)] == ["a"]
     assert [s.key for s in refresh.run_studies(ctx, ["backtest"])] == ["backtest"]
+
+
+def test_a_shadow_source_in_the_blend_says_its_weeks_without_a_of_m(monkeypatch):
+    import pandas as pd
+
+    from dfs import calibration
+
+    monkeypatch.setattr(calibration, "configured_shadow", lambda: None)
+    monkeypatch.setattr(
+        calibration, "shadow_progress", lambda scored, policy: [("ESPN", 6, 3, True), ("Props", 2, 3, False)]
+    )
+    monkeypatch.setattr(calibration, "shadow_race", lambda scored, shadow=None: pd.DataFrame())
+    ctx = types.SimpleNamespace(scored=pd.DataFrame())
+    s = refresh.study_shadows(ctx)
+    assert s.headline[0] == "ESPN: 6 scored weeks (in the blend)"
+    assert s.headline[1] == "Props: 2 of 3 scored weeks"
