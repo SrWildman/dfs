@@ -1,7 +1,8 @@
 """Sam's Week 11 note (PR 1 item 3): clicking an action gave no sign it was running. Every Run, Play / Fade,
-Pick, Swap and Keep button shows a spinner and "running…" and is disabled while in flight, then a line with
-done or failed, the time and one line of result (and the output's link for a command); a long job shows its
-elapsed time. In a real browser (Chromium and Firefox) on a fake sheet; nothing here touches a real one."""
+Pick, Swap and Keep button shows a spinner and is disabled while in flight (its label stays, so nothing beside
+it moves), then a line with done or failed, the time and one line of result (and the output's link for a
+command); a long job shows its elapsed time (in the button's tooltip). In a real browser (Chromium and
+Firefox) on a fake sheet; nothing here touches a real one."""
 
 from __future__ import annotations
 
@@ -44,10 +45,13 @@ def test_a_run_button_shows_running_with_elapsed_time_then_done_with_its_last_li
         ctx, pg, errors = open_page(browser, s)
         sel = "#progress button.runbtn:not([data-form])"
         command = pg.evaluate(f"document.querySelector({sel!r}).dataset.command")
+        label = pg.evaluate(f"document.querySelector({sel!r}).textContent")
         pg.locator(sel).first.click()
         st = pg.evaluate(STATE, sel)
-        assert st["disabled"] and st["working"] and st["spin"] and "running…" in st["text"]
-        until(pg, f"/running… 0:0[1-9]/.test(document.querySelector({sel!r}).textContent)")  # elapsed
+        assert st["disabled"] and st["working"] and st["spin"] and st["text"] == label  # the label stays
+        until(
+            pg, f"/running… 0:0[1-9]/.test(document.querySelector({sel!r}).title)"
+        )  # elapsed, in the tooltip
         key = "run:" + command
         until(pg, f"(document.querySelector('.actst[data-act=\"{key}\"]') || {{}}).className === 'actst ok'")
         line = pg.evaluate(LINE, key)
@@ -81,7 +85,7 @@ def test_a_decision_button_shows_saving_then_its_result_and_the_others_wait(brow
         sel = f'.dec button.opt[data-key="{key}"][data-opt="{value}"]'
         pg.locator(sel).first.click()
         st = pg.evaluate(STATE, sel)
-        assert st["disabled"] and st["working"] and "running…" in st["text"]
+        assert st["disabled"] and st["working"] and st["spin"]
         others = pg.evaluate(
             f"[...document.querySelectorAll('.dec button.opt[data-key=\"{key}\"]')].map((b) => b.disabled)"
         )

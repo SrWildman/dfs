@@ -226,7 +226,9 @@ def test_pool_writes_queue_instead_of_being_refused(tmp_path):
     assert "Q.push(job); pump();" in js
     # Week 11: one batch in flight, the clicks waiting coalesced per player into the next one
     assert "if (!batchQueued) { batchQueued = true; window.dfsQueue.run(sendBatch); }" in js
-    assert "P.saving[c.id] = c.add ?" in js and "saving\\2026" in week_ui.CSS  # "saving..." on each cell
+    assert (
+        "P.saving[c.id] = c.add ?" in js and ".seg.saving::after{" in week_ui.CSS
+    )  # a spinner on each saving cell
     assert "res.status === 'conflict'" in js and "drawIssues()" in js  # a refused cell keeps its own row
     assert "window.dfsQueue.run(async () => {" in week_live.JS  # decisions wait their turn too
 

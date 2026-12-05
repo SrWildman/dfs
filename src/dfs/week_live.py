@@ -86,9 +86,11 @@ cursor:pointer}
 .runbtn{background:var(--accent);color:var(--on-fill);border:0;border-radius:6px;padding:3px 12px;cursor:pointer;
 font:inherit;margin-left:6px}
 .confirm{margin:8px 0}.confirm button{margin-top:6px}
-button.working{cursor:progress;opacity:1}button.working:disabled{opacity:1}
+button.working{cursor:progress;opacity:1;position:relative}button.working:disabled{opacity:1}
 .spin{display:inline-block;width:9px;height:9px;border:2px solid currentColor;border-right-color:transparent;
 border-radius:50%;margin-right:5px;vertical-align:-1px;animation:dfs-spin .8s linear infinite}
+button>.spin{position:absolute;top:-6px;right:-6px;margin:0;box-sizing:content-box;padding:1px;color:var(--ink);
+background:var(--surface);pointer-events:none}
 @keyframes dfs-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none;border-right-color:currentColor;opacity:.6}}
 .actst{display:inline-block;font-size:12px;color:var(--ink-2);margin:2px 0 0 6px;max-width:100%;overflow-wrap:anywhere}
@@ -571,15 +573,21 @@ function actDraw(key) {
     if (!b.dataset.label) b.dataset.label = b.textContent;
     const mine = running && (a.opt == null || b.dataset.opt === a.opt || b.dataset.action === a.opt);
     b.disabled = running; b.classList.toggle('working', mine); b.setAttribute('aria-busy', mine ? 'true' : 'false');
+    // the label stays as it is (a swapped label changes the width and moves the buttons beside it); the state is
+    // a spinner that takes no layout space, and the time running goes in the tooltip
+    const spin = b.querySelector(':scope > .spin');
+    if (mine && !spin) b.append(el('span', 'spin'));
+    else if (!mine && spin) spin.remove();
     if (mine) {
-      const t = now - a.started >= 1000 ? ' ' + elapsed(now - a.started) : '';
-      b.replaceChildren(el('span', 'spin'), document.createTextNode('running…' + t));
-    } else if (b.textContent !== b.dataset.label) b.textContent = b.dataset.label;
+      if (b.dataset.actTitle == null) b.dataset.actTitle = b.title;
+      b.title = (a.label || 'running') + '…' + (now - a.started >= 1000 ? ' ' + elapsed(now - a.started) : '');
+    } else if (b.dataset.actTitle != null) { b.title = b.dataset.actTitle; delete b.dataset.actTitle; }
   }
   // the line: once per place (a step's Run again and Sunday's status line both show a late swap); while
   // running, only where no button of it says so already (a decision answered, its cash rerun going)
   const anchors = [...new Set(nodes.map((n) => n.closest('.opts, .lockbtns, .a') || n))];
-  const shown = running && nodes.some((n) => n.classList.contains('working'));
+  // a quick write (saving, recording) shows on its button alone; a job, which runs a while, keeps its line with the time
+  const shown = running && (a.label === 'saving' || a.label === 'recording') && nodes.some((n) => n.classList.contains('working'));
   for (const at of anchors) {
     let line = at.nextElementSibling;
     const mine = line && line.matches('.actst') && line.dataset.act === key;

@@ -659,7 +659,7 @@ game's line and its Stacks results; tick a QB, mates and a bring-back to add the
 exposure `more` stack). **Tick boxes** on the board and the Explorer (shift-click for a range) and a bar at the bottom
 set many Pool cells at once: one batched write, each cell checked on its own; a cell that changed in the sheet is
 listed with Try again / Keep the sheet's and never dropped, and changes made while a write runs wait their turn
-("saving..." on each). Every chart opens **full screen** on click: wheel or pinch to zoom, a zoom box, pan, position
+(each shows a spinner and its dimmed pending value, and no button moves). Every chart opens **full screen** on click: wheel or pinch to zoom, a zoom box, pan, position
 filters, hover for the player, and a select box or lasso that lists the players with the same Cash / GPP / Both /
 none buttons. The decisions move the pool too: Play adds him as Cash, the GPP stack adds the QB and mates as GPP, a
 pivot adds as Both, Fade takes him out only if he was Cash only (else it says so), and Undo reverses both writes.
