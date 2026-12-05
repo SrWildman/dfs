@@ -8,7 +8,7 @@ page (`dfs week page`) and the served one (`dfs week serve`), where the served p
   consensus table's Pool cells, the game view) paints from it, and a write's read-back updates it, so nothing
   needs a manual refresh.
 - **The write queue** (item 7): a pool change never waits for the last one and is never refused for being
-  second. Changes queue while a write runs; each cell shows "saving..." and then the value the sheet read back.
+  second. Changes queue while a write runs; each cell shows the value he picked, dimmed with a spinner, and then the value the sheet read back; a save never moves a button.
   A cell the sheet refused (it changed since the page read it, or the player is not on the tab) stays on its
   own row in the issues list, with the sheet's value and Try again, until Sam clears it: never dropped. The
   served page's other writes (decisions, the starting pool) go through the same queue (`dfsQueue`).
@@ -46,8 +46,15 @@ padding:7px 10px;font-size:12.5px;line-height:1.4;box-shadow:var(--pop)}
 .chip.chalk{background:var(--accent-soft);color:var(--bad);border:1px solid currentColor}
 .chip.close{background:transparent;color:var(--dim);border:1px dashed currentColor}
 input.sel{margin:0 6px 0 0;vertical-align:-1px;cursor:pointer}
-.seg.saving button{opacity:.6}.seg.saving::after{content:"saving\2026";font-size:11px;color:var(--dim);
-margin-left:5px;align-self:center}
+.seg{position:relative}.seg.saving button{opacity:.6}
+/* a save takes no layout space: nothing he is about to click may move because of it. The state is the pending
+   value shown on (dimmed) and a small spinner on the control's corner, absolute and inset so no cell clips it;
+   a word beside the control was clipped by the table's edge in the last column and covered text in the others */
+.seg.saving::after{content:"";position:absolute;top:-5px;right:-5px;width:9px;height:9px;padding:1px;
+box-sizing:content-box;border:2px solid var(--ink);border-right-color:transparent;border-radius:50%;
+background:var(--surface);pointer-events:none;animation:ui-spin .8s linear infinite}
+@keyframes ui-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.seg.saving::after{animation:none;border-right-color:var(--ink);opacity:.6}}
 .seg.bad button.on{outline:2px solid var(--bad)}
 .pchip{font-size:10.5px;line-height:1.3;padding:0 5px;margin-left:4px;border:1px dashed var(--line);
 border-radius:9px;background:transparent;color:var(--dim);cursor:pointer;vertical-align:1px;white-space:nowrap}
@@ -60,7 +67,7 @@ button.addpool{font-size:11px;padding:0 6px;margin-left:3px;border:1px solid var
 background:var(--accent-soft);color:var(--accent);cursor:pointer;font-weight:600}
 a.pl-unknown{text-decoration:none;color:inherit;cursor:text}
 tr.pool-bad td{box-shadow:inset 0 -2px 0 var(--bad)}
-.poolval{font-size:12px;color:var(--dim);white-space:nowrap}.poolval.in{color:var(--accent);font-weight:600}
+.poolval{display:inline-block;min-width:5.6em;font-size:12px;color:var(--dim);white-space:nowrap}.poolval.saving{opacity:.6}.poolval.in{color:var(--accent);font-weight:600}
 #bulkbar{position:sticky;bottom:10px;z-index:15;margin:10px auto;max-width:980px;background:var(--card);
 border:2px solid var(--accent);border-radius:10px;padding:8px 12px;box-shadow:var(--pop);
 display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13.5px}
@@ -175,10 +182,12 @@ function adoptFromDom(root, since) {
    froze Firefox for seconds on a real slate (400 players, 40 sections). */
 const PAINT = [
   ['.seg', 'id', (seg, v, saving, bad, shown) => {
-    seg.dataset.was = v; seg.classList.toggle('saving', saving); seg.classList.toggle('bad', bad);
+    seg.dataset.was = v; seg.classList.toggle('saving', saving); seg.setAttribute('aria-busy', saving ? 'true' : 'false'); seg.classList.toggle('bad', bad);
     for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === shown);
   }],
-  ['.poolval', 'id', (s, v, saving) => { s.textContent = saving ? 'saving…' : (v || 'not in pool'); s.classList.toggle('in', !!v); }],
+  ['.poolval', 'id', (s, v, saving, bad, shown) => {   // while saving: the value he picked, dimmed, in the same width
+    const w = saving ? shown : v; s.textContent = w || 'not in pool'; s.classList.toggle('in', !!w); s.classList.toggle('saving', saving);
+  }],
   ['button.pivot', 'pivot', (b, v) => { b.dataset.was = v; }],
   ['.pchip', 'id', (c, v, saving) => chipPaint(c, v, saving)],
   ['button.addpool', 'id', (b, v) => { b.hidden = !!v && pool.addKind(v, b.dataset.v) === v; }],

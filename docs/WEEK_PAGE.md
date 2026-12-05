@@ -196,7 +196,7 @@ view). **The page's own writes** (`week_actions.py`
   multi-select with a bulk bar, sent as `{"each": true, "changes": [...]}` to `/api/pool`
   (`week_writes.SheetEdits.set_pool_each`: one batch, per-cell conflict / missing, `week_actions.MAX_BULK`), writes
   queued (`dfsQueue`). Every pool click goes through one batch queue (Sam's Week 11 note: quick clicks froze the page
-  and dropped some): it shows at once ("saving…"), waits in `NEXT` (a player clicked again before it is sent keeps
+  and dropped some): it shows at once (dimmed, with a spinner that takes no layout space), waits in `NEXT` (a player clicked again before it is sent keeps
   only his last value), and one batch carries everything waiting, so one pool write is in flight at a time; a click
   during a write goes in the next batch, checked against its read-back, and a refused cell drops the clicks queued
   behind it (the sheet wins) onto the issues list. A refresh paints each section it puts back in one pass

@@ -966,7 +966,9 @@ def test_the_drop_zone_s_record_says_it_is_running_then_what_it_recorded(browser
         btn.wait_for(timeout=8000)
         assert btn.inner_text() == "Record these entries" and btn.is_visible()
         btn.click()
-        until(pg, "document.querySelector('#drop-out button.dropbtn').textContent.startsWith('running')")
+        until(
+            pg, "document.querySelector('#drop-out button.dropbtn').classList.contains('working')"
+        )  # its label stays
         until(pg, "(document.querySelector('#drop-out .actst.ok') || {}).textContent?.includes('recorded')")
         status = pg.locator("#drop-out .actst").inner_text()
         assert line in status and status.startswith("done ")
