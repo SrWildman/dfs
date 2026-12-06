@@ -890,6 +890,27 @@ Round 5 follow-up item 2 (2026-09-29): `dfs doctor` now requires a formula on ev
 | `--sheet-id STR` | Repair a different sheet instead of config.toml's -- e.g. the canonical weekly template. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
+### `dfs setup results-layout`
+
+Results finds every row by its week label in column A (`dfs week new`/`week carry`, `dfs results update`, the close). When column A is blank where weeks 1-18 go (the template, Dec 2), this writes the labels; any row missing its `Cash Results` / `H2H %` formula gets it from a healthy row (`repair-formula-ranges`, Results only). Any other label problem (a week twice, out of order) is reported and left for Sam. Reads back after a write; a second run writes nothing. Template first, then a new copy; `dfs doctor` after (`week-labels`).
+
+| Option | What it does |
+|---|---|
+| `--sheet-id STR` | Repair a different sheet instead of config.toml's -- the template first. |
+| `--write` | Write it. Without this, only say what would change. |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
+### `dfs week carry`
+
+Carry the season logs from `--from` into this week's sheet (config.toml's): what `dfs week new` does for Results and Season, re-run on its own, by label (`week_carry`). Results first gets its week labels when its column A is blank (a template copy that lost them); a secondary slate's row ("12 Thu") is inserted in date order on both tabs; then the typed cells are copied by label. A blank cell takes the source's value, a cell that already matches is left alone (so a second run writes nothing), and a cell that holds anything else is kept and listed (Sam's edits win). The Bankroll tab is not touched unless `--bankroll`. Reads everything back and prints each row next to the source's. The source is never written; last week's sheet (`previous_sheet_id`) is refused as the target.
+
+| Option | What it does |
+|---|---|
+| `--from STR` | URL or id of the sheet to carry from (last week's; it is only read). **Required.** |
+| `--write` | Write it. Without this, only say what would change. |
+| `--bankroll` | Also carry the Starting Bankroll cells (`dfs bankroll carry`'s step). |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
 ### `dfs setup native-lookups`
 
 Rewrite Player Pool's and Lineups' native PlayerPoolRaw lookups (Team, DK Sal, Pts, Own%, ...) wherever a cell is not the formula the code writes today (`sheet_native_links.refresh_native_lookups`). Those formulas bake EdgeRaw's Name / NameKey letters, so an EdgeRaw column that moved leaves them stale and a player whose name needs NameKey reads #N/A (Joe Milton, Week 9). A plain `dfs sync` runs the same check. Reads back.

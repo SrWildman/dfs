@@ -95,6 +95,12 @@ class FakeDoctorClient:
             return [
                 ["Both", "Add a player: type a name"]
             ]  # a healthy control row unless a test says otherwise
+        if (
+            (tab_name, a1_range) not in self._rows
+            and tab_name in ("Results", "Season")
+            and a1_range.startswith("A2:A")
+        ):
+            return [[str(w)] for w in range(1, 19)]  # weeks 1-18 labelled unless a test says otherwise
         return self._rows.get((tab_name, a1_range), [])
 
     def has_data_validation(self, tab_name: str, a1_cell: str) -> bool:

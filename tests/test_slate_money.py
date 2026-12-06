@@ -101,6 +101,9 @@ class Sheet:
     def set_title(self, title):
         self.title = title
 
+    def tab_exists(self, tab):
+        return tab in self.cells
+
     @staticmethod
     def _bounds(a1):
         m = re.fullmatch(r"([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?", a1)

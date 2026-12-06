@@ -57,7 +57,10 @@ No need to rename the copy yourself -- `dfs week new` titles it "Week
 It confirms before writing anything, including the title it's about to
 set. It also runs `dfs doctor` against the new copy first (catches a
 stale/malformed template before anything depends on it, and now checks
-the title itself parses -- see below), rewrites `config.toml`'s
+the title itself parses -- see below) and checks that Results and Season
+can be carried (week labels and row formulas on the copy, labels on the
+outgoing sheet; it stops before any write and names the fix, `dfs setup
+results-layout`, if not), rewrites `config.toml`'s
 `sheet_id`, carries Bankroll and Results forward from the outgoing sheet,
 clears last week's lineups, rebuilds the Bankroll tab's STAKES block (your ROI by format and this week's
 plan from the carried Weekly Budget and your `[stakes]` rules; `dfs bankroll stakes` does it by hand), blanks every synced tab AND every local

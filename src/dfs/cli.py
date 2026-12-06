@@ -701,6 +701,61 @@ def sheets_repair_formula_ranges(
         console.print(f"[green]OK[/green] {line}")
 
 
+def _refuse_closed_week(cfg: Config, sheet_id: str | None) -> None:
+    """Stop before a write to last week's sheet (`previous_sheet_id`): a closed week is read only."""
+    if sheet_id and sheet_id == cfg.google_sheets.previous_sheet_id:
+        console.print("[red]That is last week's sheet (previous_sheet_id): a closed week is read only.[/red]")
+        raise typer.Exit(code=1)
+
+
+@setup_app.command(
+    "results-layout",
+    short_help="Put Results' week labels and per-row formulas back (dry run unless --write).",
+)
+def sheets_results_layout(
+    sheet_id: str = typer.Option(
+        None, "--sheet-id", help="Repair a different sheet instead of config.toml's -- the template first."
+    ),
+    write: bool = typer.Option(False, "--write", help="Write it. Without this, only say what would change."),
+) -> None:
+    """Results finds every row by its week label in column A (`dfs week new`/`week carry`, `dfs results
+    update`, the close). When column A is blank where weeks 1-18 go (the template, Dec 2), this writes the
+    labels; any row missing its `Cash Results` / `H2H %` formula gets it from a healthy row
+    (`repair-formula-ranges`, Results only). Any other label problem (a week twice, out of order) is
+    reported and left for Sam. Reads back after a write; a second run writes nothing. Template first, then a
+    new copy; `dfs doctor` after (`week-labels`)."""
+    from dfs.sheet_week_carry import repair_results_layout, results_layout_plan
+
+    cfg = _load_config_or_exit()
+    _refuse_closed_week(cfg, sheet_id)
+    gs_cfg = cfg.google_sheets.model_copy(update={"sheet_id": sheet_id}) if sheet_id else cfg.google_sheets
+    client = SheetsClient(gs_cfg)
+    try:
+        title, url = client.describe()
+        console.print(f"Results layout on: [bold]{escape(title)}[/bold]\n{url}\n")
+        labels, gaps, problems = results_layout_plan(client, cfg)
+        for line in problems:
+            console.print(f"[yellow]--[/yellow] {escape(line)} (not changed)")
+        if not labels and not gaps:
+            console.print("[green]OK[/green] nothing to write")
+            return
+        if labels:
+            console.print(
+                f"Week labels 1-{len(labels)} into {cfg.results.tab}!A{labels[0][0]}:A{labels[-1][0]}"
+            )
+        for gap in gaps:
+            console.print(f"Formula gap: {escape(gap)}")
+        if not write:
+            console.print("\n[yellow]Dry run: nothing written.[/yellow] Add --write to write it.")
+            return
+        for line in repair_results_layout(client, cfg):
+            colour = "red" if "NOT clean" in line else "green"
+            console.print(f"[{colour}]{'!!' if colour == 'red' else 'OK'}[/{colour}] {escape(line)}")
+    except SheetsError as e:
+        console.print(f"[red]Sheets error:[/red] {e}")
+        raise typer.Exit(code=1) from e
+
+
 def _issues_small_slate_games(cfg: Config) -> int | None:
     """The game count under which Lineups' Issues leaves out DST/QB and RB/GAME (`[small_slate] max_games`),
     or None when `[small_slate] hard_rules` keeps both rules on every slate."""
@@ -5074,6 +5129,8 @@ def week_new(
             f"\n[yellow]No {season_cfg.tab!r} tab on the current sheet -- nothing to carry forward.[/yellow]"
         )
 
+    _carry_preflight_or_exit(cfg, old_client, new_client, new_sheet_id, season_client=carry_client)
+
     if needs_rename:
         confirm_prompt = (
             f'\nThis sheet will be titled "{target_title}" (currently "{new_title}"). Rewrite '
@@ -5264,6 +5321,140 @@ def week_new(
 
     if any_failed:
         raise typer.Exit(code=1)
+
+
+def _carry_preflight_or_exit(
+    cfg: Config, source: SheetsClient, target: SheetsClient, target_id: str, *, season_client: SheetsClient
+) -> None:
+    """`dfs week new`, before config.toml changes or any cell is written: every carry target on the new copy
+    and the sheets it carries from must be there (`sheet_week_carry.preflight`). Stops with the reason and
+    the fix on the first failure; the Week 13 carry stopped halfway (Dec 2) because the template's Results
+    had no week labels."""
+    from dfs.sheet_week_carry import preflight
+
+    try:
+        problems = preflight(source, target, cfg, season_client=season_client)
+    except SheetsError as e:
+        console.print(f"[red]Sheets error checking the carry:[/red] {e}")
+        raise typer.Exit(code=1) from e
+    if not problems:
+        console.print("[green]OK[/green] Results and Season can be carried (labels and formulas in place)\n")
+        return
+    console.print(f"[red]Can't carry the season logs: {escape(problems[0])}[/red]", highlight=False)
+    for extra in problems[1:]:
+        console.print(f"  also: {escape(extra)}", highlight=False)
+    console.print(
+        f"Nothing changed. Fix: `dfs setup results-layout --sheet-id {target_id} --write` (and on the "
+        "template), then re-run `dfs week new`."
+    )
+    raise typer.Exit(code=1)
+
+
+@week_app.command(
+    "carry", short_help="Carry Results and Season from last week's sheet (dry run unless --write)."
+)
+def week_carry_cmd(
+    from_sheet: str = typer.Option(
+        ..., "--from", help="URL or id of the sheet to carry from (last week's; it is only read)."
+    ),
+    write: bool = typer.Option(False, "--write", help="Write it. Without this, only say what would change."),
+    bankroll: bool = typer.Option(
+        False, "--bankroll", help="Also carry the Starting Bankroll cells (`dfs bankroll carry`'s step)."
+    ),
+) -> None:
+    """Carry the season logs from `--from` into this week's sheet (config.toml's): what `dfs week new` does
+    for Results and Season, re-run on its own, by label (`week_carry`). Results first gets its week labels
+    when its column A is blank (a template copy that lost them); a secondary slate's row ("12 Thu") is
+    inserted in date order on both tabs; then the typed cells are copied by label. A blank cell takes the
+    source's value, a cell that already matches is left alone (so a second run writes nothing), and a cell
+    that holds anything else is kept and listed (Sam's edits win). The Bankroll tab is not touched unless
+    `--bankroll`. Reads everything back and prints each row next to the source's. The source is never
+    written; last week's sheet (`previous_sheet_id`) is refused as the target."""
+    from dfs.sheet_bankroll_carry import CarryError as BankrollCarryError
+    from dfs.sheet_bankroll_carry import carry_starting
+    from dfs.sheet_bankroll_carry import describe as describe_bankroll
+    from dfs.sheet_week_carry import (
+        apply_results,
+        apply_season,
+        plan_results,
+        plan_season,
+        read_results,
+        read_season,
+        results_value_names,
+        season_value_names,
+        side_by_side,
+    )
+    from dfs.week_carry import CarryError, describe
+
+    if not slate.is_main():
+        console.print("[red]`dfs week carry` carries into the main slate's sheet only.[/red]")
+        raise typer.Exit(code=1)
+    cfg = _load_config_or_exit()
+    try:
+        source_id = parse_sheet_id_from_url(from_sheet)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(code=1) from e
+    target_id = cfg.google_sheets.sheet_id
+    if source_id == target_id:
+        console.print("[red]--from is this week's own sheet: nothing to carry.[/red]")
+        raise typer.Exit(code=1)
+    _refuse_closed_week(cfg, target_id)
+    source, target = _client_for(cfg, source_id), SheetsClient(cfg.google_sheets)
+
+    def plans() -> tuple:
+        rs, rt = read_results(source, cfg), read_results(target, cfg)
+        ss, st = read_season(source, cfg), read_season(target, cfg)
+        missing = [
+            name
+            for name, tab in (("Results", rs), ("Results", rt), ("Season", ss), ("Season", st))
+            if not tab
+        ]
+        if missing:
+            raise CarryError(f"no {missing[0]} tab on one of the sheets -- nothing written")
+        return rs, rt, ss, st, plan_results(rs, rt, cfg), plan_season(ss, st, cfg)
+
+    try:
+        source_title, source_url = source.describe()
+        target_title, target_url = target.describe()
+        console.print(f"From: [bold]{escape(source_title)}[/bold] (read only)\n{source_url}")
+        console.print(f"Into: [bold]{escape(target_title)}[/bold] (config.toml's sheet)\n{target_url}\n")
+        *_, results_plan, season_plan = plans()
+        for line in describe(results_plan) + describe(season_plan):
+            console.print(escape(line), highlight=False)
+        if bankroll:
+            console.print(f"{cfg.bankroll.tab}:")
+            for line in describe_bankroll(carry_starting(source, target, cfg.bankroll.tab, write=False)):
+                console.print(f"  {escape(line)}", highlight=False)
+        if not write:
+            console.print("\n[yellow]Dry run: nothing written.[/yellow] Add --write to write it.")
+            return
+        console.print()
+        for line in apply_results(source, target, cfg) + apply_season(source, target, cfg):
+            console.print(f"[green]OK[/green] {escape(line)}", highlight=False)
+        if bankroll:
+            for line in describe_bankroll(carry_starting(source, target, cfg.bankroll.tab, write=True)):
+                console.print(f"[green]OK[/green] {cfg.bankroll.tab}!{escape(line)}", highlight=False)
+        rs, rt, ss, st, results_after, season_after = plans()
+    except (CarryError, BankrollCarryError) as e:
+        console.print(f"[red]{escape(str(e))}[/red]")
+        raise typer.Exit(code=1) from e
+    except SheetsError as e:
+        console.print(f"[red]Sheets error:[/red] {e}")
+        raise typer.Exit(code=1) from e
+    console.print("\n[bold]Read back[/bold] (each row here next to the source's row of the same label)")
+    for title, src, dst, names in (
+        (cfg.results.tab, rs, rt, results_value_names(rs, rt)),
+        (cfg.season.tab, ss, st, season_value_names(ss, st)),
+    ):
+        console.print(f"{title}:")
+        for line in side_by_side(src, dst, names):
+            console.print(escape(line), highlight=False)
+    left = results_after.writes + season_after.writes + results_after.inserts + season_after.inserts
+    if left:
+        console.print(f"[red]Read back: {len(left)} change(s) still pending -- the write did not take.[/red]")
+        raise typer.Exit(code=1)
+    console.print("[green]OK[/green] read back: nothing left to carry (a second run writes nothing)")
 
 
 def _week_new_slate(sheet_url: str, week: int | None, yes: bool) -> None:
