@@ -323,6 +323,7 @@ MORE_LABELS = {
     "dfs setup inspect": "List every tab with its size and headers",
     "dfs setup repair-formula-ranges": "Repair the formula gaps `dfs doctor` reports",
     "dfs setup results-layout": "Put Results' week labels and row formulas back (dry run first)",
+    "dfs setup pool-blocks": "Player Pool: show every pooled player, warnings in place (dry run first)",
     "dfs week carry": "Carry Results and Season from last week's sheet (dry run first)",
     "dfs setup lineup-chalk": "Add the missing-chalk warning to Lineups' Issues column",
     "dfs setup guard-empty-states": "Restore the empty-state guards on division cells",

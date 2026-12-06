@@ -110,7 +110,12 @@ PLAYER_POOL_CONTROL_ROW = 1
 # `dfs setup resize-player-pool` (removed Nov 2026) -- verified against a
 # real cell read on the template (`B` column's own position labels,
 # contiguous QB/RB/WR/TE/DST runs) before pinning here.
-PLAYER_POOL_NAME_BLOCKS = [(3, 19), (21, 42), (44, 70), (72, 88), (90, 101)]
+#
+# Sheet repairs Part 2 (2026-12-06): DST grown from 12 rows (90-101) to 20 (90-109) into the blank rows under
+# it -- no row insert, so nothing above or beside it moved. Sam pooled 16 DSTs on Dec 6 (the most this season,
+# `data/pools/`); the other blocks already hold their season max plus two separators (QB 11, RB 17, WR 24,
+# TE 13 players). `dfs setup pool-blocks` fills the new rows from the block's last row.
+PLAYER_POOL_NAME_BLOCKS = [(3, 19), (21, 42), (44, 70), (72, 88), (90, 109)]
 PLAYER_POOL_HEADER_ROW = PLAYER_POOL_NAME_BLOCKS[0][0] - 1
 
 # PROMPT_BOARD_FIXES.md item 8 (2026-09-25): each block's real PLAYER
@@ -123,8 +128,10 @@ PLAYER_POOL_HEADER_ROW = PLAYER_POOL_NAME_BLOCKS[0][0] - 1
 # `PLAYER_POOL_NAME_BLOCKS` to these row counts; the resulting block
 # boundaries are pinned above as a literal. These two dicts are the record
 # of that target, not live-computed values; nothing reads them now.
-PLAYER_POOL_BLOCK_CAPACITIES = {"QB": 15, "RB": 20, "WR": 25, "TE": 15, "DST": 10}
-PLAYER_POOL_BLOCK_ROWS = {"QB": 17, "RB": 22, "WR": 27, "TE": 17, "DST": 12}
+# DST: 20 rows from Dec 6 (Sheet repairs Part 2); a full block drops its separators rather than cut a player,
+# so a block shows as many players as it has rows.
+PLAYER_POOL_BLOCK_CAPACITIES = {"QB": 15, "RB": 20, "WR": 25, "TE": 15, "DST": 18}
+PLAYER_POOL_BLOCK_ROWS = {"QB": 17, "RB": 22, "WR": 27, "TE": 17, "DST": 20}
 
 # The add-a-player control row (`sheet_pool_control.py`): the hint that sits in the box while it is empty (the
 # box is the cell in the Name column, so this is the text a person overwrites), and the type the dropdown

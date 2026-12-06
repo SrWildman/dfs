@@ -900,6 +900,16 @@ Results finds every row by its week label in column A (`dfs week new`/`week carr
 | `--write` | Write it. Without this, only say what would change. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
+### `dfs setup pool-blocks`
+
+Puts Player Pool's position blocks right on an existing sheet (`sheet_pool_blocks`): rows a block grew into (DST, 90-109 from Dec 6) get the block's per-row formulas and label from its last filled row; every block's Name, Overflow and Pool formulas are rewritten (a full block drops its Both/Cash/GPP separators rather than cut a player; the Overflow warning uses the same cap); Overflow cells left at old rows are cleared. A row that is not blank is never overwritten. Prints each block's rows against the players EdgeRaw has pooled at that position, and reads back after a write. Template first, then the live sheet, then `dfs setup polish` and `dfs setup build-views` on each (formats and Board's ranges over the new rows) and `dfs doctor` (`pool-blocks`).
+
+| Option | What it does |
+|---|---|
+| `--sheet-id STR` | Repair a different sheet instead of config.toml's -- the template first. |
+| `--write` | Write it. Without this, only say what would change. |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
 ### `dfs week carry`
 
 Carry the season logs from `--from` into this week's sheet (config.toml's): what `dfs week new` does for Results and Season, re-run on its own, by label (`week_carry`). Results first gets its week labels when its column A is blank (a template copy that lost them); a secondary slate's row ("12 Thu") is inserted in date order on both tabs; then the typed cells are copied by label. A blank cell takes the source's value, a cell that already matches is left alone (so a second run writes nothing), and a cell that holds anything else is kept and listed (Sam's edits win). The Bankroll tab is not touched unless `--bankroll`. Reads everything back and prints each row next to the source's. The source is never written; last week's sheet (`previous_sheet_id`) is refused as the target.

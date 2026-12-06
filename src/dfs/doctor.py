@@ -819,6 +819,24 @@ def _check_week_labels(client: DoctorClient, cfg: Config, tab_titles: set[str]) 
     return issues
 
 
+def _check_pool_blocks(
+    client: DoctorClient, cfg: Config, tab_titles: set[str], headers_by_tab: dict[str, list[str]]
+) -> list[DoctorIssue]:
+    """Player Pool hides no pooled player only when every block row is filled (its position label and Pool
+    formula), each block's Name formula and Overflow warning use the block's own size as their cap, and no
+    Overflow warning is left at a row an older layout started a block on (Week 13 showed "17 WR slots, 19
+    ticked" at row 63; `sheet_pool_blocks`)."""
+    from dfs.sheet_pool_blocks import pool_block_problems
+
+    tab = cfg.lineups.player_pool_tab
+    if tab not in tab_titles:
+        return []
+    return [
+        DoctorIssue("pool-blocks", p)
+        for p in pool_block_problems(client, tab=tab, header=headers_by_tab.get(tab, []))
+    ]
+
+
 def _check_empty_guards(client: DoctorClient, cfg: Config, tab_titles: set[str]) -> list[DoctorIssue]:
     """Round 5 cleanup item 2: Results, Bankroll and Season divide and average in
     places that are empty on a fresh week; an unguarded one shows `#DIV/0!` instead of
@@ -1108,6 +1126,7 @@ def run_doctor(
     issues += _check_lineup_count_cell(client, cfg, tab_titles)
     issues += _check_formula_ranges(client, cfg, headers_by_tab)
     issues += _check_week_labels(client, cfg, tab_titles)
+    issues += _check_pool_blocks(client, cfg, tab_titles, headers_by_tab)
     issues += _check_empty_guards(client, cfg, tab_titles)
     issues += _check_pct_helpers(client, cfg, tab_titles, headers_by_tab)
     issues += _check_pool_cells_hold_the_formula(client, cfg, tab_titles, headers_by_tab)

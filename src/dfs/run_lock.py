@@ -92,6 +92,7 @@ WRITERS = frozenset(
         "dfs setup link-edge",
         "dfs setup other-sports",
         "dfs setup polish",
+        "dfs setup pool-blocks",
         "dfs setup pool-columns",
         "dfs setup protect",
         "dfs setup reorder-columns",

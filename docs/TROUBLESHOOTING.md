@@ -114,13 +114,15 @@ match exactly.
 ---
 
 **Added a player but they're not showing in Player Pool.**
-Cause: that position's block is at its cap (QB 10 / RB 20 / WR 25 / TE
-10 / DST 10) -- the extra is hidden, not dropped.
-Fix: check that block's Overflow column (near the far right of the tab
--- its exact letter shifts as columns are added, so look it up by header
-name rather than assuming a position) for a warning naming the cap and
-how many are actually ticked/typed. Remove someone else at that position
-first, or accept the cap.
+Cause: that position has more players pooled than its block has rows (QB 17, RB 22, WR 27, TE 17, DST 20;
+`weekly_reset.PLAYER_POOL_NAME_BLOCKS`). A full block first drops its Both/Cash/GPP divider rows, so a player
+is hidden only when the players alone outnumber the rows; EdgeRaw always has them all. Before Dec 6 the
+dividers pushed the last two players out of a full block (and DST had 12 rows), and old Overflow warnings sat at
+rows no block starts on.
+Fix: the block's first row in the Overflow column (near the far right; find it by header) says how many are
+hidden. Remove someone at that position, or build from EdgeRaw. A sheet from before Dec 6:
+`dfs setup pool-blocks --sheet-id <template>` (dry run), then `--write`, the same on the live sheet, then
+`dfs setup polish` and `dfs setup build-views` on each, then `dfs doctor` (`pool-blocks`).
 
 ---
 
