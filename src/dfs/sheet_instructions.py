@@ -421,12 +421,13 @@ _TAB_ROWS: list[tuple[str, str]] = [
     (
         "Player Pool",
         "Everyone you added, grouped by position, tagged by Cash, GPP or Both and sorted by salary within a "
-        f"tag ({_tag_order_text()}). Caps: {_pool_caps_text()}; a warning appears if you add more than "
-        "a position has room for. Pick a name in the top row (with Cash, GPP or Both beside it) to add one "
-        "directly; clear a player's Pool cell to take him out. The rest is computed. Only the columns you "
-        "build from show (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%, Flags, Edge, "
-        "Used, In); every other column is folded into a group: click the + above the column letters to open "
-        "one, each zone from the + on its label.",
+        f"tag ({_tag_order_text()}). Rows per position: {_pool_caps_text()}; a full position drops its tag "
+        "dividers before it hides anyone, and a warning at the top of the block says how many are hidden if"
+        " you add more players than it has rows. Pick a name in the top row (with Cash, GPP or Both beside "
+        "it) to add one directly; clear a player's Pool cell to take him out. The rest is computed. Only "
+        "the columns you build from show (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%,"
+        " Flags, Edge, Used, In); every other column is folded into a group: click the + above the column "
+        "letters to open one, each zone from the + on its label.",
     ),
     (
         "Suggested",

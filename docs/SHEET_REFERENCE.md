@@ -470,19 +470,21 @@ looks its own Salary, Position AND Pool tag up against `EdgeRaw` by name,
 since it carries none of its own, and a typed name with no matching
 EdgeRaw tag sorts after every real tag rather than into an arbitrary
 position. See `docs/CALCULATIONS.md` for the formula mechanics. Capped at
-that position's player capacity (Board Fixes item 8, 2026-09-26 --
-`weekly_reset.PLAYER_POOL_BLOCK_CAPACITIES`: QB 15, RB 20, WR 25, TE 15,
-DST 10; up from QB/TE 10 -- a block's row count is capacity plus rows for
-however many of Both/Cash/GPP's separators actually appear, so
-`PLAYER_POOL_BLOCK_ROWS` -- QB 17, RB 22, WR 27, TE 17, DST 12 -- runs
-slightly ahead of capacity), with an
-`Overflow` column (near the end, before `Used`)
-warning per position if players plus the separators they need exceed the
-block's rows (counting the same deduped union, so a player counted in
-both sources can't trigger a false warning) -- nobody is ever silently
-dropped. This was a real bug before Board Fixes item 8: the old check
-compared player count directly to row count, ignoring separators, so a
-block could silently hide up to 2 players with no warning shown.
+the block's rows (`weekly_reset.PLAYER_POOL_NAME_BLOCKS`: QB 17, RB 22,
+WR 27, TE 17, DST 20; DST grew from 12 on 2026-12-06 into the blank rows
+under it, no row inserted). When the players plus the Both/Cash/GPP
+separators they need would run past the block's rows, the separators are
+dropped (one list in the same order) rather than cut a player (Sheet
+repairs Part 2: the separators used to push the last players out). The
+`Overflow` column (near the end, before `Used`) holds one warning per
+block, at the block's first row only, when the pooled players (the same
+deduped union, so a player in both sources counts once) outnumber the
+block's rows; its cap and the Name formula's come from one function
+(`sheet_pool_formulas.block_cap`), and `dfs doctor`'s `pool-blocks` check
+fails a block whose two caps differ, an Overflow cell left at any other
+row, or a block row without its Pos. label or Pool formula.
+`dfs setup pool-blocks` (dry run unless `--write`) puts all of that
+right on an existing sheet. EdgeRaw always has every pooled player.
 `Player Pool`'s own `Pool` column gets a light per-tag tint
 (`sheet_style.POOL_TAG_TINTS`) so the three sort groups read as bands at
 a glance, not just by scrolling and reading the text. Every other column

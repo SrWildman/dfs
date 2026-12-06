@@ -53,6 +53,8 @@ everywhere, no `FILTER` needed.
 
 from __future__ import annotations
 
+import re
+
 from dfs import sheet_pool_cells as pc
 from dfs.derived import edge_sheet_letter
 from dfs.sheets import SheetsClient, column_letter
@@ -108,7 +110,7 @@ def _union_array(edge_tab: str, position: str) -> str:
     return f"IFERROR({edge_filter},{placeholder})"
 
 
-def _grouped_with_separators_formula(union: str) -> str:
+def _grouped_with_separators_formula(union: str, cap: int | None = None) -> str:
     """Week 3 fixes, Fix 3 (A7, 2026-09-23). Sam: "I like the blank line
     between cash/gpp/both blocks in the pool, but it doesn't seem to
     consistently work." Root cause: there was no separator logic
@@ -189,8 +191,15 @@ def _grouped_with_separators_formula(union: str) -> str:
         "IF(hasTwo,IF(hasThree,{grpTwo;sepRow;grpThree},grpTwo),IF(hasThree,grpThree,sepRow))"
         "),"
         "hasKnown,OR(hasOne,hasTwo,hasThree),"
-        "IF(hasOther,IF(hasKnown,{known;sepRow;grpOther},grpOther),known)"
-        ")"
+        + (
+            "IF(hasOther,IF(hasKnown,{known;sepRow;grpOther},grpOther),known)"
+            if cap is None
+            else "withSeps,IF(hasOther,IF(hasKnown,{known;sepRow;grpOther},grpOther),known),"
+            # Sheet repairs Part 2 (Dec 6): a block whose players plus separators need more rows than it has
+            # drops the separators (one flat list, same order) rather than cut a player.
+            f"IF(ROWS(withSeps)>{cap},SORT(uArr,3,TRUE,2,FALSE),withSeps)"
+        )
+        + ")"
     )
 
 
@@ -203,7 +212,7 @@ def _name_formula(edge_tab: str, position: str, cap: int) -> str:
     # out -- Player Pool's Name column only ever shows the name (or a
     # blank, for a separator row).
     union = _union_array(edge_tab, position)
-    grouped = _grouped_with_separators_formula(union)
+    grouped = _grouped_with_separators_formula(union, cap)
     return f'=IFERROR(ARRAY_CONSTRAIN({grouped},{cap},1),"")'
 
 
@@ -214,42 +223,31 @@ def _pool_type_formula(edge_tab: str, row: int, *, id_col: str) -> str:
     return pc.pool_formula(row, edge_tab, id_col=id_col)
 
 
+def block_cap(start: int, end: int) -> int:
+    """A block's row count: the cap its Name formula's ARRAY_CONSTRAIN and its overflow warning both use."""
+    return end - start + 1
+
+
 def _overflow_formula(edge_tab: str, position: str, cap: int) -> str:
-    # SUMPRODUCT((name column<>"")*1), not COUNTA -- a player both ticked
-    # in EdgeRaw AND typed into the add-a-player cell must count once,
-    # not twice, or this would warn about an overflow that isn't real.
-    # INDEX(...,0,1) takes just the Name column back out of the (Name,
-    # Salary, TagRank) triples Fix 2.10/Part 7.10 added -- counting over
-    # every column would double- (or triple-) count every real row, and
-    # this stays correct regardless of how many helper columns
-    # `_union_array` carries, since column 1 is always Name.
+    # SUMPRODUCT((name column<>"")*1), not COUNTA: `_union_array`'s IFERROR placeholder is a formula-made ""
+    # row, which COUNTA counts as present (this codebase's "FILTER of nothing" trap, CONTRIBUTING.md's Board
+    # entry); SUMPRODUCT reads a placeholder-only union as 0. INDEX(...,0,1) keeps the Name column only, so
+    # the Salary/TagRank helpers are not counted three times.
     #
-    # COUNTA specifically (not SUMPRODUCT) is this codebase's own "FILTER
-    # of nothing" trap (see CONTRIBUTING.md's Board changelog entry):
-    # `_union_array`'s own per-source IFERROR guards (Fix 3, 2026-09-23)
-    # mean an empty position's union can still resolve to a formula-
-    # produced blank ("") placeholder row rather than a genuine error --
-    # and COUNTA counts a formula's own "" result as present, same as it
-    # did for Board's empty-state guards. SUMPRODUCT never touches
-    # FILTER's own error path so it never has that problem, and correctly
-    # reads a placeholder-only union as 0. The outer IFERROR is kept
-    # anyway as cheap insurance, not because it's still load-bearing.
+    # Sheet repairs Part 2 (Dec 6): `_name_formula` drops the Both/Cash/GPP separators when they would cut a
+    # player, so a player is hidden only when there are more of them than rows: the warning compares the
+    # player count with the same `cap` (it used to compare the grouped array's ROWS, separators included, so
+    # it warned on a block that only lost its separators).
     count = f'IFERROR(SUMPRODUCT((INDEX(UNIQUE({_union_array(edge_tab, position)}),0,1)<>"")*1),0)'
-    # PROMPT_BOARD_FIXES.md item 8 (2026-09-25): the old check compared
-    # PLAYER count against the ROW cap, ignoring that `_grouped_with_
-    # separators_formula` also spends up to 2 of those same rows on blank
-    # separators (Both/Cash/GPP). 10 QBs split across all three groups
-    # need 12 rows in a 10-row block -- 2 are silently cut off by
-    # `_name_formula`'s own ARRAY_CONSTRAIN, yet 10 is not greater than
-    # 10, so no warning ever fired. Fixed by comparing the cap against
-    # `ROWS(...)` of the SAME grouped-with-separators array `_name_
-    # formula` actually constrains -- the true row count that array needs
-    # (players plus whatever separators this week's own group mix
-    # requires), not a recomputation of the separator count that could
-    # drift from the real grouping logic.
-    grouped = _grouped_with_separators_formula(_union_array(edge_tab, position))
-    needed_rows = f"ROWS({grouped})"
-    return f'=IF({needed_rows}>{cap},{cap}&" {position} slots, "&{count}&" ticked -- some are hidden","")'
+    return (
+        f'=LET(inPool,{count},IF(inPool>{cap},"{cap} {position} rows, "&inPool&" in the pool: "'
+        f'&(inPool-{cap})&" hidden (EdgeRaw has them all)",""))'
+    )
+
+
+OVERFLOW_CAP = re.compile(r"IF\(inPool>(\d+),")
+NAME_CAP = re.compile(r",(\d+),1\),\"\"\)$")
+STALE_SCAN_ROWS = 40  # rows under the last block read for leftover Overflow cells
 
 
 def write_pool_formulas(
@@ -291,7 +289,7 @@ def write_pool_formulas(
     client.update_range(player_pool_tab, f"{pool_col}{header_row}", [[pc.POOL_HEADER]])
 
     for start, end in name_blocks:
-        cap = end - start + 1
+        cap = block_cap(start, end)
         position_cell = client.read_range(player_pool_tab, f"{position_col}{start}")
         position = position_cell[0][0].strip() if position_cell and position_cell[0] else ""
         if not position:
@@ -315,4 +313,27 @@ def write_pool_formulas(
 
         summary.append(f"{player_pool_tab}!{name_cell}: {position} block ({cap} slots) now formula-driven")
 
+    stale = stale_overflow_cells(client, player_pool_tab, overflow_col, name_blocks, header_row)
+    if stale:
+        client.clear_ranges(player_pool_tab, stale)
+        summary.append(f"{player_pool_tab}: cleared Overflow left at old rows: {', '.join(stale)}")
     return summary
+
+
+def stale_overflow_cells(
+    client: SheetsClient,
+    tab: str,
+    overflow_col: str,
+    name_blocks: list[tuple[int, int]],
+    header_row: int,
+) -> list[str]:
+    """Overflow cells that hold anything but sit at no block's start: warnings an older block layout left
+    behind (Week 13: "17 WR slots, 19 ticked" at row 63, a row the WR block no longer starts on)."""
+    starts = {start for start, _ in name_blocks}
+    last = max(end for _, end in name_blocks) + STALE_SCAN_ROWS
+    cells = client.read_formula(tab, f"{overflow_col}{header_row + 1}:{overflow_col}{last}")
+    return [
+        f"{overflow_col}{header_row + 1 + i}"
+        for i, row in enumerate(cells)
+        if row and str(row[0]).strip() and header_row + 1 + i not in starts
+    ]

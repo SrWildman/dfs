@@ -756,6 +756,62 @@ def sheets_results_layout(
         raise typer.Exit(code=1) from e
 
 
+@setup_app.command(
+    "pool-blocks",
+    short_help="Player Pool: no pooled player cut, warnings where they belong (dry run unless --write).",
+)
+def sheets_pool_blocks(
+    sheet_id: str = typer.Option(
+        None, "--sheet-id", help="Repair a different sheet instead of config.toml's -- the template first."
+    ),
+    write: bool = typer.Option(False, "--write", help="Write it. Without this, only say what would change."),
+) -> None:
+    """Puts Player Pool's position blocks right on an existing sheet (`sheet_pool_blocks`): rows a block grew
+    into (DST, 90-109 from Dec 6) get the block's per-row formulas and label from its last filled row; every
+    block's Name, Overflow and Pool formulas are rewritten (a full block drops its Both/Cash/GPP separators
+    rather than cut a player; the Overflow warning uses the same cap); Overflow cells left at old rows are
+    cleared. A row that is not blank is never overwritten. Prints each block's rows against the players
+    EdgeRaw has pooled at that position, and reads back after a write. Template first, then the live sheet,
+    then `dfs setup polish` and `dfs setup build-views` on each (formats and Board's ranges over the new rows)
+    and `dfs doctor` (`pool-blocks`)."""
+    from dfs.sheet_pool_blocks import apply_pool_blocks, describe, plan_pool_blocks
+
+    cfg = _load_config_or_exit()
+    _refuse_closed_week(cfg, sheet_id)
+    edge_tab = cfg.google_sheets.tab_mappings.get("edge")
+    if not edge_tab:
+        console.print("[red]No tab mapped for 'edge' in config.toml.[/red]")
+        raise typer.Exit(code=1)
+    gs_cfg = cfg.google_sheets.model_copy(update={"sheet_id": sheet_id}) if sheet_id else cfg.google_sheets
+    client = SheetsClient(gs_cfg)
+    tab = cfg.lineups.player_pool_tab
+    try:
+        title, url = client.describe()
+        console.print(f"Player Pool blocks on: [bold]{escape(title)}[/bold]\n{url}\n")
+        plan = plan_pool_blocks(client, tab=tab, edge_tab=edge_tab)
+        for line in describe(plan):
+            console.print(escape(line), highlight=False)
+        if plan.empty:
+            return
+        if not write:
+            console.print("\n[yellow]Dry run: nothing written.[/yellow] Add --write to write it.")
+            return
+        console.print()
+        for line in apply_pool_blocks(
+            client, tab=tab, edge_tab=edge_tab, lineups_tab=cfg.lineups.builder_tab
+        ):
+            bad = "NOT clean" in line or line.startswith("Stopped")
+            mark = "[red]!![/red]" if bad else "[green]OK[/green]"
+            console.print(f"{mark} {escape(line)}", highlight=False)
+        flag = f" --sheet-id {sheet_id}" if sheet_id else ""
+        console.print(
+            f"\nNext, on this sheet: `dfs setup polish{flag}`, `dfs setup build-views{flag}`, `dfs doctor`."
+        )
+    except SheetsError as e:
+        console.print(f"[red]Sheets error:[/red] {e}")
+        raise typer.Exit(code=1) from e
+
+
 def _issues_small_slate_games(cfg: Config) -> int | None:
     """The game count under which Lineups' Issues leaves out DST/QB and RB/GAME (`[small_slate] max_games`),
     or None when `[small_slate] hard_rules` keeps both rules on every slate."""

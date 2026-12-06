@@ -1805,6 +1805,14 @@ one Python list. **This is deliberately a separate list from
 by coincidence -- relying on that would silently break the moment a tag
 is renamed or a fourth one added, with nothing to indicate it broke.
 
+Between non-empty tag groups the block shows one blank separator row. A block holds
+`block_cap(start, end)` = its row count (`weekly_reset.PLAYER_POOL_NAME_BLOCKS`), applied by
+`ARRAY_CONSTRAIN(..., cap, 1)`. When the players plus their separators need more rows than that, the
+formula shows the flat `SORT(uArr, 3, TRUE, 2, FALSE)` instead: the same order with no separators
+(Sheet repairs Part 2, 2026-12-06), so a player is hidden only when the players alone outnumber the
+rows. The block's `Overflow` warning, at its first row, fires on exactly that: the deduped pooled count
+(`SUMPRODUCT((INDEX(UNIQUE(union),0,1)<>"")*1)`) greater than the same `cap`, and says how many are hidden.
+
 A row whose Pool tag doesn't match any of the three (the control cell's
 typed name, when its EdgeRaw lookup comes back blank or the player isn't
 in EdgeRaw at all) gets `_UNKNOWN_TAG_RANK` (`len(POOL_TYPE_SORT_ORDER) +

@@ -5,8 +5,12 @@ from dfs.sheet_pool_cells import pool_formula
 from dfs.sheet_pool_formulas import (
     _TAG_RANK_ARRAY,
     _UNKNOWN_TAG_RANK,
+    NAME_CAP,
+    OVERFLOW_CAP,
     _grouped_with_separators_formula,
+    _name_formula,
     _union_array,
+    block_cap,
     write_pool_formulas,
 )
 from dfs.sheets import column_letter
@@ -43,6 +47,12 @@ class SpySheetsClient:
 
     def update_range(self, tab_name: str, a1_range: str, rows: list[list]) -> None:
         self.update_calls.append((tab_name, a1_range, rows))
+
+    overflow_cells: dict[int, str] = {}  # row -> what an Overflow cell holds (stale-cell tests set it)
+
+    def read_formula(self, tab_name: str, a1_range: str):
+        first, last = (int("".join(ch for ch in part if ch.isdigit())) for part in a1_range.split(":"))
+        return [[self.overflow_cells.get(row, "")] for row in range(first, last + 1)]
 
 
 _BLOCKS = [(2, 11), (13, 29), (31, 55), (57, 65), (67, 74)]
@@ -111,53 +121,56 @@ def test_name_formula_caps_at_the_blocks_own_row_count():
 
 
 def test_overflow_formula_thresholds_on_the_same_cap():
-    # Fix 3 (2026-09-23): SUMPRODUCT, not COUNTA -- `_union_array`'s own
-    # per-source IFERROR guards mean an empty position's union can now
-    # resolve to a blank ("") placeholder row instead of erroring, and
-    # COUNTA counts a formula-produced "" as present (this codebase's
-    # well-known "FILTER of nothing" trap). Built from the real
-    # `_union_array` output rather than hand-reconstructed, so this stays
-    # in sync with that function automatically.
+    # Fix 3 (2026-09-23): SUMPRODUCT, not COUNTA -- `_union_array`'s own per-source IFERROR guards mean an
+    # empty position's union can resolve to a blank ("") placeholder row, and COUNTA counts a formula-made ""
+    # as present. Sheet repairs Part 2 (2026-12-06): the Name formula drops its separators rather than cut a
+    # player, so a player is hidden only when the players outnumber the rows; the warning compares the player
+    # count with the block's own row count, the same number the Name formula's ARRAY_CONSTRAIN uses.
     client = SpySheetsClient(_POSITIONS)
     write_pool_formulas(client, player_pool_tab="Player Pool", edge_tab="EdgeRaw", name_blocks=_BLOCKS)
 
     formulas = {a1: rows[0][0] for _, a1, rows in client.update_calls}
     union = _union_array("EdgeRaw", "QB")
     count = f'IFERROR(SUMPRODUCT((INDEX(UNIQUE({union}),0,1)<>"")*1),0)'
-    # PROMPT_BOARD_FIXES.md item 8 (2026-09-25): the threshold is now
-    # ROWS() of the SAME grouped-with-separators array `_name_formula`
-    # itself constrains -- not the player count alone -- so a block that
-    # needs separator rows to fit its own group mix is compared against
-    # its TRUE row need, not just how many players are in it. See
-    # test_overflow_formula_fires_when_separators_alone_push_past_the_cap
-    # for the case this replaces (10 players, exactly at the old flat
-    # count-only cap, that the old formula silently missed).
-    grouped = _grouped_with_separators_formula(union)
-    needed_rows = f"ROWS({grouped})"
     assert formulas[f"{OVERFLOW_COL}2"] == (
-        f'=IF({needed_rows}>10,10&" QB slots, "&{count}&" ticked -- some are hidden","")'
+        f'=LET(inPool,{count},IF(inPool>10,"10 QB rows, "&inPool&" in the pool: "&(inPool-10)'
+        '&" hidden (EdgeRaw has them all)",""))'
     )
+    for start, end in _BLOCKS:
+        cap = block_cap(start, end)
+        name = formulas[f"{NAME_COL}{start}"]
+        assert int(NAME_CAP.search(name).group(1)) == cap
+        assert int(OVERFLOW_CAP.search(formulas[f"{OVERFLOW_COL}{start}"]).group(1)) == cap
+        assert f"IF(ROWS(withSeps)>{cap}," in name
 
 
-def test_overflow_formula_fires_when_separators_alone_push_past_the_cap():
-    # PROMPT_BOARD_FIXES.md item 8's own named bug: 10 QBs split across
-    # all three Both/Cash/GPP groups need 12 rows (10 players + 2
-    # separators) in a 10-row block -- 2 are silently cut off by
-    # ARRAY_CONSTRAIN, yet the OLD check (`count > cap`, 10 > 10) never
-    # fired. The formula must now compare the array's own real row need
-    # (ROWS(grouped), which already accounts for however many separators
-    # this exact group mix needs) against the cap, not the player count.
+def test_a_block_at_its_cap_with_all_three_tag_groups_shows_every_player():
+    """Sam, Dec 6: "If I have more in my pool they don't show." 17 WRs in a 17-row block, split across Both,
+    Cash and GPP, need 19 rows with the two separators, and ARRAY_CONSTRAIN cut the last two. Now the grouped
+    array (`withSeps`) is used only when it fits; otherwise the block shows `uArr`, every pooled player once,
+    sorted by tag then salary with no separator rows, so 17 players fill 17 rows."""
+    grouped = _grouped_with_separators_formula(_union_array("EdgeRaw", "WR"), 17)
+    assert grouped.endswith("IF(ROWS(withSeps)>17,SORT(uArr,3,TRUE,2,FALSE),withSeps))")
+    # uArr is the deduped union with the placeholder rows filtered out: players only, one row each.
+    assert 'uArr,IFERROR(FILTER(rawArr,INDEX(rawArr,0,1)<>""),{"",0,0})' in grouped
+    # The fallback holds no separator: sepRow appears only inside `known` / `withSeps`.
+    fallback = grouped[grouped.index("IF(ROWS(withSeps)") :]
+    assert "sepRow" not in fallback
+    name = _name_formula("EdgeRaw", "WR", 17)
+    assert name == f'=IFERROR(ARRAY_CONSTRAIN({grouped},17,1),"")'
+
+
+def test_stale_overflow_cells_are_cleared_and_block_starts_kept():
+    """Week 13 and the template: "17 WR slots, 19 ticked -- some are hidden" sat at BV63 and another warning
+    at BV37, rows no block starts on since the blocks moved."""
     client = SpySheetsClient(_POSITIONS)
-    write_pool_formulas(client, player_pool_tab="Player Pool", edge_tab="EdgeRaw", name_blocks=_BLOCKS)
-
-    formulas = {a1: rows[0][0] for _, a1, rows in client.update_calls}
-    overflow_formula = formulas[f"{OVERFLOW_COL}2"]
-    # The comparison is against ROWS(...), never a bare player count --
-    # this is what actually fixes the bug (ROWS already includes whatever
-    # separators this week's own group mix needs, so 10 players spread
-    # across all 3 groups correctly evaluates to 12 > 10).
-    assert overflow_formula.startswith("=IF(ROWS(")
-    assert "IF(ROWS(LET(" in overflow_formula
+    client.overflow_cells = {2: "=old", 13: "=old", 20: '=IF(1>0,"x","")', 40: "17 WR slots, 19 ticked"}
+    summary = write_pool_formulas(
+        client, player_pool_tab="Player Pool", edge_tab="EdgeRaw", name_blocks=_BLOCKS
+    )
+    cleared = [r for _, ranges in client.clear_calls for r in ranges if r.startswith(OVERFLOW_COL)]
+    assert cleared == [f"{OVERFLOW_COL}20", f"{OVERFLOW_COL}40"]
+    assert any("cleared Overflow" in line for line in summary)
 
 
 def test_name_formula_reads_edgeraw_pool_ticks_alone_no_box_and_no_added_list():

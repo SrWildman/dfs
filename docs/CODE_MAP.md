@@ -152,6 +152,13 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   that is the tab's track record (`data/model_cache/stacks_retro.json`, several minutes; run it after `dfs week close`). Math in `stacks.py`
   (pure), layout `stacks_tab.py`, I/O `sheet_stacks.py`, retro `sim/stacks_retro.py`, live inputs `stacks_inputs.py`. A plain `dfs sync` refreshes the tab
   (about a minute; never on `--live`, never fails the sync); `dfs week new` refreshes it on the new sheet after its sync. An information view: the verdict on its leverage signal (`tested` / `weak` / `untested`) is on the tab.
+- `dfs setup pool-blocks [--sheet-id <id>] [--write]` -- Player Pool's position blocks on an existing sheet
+  (`sheet_pool_blocks`, dry run unless `--write`): rows a block grew into (`weekly_reset.PLAYER_POOL_NAME_BLOCKS`;
+  DST 90-109 from Dec 6) get every per-row formula and label of the block's last row (`sheet_formula_ranges.shift_rows`;
+  a non-blank row is refused), Used/In are rewritten by `sheet_pool_usage`, the Name/Overflow/Pool formulas by
+  `sheet_pool_formulas.write_pool_formulas` (a full block drops its tag separators rather than cut a player; both
+  caps from `block_cap`), and Overflow cells at rows no block starts on are cleared. Doctor's `pool-blocks` check is
+  `pool_block_problems`.
 - `dfs setup lineup-columns` / `dfs setup pool-columns [--sheet-id <id>]` -- fold Lineups down to its 17 build columns
   (`lineup_columns.LINEUPS`) and Player Pool to its 16 (`lineup_columns.POOL`; `GppOwn` / `CashOwn` optional until linked)
   with collapsed column groups found by header, one level deep: the zone label columns stay visible and carry each
