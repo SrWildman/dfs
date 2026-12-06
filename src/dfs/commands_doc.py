@@ -219,6 +219,8 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
         "you should not need them. `CONTRIBUTING.md`'s structural changelog says when each ran.",
         [
             "dfs setup repair-formula-ranges",
+            "dfs setup results-layout",
+            "dfs week carry",
             "dfs setup native-lookups",
             "dfs setup header-lookups",
             "dfs setup lineup-chalk",

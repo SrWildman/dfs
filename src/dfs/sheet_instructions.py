@@ -232,7 +232,8 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "If this week has no opening lines saved yet, run dfs odds snapshot first (dfs odds movement shows "
         "what is saved). Then File, Make a copy of the template, and run: "
         'dfs week new "<link to the copy>". It checks the '
-        "copy, titles it Week <n>, carries your bankroll and Results log forward, clears last week's "
+        "copy (and stops before writing anything if Results or Season could not be carried), titles it "
+        "Week <n>, carries your bankroll and Results log forward, clears last week's "
         "lineups, rebuilds the STAKES block on Bankroll and runs the first full sync. It asks you to "
         "confirm before it writes anything.",
     ),

@@ -322,6 +322,8 @@ MORE_LABELS = {
     "dfs setup build-season": "Build the Season tab",
     "dfs setup inspect": "List every tab with its size and headers",
     "dfs setup repair-formula-ranges": "Repair the formula gaps `dfs doctor` reports",
+    "dfs setup results-layout": "Put Results' week labels and row formulas back (dry run first)",
+    "dfs week carry": "Carry Results and Season from last week's sheet (dry run first)",
     "dfs setup lineup-chalk": "Add the missing-chalk warning to Lineups' Issues column",
     "dfs setup guard-empty-states": "Restore the empty-state guards on division cells",
     "dfs setup other-sports": "Give non-NFL contests their own Bankroll ledger and Season columns",

@@ -52,7 +52,13 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   reads every key in `read_keys`; `cli._fit_skipped` gates the close's refits; `week_inputs.gather` reads the
   fitted models from main's `data/model_cache/`. Results rows by label: `results_rows` (`label_rows`, `span`,
   `ensure_row`, `copy_row`, `copy_rows`), used by `results_autofill`, `contests_cash_line`, `week new` and
-  `cli._refresh_results_row`.
+  `cli._refresh_results_row`. The season-log carry by label (`week_carry.py` pure, `sheet_week_carry.py` I/O):
+  `plan_tab` matches the target's Results/Season rows to the source's (a blank Results column A gets weeks
+  1-18, a slate row is inserted in date order), then copies typed cells by header (blank takes the source's,
+  a different value is kept and listed); `dfs week carry --from <id>` runs it (dry run unless `--write`),
+  `dfs setup results-layout` repairs Results' labels and row formulas on its own, `week new` runs
+  `sheet_week_carry.preflight` before any write, and `dfs doctor`'s `week-labels` check
+  (`week_carry.layout_problems`) fails a tab with no labels, a week missing or twice, or labels out of order.
   Its money (`slate_chain.py` pure, `sheet_bankroll_carry.py` I/O): every slate's sheet is a ledger of its own, in
   date order (`slate_chain.links` from config.toml's sheets and their titles, `previous`, `since_last_main`); an
   entry's ledger is `slate_chain.entry_slate` (`for_slate`, `log_for_slate`; any game type on the slate's day, so

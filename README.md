@@ -114,7 +114,8 @@ are listed here so they are findable, not because you need to read them. Run `df
 
 | Command | Reach for it when... |
 |---|---|
-| `dfs week new "<url>"` | starting a new week: it checks the new sheet, carries your bankroll and Results forward, and runs a full sync. |
+| `dfs week new "<url>"` | starting a new week: it checks the new sheet (stopping before any write if Results or Season can't be carried), carries your bankroll and Results forward, and runs a full sync. |
+| `dfs week carry --from <id>` | a week's sheet is missing last week's Results or Season rows: carries them by label (dry run first, then `--write`), keeping anything already typed. |
 | `dfs sync` [`--live`] | you want fresh data in the sheet; `--live` on gameday for odds/statuses/weather only, printing what changed; Sunday's last 90 minutes, with the inactives and their pivots, are on the Week page's Lock view. |
 | `dfs <command> --slate thu` | a second Classic slate the same week (Thanksgiving; `sat` for a Saturday, `fri` for Christmas): `dfs week new --slate thu "<url>"` once, then sync, suggest, entries, late swap, export and `dfs week serve` with `--slate thu`, on that slate's own sheet and files, with its own bankroll, Season row and close (`dfs week close --slate thu`); `dfs bankroll carry` re-reads the previous slate's Ending into this sheet's start. See docs/WORKFLOW.md, "A second slate in one week". |
 | `dfs export -o <file>` | your lineups are built and paired to DK entries, ready to upload. Entries with no lineup are left out. |

@@ -75,6 +75,17 @@ cells doctor flagged, from the nearest healthy row.
 
 ---
 
+**`dfs week new` stops with "Can't carry the season logs", or `dfs doctor` reports `week-labels`.**
+Cause: the Results (or Season) tab has no week labels in column A, a week twice, or labels out of date
+order. Every carry and writer finds a row by its label ("12", "12 Thu"), so nothing can be matched. Week 13
+(Dec 2) came up this way: the template's Results had lost its labels, so the "12 Thu" carry stopped halfway.
+Fix: `dfs setup results-layout --sheet-id <template> --write` (labels 1-18 and any missing row formula),
+the same on the new copy, `dfs doctor` on both, then re-run `dfs week new`. When a week's sheet is already in
+use, `dfs week carry --from <last week's id>` (dry run first, then `--write`) carries Results and Season into
+it by label, keeping any cell that already holds something else.
+
+---
+
 **Results, Bankroll or Season shows `#DIV/0!` on an empty week, or `dfs doctor` reports `empty-guards`.**
 Cause: a division or average lost its empty-state guard (a hand edit, or a template copy from
 before the guards existed), so it errors until something is entered.

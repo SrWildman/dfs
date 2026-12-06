@@ -796,6 +796,29 @@ def _check_formula_ranges(
     return issues
 
 
+def _check_week_labels(client: DoctorClient, cfg: Config, tab_titles: set[str]) -> list[DoctorIssue]:
+    """Results and Season find every row by its week label in column A ("1".."18", "12 Thu"): the carry from
+    one week's sheet to the next (`dfs week new`, `dfs week carry`), `dfs results update` and the close all
+    match on it. A tab with no labels (the template's Results lost them before Week 13), a week missing or
+    labelled twice, or labels out of date order fails here; the per-row formulas are `formula-ranges`'."""
+    from dfs.sheet_week_carry import SPAN
+    from dfs.week_carry import RESULTS_FIX, layout_problems
+
+    issues = []
+    for tab, first_row, fix in (
+        (cfg.results.tab, cfg.results.first_row, RESULTS_FIX),
+        (cfg.season.tab, cfg.season.first_row, ""),
+    ):
+        if tab not in tab_titles:
+            continue
+        rows = client.read_range(tab, f"A{first_row}:A{first_row + SPAN - 1}")
+        column_a = [r[0] if r else "" for r in rows]
+        issues += [
+            DoctorIssue("week-labels", p) for p in layout_problems(column_a, first_row, tab=tab, fix=fix)
+        ]
+    return issues
+
+
 def _check_empty_guards(client: DoctorClient, cfg: Config, tab_titles: set[str]) -> list[DoctorIssue]:
     """Round 5 cleanup item 2: Results, Bankroll and Season divide and average in
     places that are empty on a fresh week; an unguarded one shows `#DIV/0!` instead of
@@ -1084,6 +1107,7 @@ def run_doctor(
     issues += _check_stacks_tab(tab_titles)
     issues += _check_lineup_count_cell(client, cfg, tab_titles)
     issues += _check_formula_ranges(client, cfg, headers_by_tab)
+    issues += _check_week_labels(client, cfg, tab_titles)
     issues += _check_empty_guards(client, cfg, tab_titles)
     issues += _check_pct_helpers(client, cfg, tab_titles, headers_by_tab)
     issues += _check_pool_cells_hold_the_formula(client, cfg, tab_titles, headers_by_tab)
