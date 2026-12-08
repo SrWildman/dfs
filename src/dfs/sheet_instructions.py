@@ -96,7 +96,11 @@ def _small_slate_text() -> str:
         "DST against your QB, so Lineups' Issues no longer says RB/GAME or DST/QB there. The double-up line"
         " and the copies estimate are fitted on main slates and say they are not calibrated. A secondary "
         "slate has its own sheet (dfs week new --slate thu) and its own ledger; add --slate thu to its "
-        "commands. The [small_slate] settings turn a rule back on."
+        "commands. In the playoffs Sunday is the main slate and Saturday is --slate sat; if two DraftKings "
+        "draft groups fit a day equally the sync stops and asks which one to use. Each small "
+        "slate's close adds a scorecard line (TFFB's ownership against ours, duplication, the double-up "
+        "line); nothing is fitted on it until there are three. The [small_slate] settings turn a rule "
+        "back on."
     )
 
 

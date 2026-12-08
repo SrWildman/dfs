@@ -2819,4 +2819,18 @@ everywhere below.
 - **Copies.** The same ownership-product estimate (`sim/dups.py`, fitted on main-slate standings), so it rises with the
   slate's ownership; each GPP build's copies and salary left are listed on the run ("a dupe lever": information, never a
   rule). Untested on small slates.
+- **The draft group** (`sources/dk_salaries.py`). Regular-season main slate: the largest Classic group whose games are
+  all Sunday 12-5 pm ET (`pick_sunday_afternoon`, unchanged). Every other slate, and in the playoffs every day including
+  Sunday's main: the largest Classic group whose games all kick off on that day in Eastern time
+  (`pick_day_draft_group`). Two or more tied for the most games stop the sync with every candidate listed; the answer is
+  `[draft_groups] <slate> = <id>` in config.toml, used only while that group is upcoming. A day with only Showdown
+  groups (the Super Bowl, a one-game Monday) says there is no Classic slate. A sync on week 18 whose date is in a
+  playoff week (`nfl_calendar.playoff_week`: weeks after week 18's Tuesday, 19 Wild Card, 20 Divisional, 21 Conference,
+  23 the Super Bowl) works on that week's days (`slate.sync_week`).
+- **The scorecard** (`small_slate_card.py`; measure only). For each small slate closed with its own `SlateKey`, one row
+  in its `small_slates.csv`: TFFB's slate `Own%` and ours (the main-slate model, `field_own.slate_scores`) against the
+  actual `%Drafted` (MAE over players at 1%+ either way; chalk bias = predicted minus actual for the players who were
+  chalk), per format; his entries' mean copies (other entries with the same nine players) and the share with any; each
+  double-up's cash line minus the field's mean points (`edge_at_lock.csv`), averaged; his cash entries' cash rate. The
+  close report has one line per slate size (`summary_lines`): "too few to fit anything" under 3 slates (registry S1).
 

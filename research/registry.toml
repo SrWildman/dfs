@@ -17,3 +17,17 @@ testable = "now"
 status = "read"             # open | read | dropped. At most two are open
 verdict = "Cleared on ruled-out players; no ownership leverage. Rerun after Week 13."
 report = "docs/research/news/R2_LATE_NEWS_2026.md"
+
+[[experiment]]
+id = "S1"
+question = "Does a slate-size term make small-slate ownership better than TFFB's slate Own%?"
+hypothesis = "On 4 games or fewer the field concentrates past what TFFB projects: its chalk is light, more so the fewer the games."
+metric = "small-slate GPP ownership MAE and chalk bias against actual %Drafted (small_slates.csv), each slate fitted on the others only"
+baseline = "TFFB's slate Own% as is (what a small slate's GppOwn follows today)"
+bar = "MAE below TFFB's at 2 SE, slates as the unit, and main-slate fits unchanged"
+weeks = "every small slate closed with its own SlateKey from 2026 Week 12 (Thanksgiving); fit once there are 3 or more"
+variants_tried = 1          # the bar rises with this: 2 SE for 1, 2.5 for 2 to 5, 3 for 6 or more
+registered = 2026-12-08
+testable = "after 3 small slates (n=1 on Dec 8: Thanksgiving)"
+status = "open"             # nothing is switched on until it is read and Sam says yes
+report = "docs/research/small_slates/S1_SLATE_SIZE_OWNERSHIP.md"

@@ -4883,7 +4883,8 @@ def week_review_command(
         None,
         "--only",
         help="Run only these parts, comma-separated: field_review, scorecard, exposure, numbers, "
-        "edge_at_lock, close (e.g. --only edge_at_lock,close to backfill the Close view of a past week).",
+        "edge_at_lock, small_slate, close (e.g. --only edge_at_lock,close to backfill the Close view of a "
+        "past week).",
     ),
 ) -> None:
     """Review a closed week from its saved standings and builds, for the Week page (Plan K, K2): what won and
@@ -4892,10 +4893,12 @@ def week_review_command(
     their points); your GPP exposure against the actual and the predicted ownership; and how good our numbers
     are (CalPts against TFFB by week, Cash % shown against the cash rate, each signal's record); edge at lock
     (blueprint Phase D: your cash lineups against the field on the four-source consensus,
-    `data/contests/edge_at_lock.csv`); and the Close view (the week line, what decided it, you against the
-    build, the four scorecards, the tiles, the one thing). Files only: `data/week/inputs/`,
-    `data/contests/scorecard.csv`, `cash_shown.csv` and `edge_at_lock.csv`; no sheet. `dfs week close` runs
-    it at its end."""
+    `data/contests/edge_at_lock.csv`); on a small slate (4 games or fewer) its small-slate scorecard row
+    (TFFB's ownership against ours, duplication, the double-up line, the cash rate: measure only,
+    `small_slates.csv`); and the Close view (the week line, what decided it, you against the build, the four
+    scorecards, the tiles, the one thing). Files only: `data/week/inputs/`, `data/contests/scorecard.csv`,
+    `cash_shown.csv`, `edge_at_lock.csv` and `small_slates.csv`; no sheet. `dfs week close` runs it at its
+    end."""
     from dfs import contest_plan, week_review
     from dfs.contests import history
     from dfs.nfl_calendar import current_season

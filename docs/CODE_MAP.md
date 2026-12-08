@@ -87,6 +87,17 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   line's wording (`sim_inputs.SimLines.small`, `cash_core.Band.small`) and the page header
   (`week_shell.small_slate_html`). A secondary slate's TFFB projections: `sources.tffb_projections.fetch_slate`
   (`pick_slate_name`). Tests: `tests/test_small_slate.py`.
+  **Its draft group** (`sources/dk_salaries.py`): the main slate is `pick_sunday_afternoon` in the regular season
+  (unchanged); a secondary slate (Saturdays, Christmas) and, in the playoffs, every day including the main Sunday is
+  `pick_day_draft_group` on that day (the largest Classic group whose games are all on it; a tie is a question,
+  answered in `[draft_groups]`; a Showdown-only day says there is no Classic slate). The tool's week stops at 18, so a
+  sync on week 18 in a playoff week works on that week (`slate.sync_week`, `nfl_calendar.playoff_week` /
+  `PLAYOFF_WEEKS`; TFFB's slate day and the GPS article too). Tests: `tests/sources/test_dk_salaries_playoffs.py`.
+  **The scorecard** (`small_slate_card.py` pure, `small_slate_store.py` I/O; measure only): `week_review`'s
+  `small_slate` part writes a small slate's row (TFFB's ownership MAE and chalk bias against ours, his lineups'
+  copies, the double-up line against the field mean, the cash rate) to its own `small_slates.csv`;
+  `close_research._small_slate_results` puts one line per slate size in the close report. Registry S1 fits a
+  slate-size ownership term at 3+ small slates. Tests: `tests/test_small_slate_card.py`.
 
 ## Sync, sources and the news log
 

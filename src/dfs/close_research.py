@@ -290,7 +290,32 @@ def stage_scorecards(season: int, week: int) -> list[StageResult]:
             )
         )
     out.extend(_model_use_results(season, week))
+    out.extend(_small_slate_results(season))
     return out
+
+
+def _small_slate_results(season: int) -> list[StageResult]:
+    """The small-slate scorecard (`small_slate_card`), one line per slate size, from every slate's rows (the
+    close's week review recorded this slate's, when it was small). Nothing when no small slate has closed."""
+    from dfs import small_slate_card, small_slate_store
+
+    rows = small_slate_store.load_all(season)
+    lines = small_slate_card.summary_lines(rows)
+    if not lines:
+        return []
+    return [
+        StageResult(
+            key="scorecards.small_slates",
+            title="Small slates: TFFB's ownership, ours, duplication and the double-up line",
+            verdict=f"Measure only: {len(rows)} small slate{'s' if len(rows) != 1 else ''}",
+            ship_bar=(
+                f"Nothing is fitted or switched on; a slate-size ownership term is pre-registered for "
+                f"{small_slate_card.FIT_AFTER}+ small slates (research/registry.toml, S1)."
+            ),
+            headline=lines,
+            metrics={"small slates": float(len(rows))},
+        )
+    ]
 
 
 def _model_use_results(season: int, week: int) -> list[StageResult]:
