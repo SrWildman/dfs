@@ -60,7 +60,8 @@ class FakeClient:
 
     spreadsheet_id = "SHEETID"
 
-    def __init__(self, *, groups=None, keys=None, filter_views=None):
+    def __init__(self, *, groups=None, keys=None, filter_views=None, height=0):
+        self.height = height  # the tab's grid height (0: no taller than what the writer asks for)
         self.tab_written = None
         self.rules, self.scales, self.formats = [], [], []
         self.validations, self.hidden, self.calls = [], [], []
@@ -131,6 +132,9 @@ class FakeClient:
         for i, text in enumerate(notes):
             if text:
                 self.set_note(tab, f"{column_letter(first_col + i)}{row}", text)
+
+    def row_count(self, tab):
+        return self.height
 
     def clear_notes(self, tab, rng):
         self.cleared_notes.append(rng)
@@ -298,6 +302,21 @@ def test_the_empty_state_writes_without_error_and_ensure_tab_leaves_an_existing_
     assert "written" in writer.write_tab(client, None)
     assert "already present" in writer.ensure_tab(client)
     assert client.tab_written[0] == "Edge Finder"
+
+
+def test_a_shorter_rewrite_clears_the_longer_layouts_notes_and_dropdowns_to_the_tabs_full_height():
+    """The empty state on a copied sheet (or a small slate after the main one) is far shorter than last
+    week's layout: last week's Why notes and Pool dropdowns on the rows under it must go too, not only the
+    new layout's rows (the Week 14 test copy kept 3,385 of Week 13's notes on blank rows)."""
+    client = FakeClient(height=1708)
+    writer.write_tab(client, None)
+    expected = f"A1:{eft.LAST_COLUMN}1708"
+    assert client.cleared_notes == [expected]
+    assert client.cleared_validation == expected
+    # a tab shorter than the layout's margin is still cleared to the margin
+    short = FakeClient(height=10)
+    writer.write_tab(short, None)
+    assert short.cleared_notes[0].endswith(f"{eft.LAST_COLUMN}{max(len(short.tab_written[1]), 40) + 20}")
 
 
 def _through_why(widths):

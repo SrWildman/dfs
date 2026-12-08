@@ -194,10 +194,13 @@ def _write_tab(client: SheetsClient, inputs: eft.Inputs | None, *, edge_tab: str
         client.unhide_rows(TAB, 1, last_row + 20)  # deleting a collapsed group leaves its rows hidden
     client.write_tab(TAB, rows)
     # The tab is rewritten from scratch, so no old note may survive: not a Why note, not a header note that
-    # now sits on a different row (`_write_notes` puts the current ones back).
-    client.clear_notes(TAB, f"A1:{eft.LAST_COLUMN}{last_row + 20}")
+    # now sits on a different row (`_write_notes` puts the current ones back). Cleared over the tab's whole
+    # height, not just the new layout's: a shorter rewrite (the empty state on a new week, a small slate after
+    # the main one) otherwise leaves the longer layout's notes and Pool dropdowns on the blank rows under it.
+    height = max(last_row + 20, client.row_count(TAB))
+    client.clear_notes(TAB, f"A1:{eft.LAST_COLUMN}{height}")
     # the previous layout's dropdowns (the old Set column) stay behind unless cleared
-    client.clear_data_validation(TAB, f"A1:{eft.LAST_COLUMN}{last_row + 20}")
+    client.clear_data_validation(TAB, f"A1:{eft.LAST_COLUMN}{height}")
     client.clear_conditional_formats(TAB)
     client.format_range(
         TAB,
