@@ -385,7 +385,8 @@ class TffbGpsSource(Source):
         key = slate.current()
         on = "" if key == slate.MAIN else f"the {slate.label(key)} slate of "
         log.info("fetching TFFB Pace of Play (GPS) for %sweek %s", on, ctx.week)
-        slate_day = None if key == slate.MAIN else slate.slate_date(key, ctx.season, ctx.week)
+        week = slate.sync_week(ctx.season, ctx.week)  # the playoff week in the playoffs (week 18 + its date)
+        slate_day = None if key == slate.MAIN else slate.slate_date(key, ctx.season, week)
         round_no = playoff_round(date.today(), ctx.season)
         override = override_url(key, ctx.week)
         with persistent_context("tffb", headless=True) as context:

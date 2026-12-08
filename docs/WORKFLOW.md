@@ -616,6 +616,15 @@ fitted on main slates), the GPP ownership meter's band moves with the slate's ow
 slate doesn't call every lineup chalky), and each GPP build's copies and salary left are listed. The math is in `docs/CALCULATIONS.md`
 "Small slates".
 
+**Saturdays, Christmas and the playoffs.** A Week 15-17 Saturday is `--slate sat`, Christmas `--slate fri` (2026: Friday
+Dec 25). In the playoffs every day is its own small slate: the Sunday is the main slate (no `--slate`), Saturday is
+`--slate sat`, a Monday `--slate mon`; the tool's week stays "Week 18", and the sync works out the playoff round from the
+date. The sync picks the day's largest Classic draft group and never guesses: if two fit equally it stops and lists them
+(put the one you are entering in config.toml as `[draft_groups] main = <id>`, or `sat = ...`); a Showdown-only day (the
+Super Bowl) says there is no Classic slate. Every small slate's close adds a row to the small-slate scorecard (TFFB's
+ownership against ours, how often your lineups were duplicated, the double-up line against the field mean, the cash
+rate); the close report shows one line per slate size, and nothing is fitted on it until there are three.
+
 ## The Week page as an app: `dfs week serve`
 
 `dfs week serve` opens the Week page on this Mac only, with Claude Code beside it, folded until you press **Ask Claude**. Ask in the chat instead of

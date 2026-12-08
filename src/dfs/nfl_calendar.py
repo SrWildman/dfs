@@ -15,6 +15,15 @@ from datetime import date, timedelta
 
 MIN_WEEK = 1
 MAX_WEEK = 18
+# The weeks after the regular season, by NFL week number on the same Tuesday-to-Monday cadence (week 22 is the
+# Super Bowl's bye, with no games). The tool's own week stops at `MAX_WEEK`; `playoff_week` finds these.
+PLAYOFF_WEEKS: dict[int, str] = {
+    19: "Wild Card",
+    20: "Divisional",
+    21: "Conference Championship",
+    22: "the Super Bowl bye",
+    23: "the Super Bowl",
+}
 
 WEEK_ROLLOVER_LEAD_DAYS = 2
 """NFL weeks are treated as current Tuesday-to-Monday industry-wide (DK's
@@ -89,6 +98,15 @@ def season_week_for_date(d: date, season: int) -> int | None:
 def current_week(today: date | None = None) -> int:
     today = today or date.today()
     return week_for_date(today, current_season(today))
+
+
+def playoff_week(today: date, season: int) -> int | None:
+    """The playoff week `today` falls in (`PLAYOFF_WEEKS`: 19 Wild Card ... 23 the Super Bowl), counted in
+    whole weeks from week 18's Tuesday start, the anchor every NFL week uses; None in the regular season and
+    after the Super Bowl's week."""
+    weeks_after = (today - week_start_date(MAX_WEEK, season)).days // 7
+    week = MAX_WEEK + weeks_after
+    return week if week in PLAYOFF_WEEKS else None
 
 
 def week_start_date(week: int, season: int) -> date:

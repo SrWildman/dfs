@@ -299,6 +299,18 @@ def slate_date(key: str, season: int, week: int) -> date:
     return start + timedelta(days=(DAYS[k] - start.weekday()) % 7)
 
 
+def sync_week(season: int, week: int, today: date | None = None) -> int:
+    """The NFL week a sync fetches for: `week`, except in the playoffs. The tool's week stops at 18
+    (`nfl_calendar.MAX_WEEK`), so on week 18 a day in a playoff week (`nfl_calendar.playoff_week`, 19 Wild
+    Card ... 23 the Super Bowl) means that week: a Wild Card Saturday's slate is that Saturday, not week 18's.
+    A week before 18 is never moved, whatever the date."""
+    from dfs import nfl_calendar
+
+    if week != nfl_calendar.MAX_WEEK:
+        return week
+    return nfl_calendar.playoff_week(today or date.today(), season) or week
+
+
 def in_slate_day(kickoff_et: datetime, key: str, season: int, week: int) -> bool:
     """True when an Eastern-time kickoff falls on the slate's date."""
     return kickoff_et.date() == slate_date(key, season, week)

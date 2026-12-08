@@ -13,6 +13,9 @@ Classic double-ups, 50/50s, multipliers and GPPs that have a contest-log row), t
   week's cash builds join `data/contests/cash_shown.csv`), the signals' records;
 - `edge_at_lock` (blueprint Phase D, `edge_at_lock.py`): the week's rows of `data/contests/edge_at_lock.csv`
   (replaced on a rerun) and its summary for the Close view's tile;
+- `small_slate` (Small slates Tier 2, `small_slate_card.py`): on a slate of `[small_slate] max_games` games or
+  fewer, its scorecard row (ownership against TFFB, duplication, the double-up line, the cash rate) in
+  `small_slates.csv`; measure only;
 - `close` (blueprint Phase D, `close_view.py`): the Close view's one screen (the week line, what decided it,
   you against the build, the four scorecards, the tiles, the one thing), from files only.
 
@@ -29,8 +32,8 @@ from pathlib import Path
 from dfs import exposure, field_review, numbers, scorecard
 from dfs.player_join import normalize_name
 
-PARTS = ("field_review", "scorecard", "exposure", "numbers", "edge_at_lock", "close")
-NEEDS_STANDINGS = ("field_review", "scorecard", "exposure", "numbers", "edge_at_lock")
+PARTS = ("field_review", "scorecard", "exposure", "numbers", "edge_at_lock", "small_slate", "close")
+NEEDS_STANDINGS = ("field_review", "scorecard", "exposure", "numbers", "edge_at_lock", "small_slate")
 
 
 def _contests_dir() -> Path:
@@ -402,12 +405,16 @@ def run(
             )
         )
 
+    def do_small() -> None:
+        say_small_slate(season, week, say)
+
     steps = {
         "field_review": ("what won", do_field),
         "scorecard": ("scorecard", do_card),
         "exposure": ("exposure", do_exposure),
         "numbers": ("numbers", do_numbers),
         "edge_at_lock": ("edge at lock", do_edge),
+        "small_slate": ("small-slate scorecard", do_small),
     }
     for name in PARTS:
         if name in wanted and name in steps:
@@ -415,6 +422,39 @@ def run(
     if "close" in wanted:
         _close_part(season, week, edge_summary, say)
     return True
+
+
+def small_slate_row(season: int, week: int) -> dict | None:
+    """The active slate's small-slate scorecard row for `week` (`small_slate_card.row`), or None when the
+    slate is not small (more than `[small_slate] max_games` games) or its size cannot be read. Files only."""
+    from dfs import edge_at_lock, field_own, slate, small_slate, small_slate_card
+    from dfs.sim import contest_retro, dups
+
+    games = small_slate.games_in_frame(contest_retro.pre_lock_edge(week, season))
+    if not games or games > small_slate.configured_max_games():
+        return None
+    own = field_own.slate_scores(season, week, slate.current(), curve=dups.double_up_ownership)
+    return small_slate_card.row(
+        season,
+        week,
+        slate.current(),
+        games,
+        ownership=own.to_dict("records"),
+        decisions=_csv_rows(_contests_dir() / "decisions.csv"),
+        edge_rows=edge_at_lock.read(),
+    )
+
+
+def say_small_slate(season: int, week: int, say: Callable[[str], None]) -> None:
+    """Record the slate's small-slate scorecard row (`small_slate_store`) and say every slate size's line."""
+    from dfs import small_slate_card, small_slate_store
+
+    row = small_slate_row(season, week)
+    if row is None:
+        return  # a main-size slate: nothing to record, and nothing said
+    small_slate_store.upsert(row)
+    for line in small_slate_card.summary_lines(small_slate_store.load_all(season)):
+        say(line)
 
 
 def _close_part(season: int, week: int, edge_summary: dict | None, say: Callable[[str], None]) -> None:

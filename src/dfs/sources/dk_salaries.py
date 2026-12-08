@@ -13,7 +13,7 @@ plain two-request fetch -- no browser involved.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import httpx
 import pandas as pd
@@ -73,12 +73,17 @@ def _is_sunday_afternoon(start_time: str) -> bool:
     return False
 
 
-def find_main_slate_draft_group() -> int:
-    """Find the largest Sunday-afternoon-only Millionaire-type contest's draftGroupId."""
-    resp = httpx.get(DRAFTGROUPS_URL, headers=_HEADERS, timeout=30)
-    resp.raise_for_status()
-    data = resp.json()
-
+def pick_sunday_afternoon(data: dict, *, override: int | None = None) -> tuple[int, int]:
+    """`(draftGroupId, games)`: the largest Sunday-afternoon-only Millionaire-type draft group (the regular
+    season's main slate, as it always was; ties to the higher id). `override` (`[draft_groups] main`) wins
+    when it is an upcoming Classic group."""
+    if override is not None:
+        chosen = next(
+            (g for g in _upcoming_nfl(data) if _classic(g) and g.get("draftGroupId") == override), None
+        )
+        if chosen is not None:
+            return override, len(chosen.get("games") or [])
+        log.warning("[draft_groups] main = %s is not an upcoming Classic draft group: ignored", override)
     candidates = []
     for contest in data.get("draftGroups", []):
         if contest["contestType"]["sport"] != "NFL":
@@ -113,7 +118,40 @@ def find_main_slate_draft_group() -> int:
 
     candidates.sort(reverse=True)
     game_count, draft_group_id = candidates[0]
-    log.info("selected draft group %s (%d Sunday afternoon games)", draft_group_id, game_count)
+    return draft_group_id, game_count
+
+
+def _draftgroups() -> dict:
+    resp = httpx.get(DRAFTGROUPS_URL, headers=_HEADERS, timeout=30)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def configured_draft_group(key: str) -> int | None:
+    """`[draft_groups] <key>` from config.toml (Sam's answer when the picker asked); None when it is not set
+    or there is no config."""
+    try:
+        from dfs.config import load_base_config
+
+        return load_base_config().draft_groups.get(key)
+    except Exception:  # noqa: BLE001 - no config: no override
+        return None
+
+
+def find_main_slate_draft_group(season: int | None = None, week: int | None = None) -> int:
+    """The main slate's draftGroupId (`pick_main_draft_group`). Without a season and week, the regular
+    season's Sunday-afternoon group, as before."""
+    from dfs import slate
+
+    data = _draftgroups()
+    override = configured_draft_group(slate.MAIN)
+    if season is None or week is None:
+        draft_group_id, game_count = pick_sunday_afternoon(data, override=override)
+    else:
+        draft_group_id, game_count = pick_main_draft_group(
+            data, season, slate.sync_week(season, week), override=override
+        )
+    log.info("selected draft group %s (%d games, the main slate)", draft_group_id, game_count)
     return draft_group_id
 
 
@@ -151,37 +189,111 @@ def _game_start(game: dict) -> str:
     )
 
 
-def pick_slate_draft_group(data: dict, key: str, season: int, week: int) -> tuple[int, int]:
-    """`(draftGroupId, games)` of a secondary slate (`slate.py`): the largest Classic (contest type
-    `MILLIONAIRE_CONTEST_TYPE_ID`, the type the main slate and the salary CSV use) upcoming NFL draft group
-    whose games ALL kick off, in Eastern time, on the slate's date of the NFL week (Thanksgiving = that
-    week's Thursday). Ties go to the higher id. Raises DkSalariesFetchError when there is none."""
-    from dfs import slate
+def _classic(group: dict) -> bool:
+    ctype = group.get("contestType") or {}
+    return ctype.get("contestTypeId") == MILLIONAIRE_CONTEST_TYPE_ID
 
-    day = slate.slate_date(key, season, week)
-    candidates = []
-    seen = []  # every upcoming NFL Classic group, for the error: what DraftKings did list
+
+def _upcoming_nfl(data: dict) -> list[dict]:
+    out = []
     for group in data.get("draftGroups", []):
         ctype = group.get("contestType") or {}
-        if ctype.get("sport") != "NFL" or group.get("draftGroupState") != "Upcoming":
-            continue
-        if ctype.get("contestTypeId") != MILLIONAIRE_CONTEST_TYPE_ID:
-            continue
-        games = group.get("games") or []
-        kicks = [kickoff_eastern(_game_start(g)) for g in games]
-        seen.append(_describe_group(group.get("draftGroupId"), kicks))
-        if kicks and all(k is not None and k.date() == day for k in kicks):
-            candidates.append((len(games), group["draftGroupId"]))
-    if not candidates:
-        listed = "; ".join(seen[:12]) or "none"
-        raise DkSalariesFetchError(
-            f"No Classic draft group whose games are all on {day:%A %b %d} (the {key} slate of Week {week}) "
-            f"in DraftKings' current draftgroups (not posted yet, or already started). Upcoming NFL Classic "
-            f"groups listed: {listed}."
+        if ctype.get("sport") == "NFL" and group.get("draftGroupState") == "Upcoming":
+            out.append(group)
+    return out
+
+
+def _kicks(group: dict) -> list[datetime | None]:
+    return [kickoff_eastern(_game_start(g)) for g in group.get("games") or []]
+
+
+def _all_on(kicks: list[datetime | None], day: date) -> bool:
+    return bool(kicks) and all(k is not None and k.date() == day for k in kicks)
+
+
+def pick_day_draft_group(
+    data: dict, day: date, what: str, *, key: str, override: int | None = None
+) -> tuple[int, int]:
+    """`(draftGroupId, games)`: the largest Classic (contest type `MILLIONAIRE_CONTEST_TYPE_ID`, the type the
+    salary CSV uses) upcoming NFL draft group whose games ALL kick off, in Eastern time, on `day`. `what`
+    names the slate in messages ("the sat slate of Week 15"), `key` is its slate key (`main`, `sat`, ...).
+
+    Never a guess (Sam, Dec 8): two or more groups tied for the most games is a question, raised with every
+    candidate and how to answer (`[draft_groups]` in config.toml); `override`, his answer, wins when it is an
+    upcoming Classic group. A day with only Showdown groups (the Super Bowl, a one-game Monday) says there is
+    no Classic slate. Raises DkSalariesFetchError."""
+    groups = _upcoming_nfl(data)
+    classic = [g for g in groups if _classic(g)]
+    if override is not None:
+        chosen = next((g for g in classic if g.get("draftGroupId") == override), None)
+        if chosen is not None:
+            return override, len(chosen.get("games") or [])
+        log.warning(
+            "[draft_groups] %s = %s is not an upcoming Classic draft group: ignored (picking %s)",
+            key,
+            override,
+            what,
         )
-    candidates.sort(reverse=True)
-    games, group_id = candidates[0]
-    return group_id, games
+    on_day = [g for g in classic if _all_on(_kicks(g), day)]
+    if not on_day:
+        others = [g for g in groups if not _classic(g) and _all_on(_kicks(g), day)]
+        if others:
+            games = max(len(g.get("games") or []) for g in others)
+            raise DkSalariesFetchError(
+                f"No Classic slate on {day:%A %b} {day.day} for {what}: DraftKings lists only Showdown (or "
+                f"other non-Classic) groups that day ({games} game{'s' if games != 1 else ''}), and a "
+                f"Classic slate needs two games or more. Nothing was picked. Groups that day: "
+                f"{'; '.join(_describe_group(g.get('draftGroupId'), _kicks(g)) for g in others[:6])}."
+            )
+        listed = "; ".join(_describe_group(g.get("draftGroupId"), _kicks(g)) for g in classic[:12]) or "none"
+        raise DkSalariesFetchError(
+            f"No Classic draft group whose games are all on {day:%A %b %d} ({what}) in DraftKings' current "
+            f"draftgroups (not posted yet, or already started). Upcoming NFL Classic groups listed: {listed}."
+        )
+    most = max(len(g.get("games") or []) for g in on_day)
+    top = sorted(
+        (g for g in on_day if len(g.get("games") or []) == most), key=lambda g: g.get("draftGroupId") or 0
+    )
+    if len(top) > 1:
+        listed = "; ".join(_describe_group(g.get("draftGroupId"), _kicks(g)) for g in top)
+        raise DkSalariesFetchError(
+            f"More than one Classic draft group fits {what} ({day:%A %b} {day.day}, {most} games each): "
+            f"{listed}. Not guessing: say which one is the slate you are entering, and put it in config.toml "
+            f"as `[draft_groups] {key} = <id>`."
+        )
+    return top[0]["draftGroupId"], most
+
+
+def pick_slate_draft_group(
+    data: dict, key: str, season: int, week: int, *, override: int | None = None
+) -> tuple[int, int]:
+    """`(draftGroupId, games)` of a secondary slate (`slate.py`): `pick_day_draft_group` on the slate's date
+    of the NFL week (Thanksgiving = that week's Thursday; in the playoffs `week` is the playoff week,
+    `slate.sync_week`). Raises DkSalariesFetchError when there is none, or more than one."""
+    from dfs import nfl_calendar, slate
+
+    day = slate.slate_date(key, season, week)
+    what = f"the {key} slate of " + (
+        nfl_calendar.PLAYOFF_WEEKS[week] if week in nfl_calendar.PLAYOFF_WEEKS else f"Week {week}"
+    )
+    return pick_day_draft_group(data, day, what, key=key, override=override)
+
+
+def pick_main_draft_group(
+    data: dict, season: int, week: int, *, override: int | None = None
+) -> tuple[int, int]:
+    """`(draftGroupId, games)` of the main slate. In the regular season, the largest Sunday-afternoon-only
+    Classic group (`pick_sunday_afternoon`, unchanged). In a playoff week (`week` 19-23, `slate.sync_week`)
+    there is no such group and every day is its own small slate, so the main slate is that week's Sunday:
+    `pick_day_draft_group` on it (Wild Card 3 games, Divisional 2, Conference 2; the Super Bowl is Showdown
+    only and says so)."""
+    from dfs import nfl_calendar
+
+    if week in nfl_calendar.PLAYOFF_WEEKS:
+        sunday = nfl_calendar.week_start_date(week, season) + timedelta(days=5)
+        what = f"the main slate of {nfl_calendar.PLAYOFF_WEEKS[week]}"
+        return pick_day_draft_group(data, sunday, what, key="main", override=override)
+    return pick_sunday_afternoon(data, override=override)
 
 
 def _describe_group(group_id: object, kicks: list[datetime | None]) -> str:
@@ -198,11 +310,13 @@ def _describe_group(group_id: object, kicks: list[datetime | None]) -> str:
 
 
 def find_slate_draft_group(key: str, season: int, week: int) -> int:
-    """The secondary slate's draftGroupId (`pick_slate_draft_group`), from the same public draftgroups list
-    the main slate's picker reads."""
-    resp = httpx.get(DRAFTGROUPS_URL, headers=_HEADERS, timeout=30)
-    resp.raise_for_status()
-    group_id, games = pick_slate_draft_group(resp.json(), key, season, week)
+    """The secondary slate's draftGroupId (`pick_slate_draft_group`, in the playoffs on the playoff week:
+    `slate.sync_week`), from the same public draftgroups list the main slate's picker reads."""
+    from dfs import slate
+
+    group_id, games = pick_slate_draft_group(
+        _draftgroups(), key, season, slate.sync_week(season, week), override=configured_draft_group(key)
+    )
     log.info("selected draft group %s (%d games, the %s slate)", group_id, games, key)
     return group_id
 
@@ -215,7 +329,7 @@ class DkSalariesSource(Source):
 
         key = slate.current()
         if key == slate.MAIN:
-            draft_group_id = find_main_slate_draft_group()
+            draft_group_id = find_main_slate_draft_group(ctx.season, ctx.week)
         else:
             draft_group_id = find_slate_draft_group(key, ctx.season, ctx.week)
         resp = httpx.get(

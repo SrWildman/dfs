@@ -26,6 +26,13 @@ credentials_file = "credentials.json"
 # the `week` above only.
 # gps_url = "https://www.thefantasyfootballers.com/dfs/pace-of-play-dfs-stacks-for-thanksgiving-day-slate/"
 
+# The DraftKings draft group a slate's salaries come from is picked by its day (the main slate: Sunday
+# afternoon; in the playoffs, that week's Sunday). When more than one Classic group fits, the sync stops,
+# lists them and asks: put your answer here, by slate key. It is used only while that group is upcoming.
+# [draft_groups]
+# main = 140123
+# sat = 140200
+
 # Maps each data source to the tab name it should be written to in your
 # sheet. Rename the values (right-hand side) to match your own tabs --
 # the keys (left-hand side) must stay as-is, they're the source names.

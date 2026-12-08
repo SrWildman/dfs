@@ -374,12 +374,12 @@ Calibrate the expected-copies estimate on your own saved standings (Plan K item 
 
 ### `dfs week review`
 
-Review a closed week from its saved standings and builds, for the Week page (Plan K, K2): what won and how the field built by contest type, with your lineups beside it; the process scorecard (spend by tier against the plan, the chalk decisions against what you played, your overrides from the nearest build and their points); your GPP exposure against the actual and the predicted ownership; and how good our numbers are (CalPts against TFFB by week, Cash % shown against the cash rate, each signal's record); edge at lock (blueprint Phase D: your cash lineups against the field on the four-source consensus, `data/contests/edge_at_lock.csv`); and the Close view (the week line, what decided it, you against the build, the four scorecards, the tiles, the one thing). Files only: `data/week/inputs/`, `data/contests/scorecard.csv`, `cash_shown.csv` and `edge_at_lock.csv`; no sheet. `dfs week close` runs it at its end.
+Review a closed week from its saved standings and builds, for the Week page (Plan K, K2): what won and how the field built by contest type, with your lineups beside it; the process scorecard (spend by tier against the plan, the chalk decisions against what you played, your overrides from the nearest build and their points); your GPP exposure against the actual and the predicted ownership; and how good our numbers are (CalPts against TFFB by week, Cash % shown against the cash rate, each signal's record); edge at lock (blueprint Phase D: your cash lineups against the field on the four-source consensus, `data/contests/edge_at_lock.csv`); on a small slate (4 games or fewer) its small-slate scorecard row (TFFB's ownership against ours, duplication, the double-up line, the cash rate: measure only, `small_slates.csv`); and the Close view (the week line, what decided it, you against the build, the four scorecards, the tiles, the one thing). Files only: `data/week/inputs/`, `data/contests/scorecard.csv`, `cash_shown.csv`, `edge_at_lock.csv` and `small_slates.csv`; no sheet. `dfs week close` runs it at its end.
 
 | Option | What it does |
 |---|---|
 | `--week INT` | The closed week to review (default: the contest log's newest week). |
-| `--only STR` | Run only these parts, comma-separated: field_review, scorecard, exposure, numbers, edge_at_lock, close (e.g. --only edge_at_lock,close to backfill the Close view of a past week). |
+| `--only STR` | Run only these parts, comma-separated: field_review, scorecard, exposure, numbers, edge_at_lock, small_slate, close (e.g. --only edge_at_lock,close to backfill the Close view of a past week). |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
 ### `dfs ownership log`

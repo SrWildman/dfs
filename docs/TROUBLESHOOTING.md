@@ -39,6 +39,18 @@ Fix: try again later; the other sources still synced. If it never appears, play 
 
 ---
 
+**`dfs sync` fails on draftkings: "More than one Classic draft group fits ...".**
+Cause: two or more upcoming Classic draft groups have every game on the slate's day and the same number of games (a
+playoff Sunday, a Saturday), and the picker never guesses.
+Fix: check which one your contests use, put it in config.toml as `[draft_groups] main = <id>` (or the slate's key:
+`sat = <id>`), and sync again. It is used only while that group is upcoming.
+
+**`dfs sync` fails on draftkings: "No Classic slate on Sunday Feb 14 ...".**
+Cause: DraftKings lists only Showdown groups that day (the Super Bowl, a one-game Monday): there is no Classic slate.
+Fix: nothing to sync for Classic; play the Showdown by hand.
+
+---
+
 **`dfs sync --slate thu`: projections "pending: TFFB has no Classic slate for the thu slate yet", or "More than one
 TFFB slate could be the thu slate", or "TFFB's slate for the thu slate has games off Thursday".**
 Cause: a secondary slate's projections and ownership come from TFFB's own slate for that day, picked by name in the

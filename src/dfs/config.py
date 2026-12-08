@@ -462,6 +462,10 @@ class Config(BaseModel):
     # `dfs week new --slate thu <url>`. Never the main slate's `google_sheets.sheet_id`.
     slates: dict[str, SlateSheetConfig] = {}
     learning: LearningConfig = LearningConfig()
+    # The DraftKings draft group a slate's salaries come from, by slate key (`main`, `sat`, ...): Sam's answer
+    # when the picker finds more than one that fits (`sources.dk_salaries.pick_day_draft_group`). Used only
+    # while that group is upcoming, so last week's never picks this week's.
+    draft_groups: dict[str, int] = {}
 
     @field_validator("slates")
     @classmethod
@@ -471,6 +475,16 @@ class Config(BaseModel):
         for key in value:
             if key == slate.MAIN or key not in slate.KEYS:
                 raise ValueError(f"[slates.{key}]: a secondary slate is one of {', '.join(slate.DAYS)}")
+        return value
+
+    @field_validator("draft_groups")
+    @classmethod
+    def _known_slate_keys(cls, value: dict[str, int]) -> dict[str, int]:
+        from dfs import slate
+
+        for key in value:
+            if key not in slate.KEYS:
+                raise ValueError(f"[draft_groups] {key}: a slate key is one of {', '.join(slate.KEYS)}")
         return value
 
 

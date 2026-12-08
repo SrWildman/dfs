@@ -182,7 +182,7 @@ class TffbProjectionsSource(Source):
         if not slate.is_main():
             key = slate.current()
             players = self.fetch_slate(ctx, key)
-            day = slate.slate_date(key, ctx.season, ctx.week)
+            day = slate.slate_date(key, ctx.season, slate.sync_week(ctx.season, ctx.week))
             wrong = off_day_games(players, day)
             if wrong:
                 raise TffbProjectionsFetchError(
