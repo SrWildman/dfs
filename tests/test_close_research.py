@@ -165,6 +165,18 @@ def test_the_decisions_block_is_the_five_lines_after_its_heading():
     assert close_research.decisions_from_tab(Empty()) is None
 
 
+def test_the_decisions_block_of_another_week_is_not_read_into_this_weeks_close():
+    """A copy of last week's sheet (or a Contests rebuild that failed) leaves Week 7's block on Week 8's
+    sheet: Week 8's close report must not call it Week 8's decisions."""
+
+    class Client:
+        def read_tab(self, tab):
+            return [["THIS WEEK, YOUR DECISIONS  -  Week 7"], ["Line one"], [""]]
+
+    assert close_research.decisions_from_tab(Client(), 7) == ["Line one"]
+    assert close_research.decisions_from_tab(Client(), 8) is None
+
+
 def test_the_calls_flashback_pairs_load_and_compare_like_with_like():
     for candidate, baseline in close_research.CALLS_PAIRS:
         a = backtest_settings.load(close_research.SETTINGS_DIR / f"{candidate}.toml")

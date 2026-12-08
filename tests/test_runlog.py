@@ -122,3 +122,16 @@ def test_a_succeeded_command_regenerates_the_page_and_a_failure_of_that_never_fa
     monkeypatch.setattr(week_page, "generate", boom)
     prompt_missing._after_run(root, ["sync"], True)  # warns, does not raise
     assert "Week page was not refreshed (disk full)" in capsys.readouterr().err
+
+
+def test_a_test_mode_run_is_not_logged_and_refreshes_no_page(monkeypatch):
+    """`dfs week new --reset-only` only tests the reset on a spare sheet: the Week page must not count it as
+    Tuesday's `dfs week new` (`week_tools` reads the run log by the command's name, flags dropped)."""
+    root = get_command(app)
+    built = []
+    monkeypatch.setattr(week_page, "AUTO_REGENERATE", True)
+    monkeypatch.setattr(week_page, "generate", lambda **kw: built.append(kw) or paths.REPO_ROOT / "p.html")
+    prompt_missing._after_run(root, ["week", "new", "SPARE", "--reset-only", "--from", "W13"], True)
+    assert runlog.read() == [] and built == []
+    prompt_missing._after_run(root, ["week", "new", "NEWID"], True)
+    assert [r.command for r in runlog.read()] == ["dfs week new"] and len(built) == 1

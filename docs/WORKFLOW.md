@@ -48,9 +48,22 @@ Sections 8 (log ownership) and 9 (read Model Check) are optional extras. The ful
 **Tabs:** none yet -- this points the CLI at a new sheet.
 
 ```
-File > Make a copy of this template
+File > Make a copy of last week's sheet (or of the Template)
 dfs week new "<url-of-the-copy>"
 ```
+
+**Either copy works.** `dfs week new` says which one it was handed (a copy of last week's sheet shows Bankroll
+ledger rows, last week's Results/Season row, or a "Week N-1" title; the Template has none of them). Every range
+that holds last week's data (`weekly_reset.WEEK_SPECIFIC`: Lineups names and Cash/GPP markers, the Player Pool
+add-a-player box, DK Upload, EdgeRaw's Pool, Exposure's Target, the Bankroll ledgers, Suggested, the Edge Finder,
+the Board's Queue and Portfolio line, Stacks, the Contests decisions block and every synced tab) is reset, then
+read back: if any cell still holds something, it stops there with the cell and the reason, **before
+config.toml changes and before the sync**. On a copy of last week's sheet, Results and Season are carried by
+label, the way `dfs week carry` does it: a blank cell is filled from the closed week, a cell that matches is left
+alone, and a cell you edited on the new sheet is kept; each row is printed next to the closed week's. Your own
+formatting on a copied sheet stays. `dfs week new "<url>" --reset-only --from "<closed sheet>"` is the test mode:
+the carry, the reset and the read-back on that sheet only (no config.toml, no rename, no local files, no sync;
+the closed sheet is only read, and the live, closed, slate and template sheets are refused).
 
 No need to rename the copy yourself -- `dfs week new` titles it "Week
 <n>" for you (from the current NFL week; pass `--week N` to override).

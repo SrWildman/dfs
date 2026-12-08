@@ -15,7 +15,7 @@ from contextlib import contextmanager
 import pandas as pd
 import pytest
 
-from dfs import cli, slate, slate_chain
+from dfs import cli, slate, slate_chain, weekly_reset
 from dfs.bankroll import parse_contest_history
 from dfs.config import Config, for_slate
 from dfs.sheet_season_view import FIRST_ROW, build_season_grid, chart_data_grid
@@ -478,8 +478,12 @@ def _week_new_main(monkeypatch, tmp_path, base: Config, sheets, new_id: str):
     monkeypatch.setattr(cli, "_reset_suggested_on_new_sheet", lambda *a, **k: None)
     monkeypatch.setattr(cli, "_save_sheet_lineups", lambda *a, **k: None)
     monkeypatch.setattr(cli, "_refresh_stacks", lambda *a, **k: None)
+    template_copy = weekly_reset.SheetSource(weekly_reset.TEMPLATE_COPY, [])
+    monkeypatch.setattr(cli, "_detect_source_or_exit", lambda *a, **k: template_copy)
+    monkeypatch.setattr(cli, "_reset_new_sheet", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_verify_new_sheet_or_exit", lambda *a, **k: None)
     sheets[new_id].title = "Copy of Template"
-    cli.week_new(sheet_url=new_id, week=12, yes=True, slate_key="main")
+    cli.week_new(sheet_url=new_id, week=12, yes=True, slate_key="main", reset_only=False, from_sheet=None)
     assert sheets[new_id].title == "Week 12"
 
 

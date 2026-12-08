@@ -54,6 +54,9 @@ the removal's own details.
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+
 from dfs.config import EntryTableConfig
 from dfs.lineups import DK_UPLOAD_SHEET_HEADER
 from dfs.sheets import SheetsClient, column_letter
@@ -146,6 +149,34 @@ PLAYER_POOL_CONTROL_DEFAULT_TYPE = "Both"
 DK_UPLOAD_RANGE = f"A2:{column_letter(len(DK_UPLOAD_SHEET_HEADER) - 1)}1000"
 
 
+def lineups_typed_ranges() -> list[str]:
+    """What Sam types on Lineups, all of it last week's on a copied sheet: each block's nine Name cells and
+    the Cash / GPP marker under them (column A of the block's Total row, `LINEUPS_TOTALS_ROWS`; a dropdown he
+    sets per lineup). The same cells `sheet_protection.lineups_unprotected_ranges` leaves open. The template
+    has the markers blank; until Dec 2026 the reset left a copy's markers behind."""
+    return [f"A{s}:A{e}" for s, e in LINEUPS_NAME_BLOCKS] + [f"A{row}" for row in LINEUPS_TOTALS_ROWS]
+
+
+def bankroll_ledger_ranges(
+    cash: EntryTableConfig | None,
+    gpp: EntryTableConfig | None,
+    bets: EntryTableConfig | None,
+    other: EntryTableConfig | None,
+) -> list[tuple[str, str]]:
+    """Every typed ledger range on the Bankroll tab, `(label, A1 range)`: the ones `clear_previous_week`
+    clears, from config.toml's `[bankroll.*]` tables (their rows and key column live there, not here)."""
+    out = []
+    for label, table in (("cash", cash), ("GPP", gpp), ("other sports", other)):
+        if table is not None:
+            out.append((label, f"A{table.first_row}:H{table.last_row}"))
+            key = table.entry_key_column
+            out.append((f"{label} key", f"{key}{table.first_row}:{key}{table.last_row}"))
+    if bets is not None:
+        out.append(("betting", f"A{bets.first_row}:B{bets.last_row}"))
+        out.append(("betting", f"D{bets.first_row}:E{bets.last_row}"))
+    return out
+
+
 def _clear_bankroll_bucket(
     client: SheetsClient, bankroll_tab: str, label: str, table_cfg: EntryTableConfig
 ) -> str:
@@ -214,9 +245,11 @@ def clear_previous_week(
     """
     summary = []
 
-    lineups_ranges = [f"A{s}:A{e}" for s, e in LINEUPS_NAME_BLOCKS]
-    client.clear_ranges(lineups_tab, lineups_ranges)
-    summary.append(f"{lineups_tab}: cleared Name column across {len(LINEUPS_NAME_BLOCKS)} lineup slot(s)")
+    client.clear_ranges(lineups_tab, lineups_typed_ranges())
+    summary.append(
+        f"{lineups_tab}: cleared Name column and the Cash / GPP marker across {len(LINEUPS_NAME_BLOCKS)} "
+        "lineup slot(s)"
+    )
 
     # Player Pool's Name column is found by header text (it sits right of the Pool column).
     header_row_values = client.read_range(
@@ -301,3 +334,211 @@ def clear_synced_tabs(
         client.write_tab(tab, [], clear_first=True)
         summary.append(f"{tab}: cleared before first sync ({name})")
     return summary
+
+
+# --- The week-specific inventory (`dfs week new` from the template OR from a copy of last week's sheet) -----
+#
+# A new week's sheet can be a copy of the Template or of last week's (closed) sheet. After `dfs week new` the
+# two must be indistinguishable but for Sam's own formatting, so every range that holds last week's data is
+# listed here once, with how it is found and why it is week-specific. `sheet_week_reset.reset` puts each back
+# and `sheet_week_reset.verify` reads each back before config.toml changes (it stops on the first cell that
+# is not). A test fails on an entry with no reset or no check, and on a tab of the template that is in neither
+# list below. Positions come from the named constants above, a header, a label, or config.toml: never a
+# literal address.
+
+
+@dataclass(frozen=True)
+class WeekRange:
+    key: str
+    tab: str  # the tab's name as config.toml or its module names it ("synced tabs" for the source tabs)
+    cells: str  # how the range is found
+    reset: str  # what `dfs week new` leaves there
+    why: str  # why it is last week's on a copy
+
+
+WEEK_SPECIFIC: tuple[WeekRange, ...] = (
+    WeekRange(
+        "lineups",
+        "Lineups",
+        "each lineup block's nine Name cells and the Cash / GPP marker under them (`lineups_typed_ranges`; "
+        "Lineups' Name column is A everywhere in the code, `sheet_protection` included)",
+        "blank",
+        "Sam's picks and each lineup's format for last week's slate; every other Lineups cell is a formula "
+        "off the name, so a stale name shows last week's player with this week's numbers",
+    ),
+    WeekRange(
+        "pool-box",
+        "Player Pool",
+        "the add-a-player box (row `PLAYER_POOL_CONTROL_ROW`, the column headed Name) and the type cell left "
+        "of it",
+        f"the hint ({PLAYER_POOL_CONTROL_HINT!r}) and {PLAYER_POOL_CONTROL_DEFAULT_TYPE!r}",
+        "a name typed last week, and the type it was added as",
+    ),
+    WeekRange(
+        "pool-names",
+        "Player Pool",
+        "the Name blocks (`PLAYER_POOL_NAME_BLOCKS`, the column headed Name)",
+        "formulas (left alone) or blank (a typed name is cleared)",
+        "the names follow EdgeRaw's Pool ticks; a typed name there would be last week's",
+    ),
+    WeekRange(
+        "dk-upload",
+        "DK Upload",
+        "every row under the header, as wide as the header (`DK_UPLOAD_RANGE`)",
+        "blank",
+        "last week's contest entries and the lineups picked for them; `dfs entries fill` writes this week's",
+    ),
+    WeekRange(
+        "edge-pool",
+        "EdgeRaw",
+        "the column headed Pool (EdgeRaw is one of the synced tabs, cleared whole)",
+        "blank",
+        "last week's pool ticks: the sync keeps Pool by player Id, so a player on both slates could come "
+        "back pooled",
+    ),
+    WeekRange(
+        "exposure-target",
+        "Exposure",
+        "the column headed Target, under the header",
+        "blank",
+        "last week's exposure targets: `dfs setup build-views` puts Target back by player name, so a target "
+        "would follow a player into this week",
+    ),
+    WeekRange(
+        "bankroll-ledgers",
+        "Bankroll",
+        "the Cash, GPP, Other sports and Betting ledgers' typed columns and the key column, from "
+        "config.toml's `[bankroll.*]` tables (`bankroll_ledger_ranges`)",
+        "blank, after the bankroll carry has read the closed week's Ending",
+        "last week's contests and bets; the close books this week's",
+    ),
+    WeekRange(
+        "suggested",
+        "Suggested",
+        "the whole tab: builds, lock ticks, decisions and the rules box",
+        "the empty layout (rules box, no builds)",
+        "last week's builds and rules; `--iterate` would build on them",
+    ),
+    WeekRange(
+        "edge-finder",
+        "Edge Finder",
+        "the whole tab",
+        "its empty state ('Not synced yet')",
+        "last week's plays, which read as this week's until the edge source syncs (or for good, when it "
+        "fails)",
+    ),
+    WeekRange(
+        "board-queue",
+        "Board",
+        "the Queue's body (`sheet_views.BOARD_QUEUE_FIRST_ROW` to `BOARD_QUEUE_LAST_ROW`, column A through "
+        "the hidden Id column)",
+        "the one 'No changes since the last sync' line",
+        "last week's changed players, each with a live Pool dropdown",
+    ),
+    WeekRange(
+        "board-portfolio",
+        "Board",
+        "the Portfolio line (`sheet_views.BOARD_PORTFOLIO_ROW`, column A)",
+        "its placeholder",
+        "last week's lineups' cash odds",
+    ),
+    WeekRange(
+        "stacks",
+        "Stacks",
+        "the whole tab",
+        "one line saying the sync builds it",
+        "last week's stacks under a 'Week N' title; the sync rebuilds the tab only when the field model is "
+        "there",
+    ),
+    WeekRange(
+        "contests-decisions",
+        "Contests",
+        "the THIS WEEK, YOUR DECISIONS block, found by its heading: the heading and every row down to the "
+        "first blank one",
+        "blank (the close writes this week's)",
+        "last week's post-mortem, which the close's research report reads (`close_research."
+        "decisions_from_tab`): a close whose Contests rebuild failed would report it as this week's",
+    ),
+    WeekRange(
+        "synced-tabs",
+        "synced tabs",
+        "every tab config.toml's `[google_sheets.tab_mappings]` gives a source (`clear_synced_tabs`)",
+        "blank",
+        "last week's projections, salaries, odds and games: a source that fails its first sync must leave "
+        "its tab blank, never last week's",
+    ),
+)
+
+# Everything else on the sheet, and why `dfs week new` leaves it as the copy has it.
+NOT_WEEK_SPECIFIC: dict[str, str] = {
+    "Instructions": "the how-to text, the same every week (`sheet_instructions`)",
+    "Slate Grid": "formulas off GamesRaw and oddsraw: it recomputes when they sync",
+    "Movement": "formulas off oddsraw (`dfs setup build-views`); nothing typed",
+    "Board (all but the Queue and the Portfolio line)": "formulas off EdgeRaw and Lineups",
+    "Player Pool (all but the add-a-player box)": "formulas off EdgeRaw's Pool",
+    "Lineups (all but the names and markers)": "formulas off the Name cells",
+    "Exposure (all but Target)": "formulas off EdgeRaw and Lineups (H1 counts the lineups built)",
+    "Bankroll balances and budget cells": "carried from the closed week (`week.BANKROLL_CARRYOVER_CELLS`), "
+    "never cleared; every other Bankroll cell outside the ledgers is a formula",
+    "Bankroll STAKES block": "rebuilt by `dfs week new` from the carried cells "
+    "(`sheet_stakes.refresh_block`)",
+    "Results, Season": "the season logs: carried by label from the closed week, Sam's hand edits kept "
+    "(`sheet_week_carry`)",
+    "Model Check": "a season view (every scored week), rebuilt whole by `dfs results update` and the close; "
+    "nothing typed, nothing reads it back. A copy's is newer than the template's",
+    "Contests (all but the decisions block)": "a season view, rebuilt whole by the close and "
+    "`dfs contests update`; nothing typed",
+    "PlayerPoolRaw, DkSalClean, oddsFinal, SoSComb": "formula tabs off the synced raw tabs",
+    "NameAlias": "the name alias table, season-long; the same on the template and every week",
+}
+
+
+# --- Which kind of copy is this? -------------------------------------------------------------------------
+
+TEMPLATE_COPY = "a copy of the Template"
+LAST_WEEK_COPY = "a copy of last week's sheet"
+_TITLE_WEEK = re.compile(r"\bweek\s*(\d+)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class SheetSource:
+    kind: str  # TEMPLATE_COPY or LAST_WEEK_COPY
+    signals: list[str]  # what was found (empty for a template copy)
+
+    @property
+    def is_last_week(self) -> bool:
+        return self.kind == LAST_WEEK_COPY
+
+
+def detect_source(
+    title: str, week: int, *, ledger_cells: dict[str, int], previous_rows: dict[str, str]
+) -> SheetSource:
+    """What the new sheet was copied from. Any one of these means last week's sheet: a Bankroll ledger with
+    rows in it (`ledger_cells`: label -> filled cells), Results or Season holding the previous week's row
+    (`previous_rows`: tab -> label of a filled row), or a title naming the week before (`Copy of Week 13`
+    for Week 14). The template has none of the three."""
+    signals = [f"Bankroll {label} ledger: {n} filled cell(s)" for label, n in ledger_cells.items() if n]
+    signals += [f"{tab}: the {label} row is filled in" for tab, label in previous_rows.items()]
+    found = _TITLE_WEEK.search(title or "")
+    if found and int(found.group(1)) == week - 1:
+        signals.append(f'the title "{title}" names Week {week - 1}')
+    return SheetSource(LAST_WEEK_COPY if signals else TEMPLATE_COPY, signals)
+
+
+def filled_cells(rows: list[list]) -> int:
+    return sum(1 for row in rows for value in row if str(value).strip())
+
+
+def filled_row_label(rows: list[list], cols: dict[str, int], names: list[str], label: str) -> str | None:
+    """`label` when the row labelled `label` (column A, `week_carry.canonical`) holds a value in any of the
+    columns `names`, else None. `rows` start at the tab's first data row."""
+    from dfs.week_carry import canonical
+
+    for row in rows:
+        if canonical(row[0] if row else "") != label:
+            continue
+        for name in names:
+            i = cols.get(name)
+            if i is not None and i < len(row) and str(row[i]).strip():
+                return label
+    return None

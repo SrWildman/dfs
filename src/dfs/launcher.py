@@ -164,7 +164,10 @@ ANSWER_DEFAULTS = {("dfs export", "output"): "lineups.csv"}
 
 # Plain-English questions where the CLI's own help text reads too much like a flag description.
 QUESTIONS = {
-    ("dfs week new", "sheet_url"): "Link (or ID) of this week's sheet -- the copy of the template",
+    (
+        "dfs week new",
+        "sheet_url",
+    ): "Link (or ID) of this week's sheet -- a copy of last week's sheet or the template",
     ("dfs export", "output"): "File to write",
     ("dfs pool add", "names"): "Player name(s), separated by commas",
     ("dfs pool remove", "names"): "Player name(s), separated by commas",

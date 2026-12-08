@@ -76,7 +76,10 @@ def test_clear_previous_week_only_clears_the_name_columns():
     clear_previous_week(client, "Lineups", "Player Pool", "DK Upload")
     calls = dict(client.calls)
 
-    assert calls["Lineups"] == [f"A{s}:A{e}" for s, e in LINEUPS_NAME_BLOCKS]
+    # each block's nine names, then the Cash / GPP marker in column A of the block's Total row
+    assert calls["Lineups"] == [f"A{s}:A{e}" for s, e in LINEUPS_NAME_BLOCKS] + [
+        f"A{e + 1}" for _, e in LINEUPS_NAME_BLOCKS
+    ]
     # Player Pool's Name column is B now (Pool sits left of it), found from the header
     assert calls["Player Pool"] == [f"B{s}:B{e}" for s, e in PLAYER_POOL_NAME_BLOCKS]
     assert client.formula_reads == [f"B{PLAYER_POOL_NAME_BLOCKS[0][0]}"]

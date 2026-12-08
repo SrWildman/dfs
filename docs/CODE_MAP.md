@@ -59,6 +59,13 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   `dfs setup results-layout` repairs Results' labels and row formulas on its own, `week new` runs
   `sheet_week_carry.preflight` before any write, and `dfs doctor`'s `week-labels` check
   (`week_carry.layout_problems`) fails a tab with no labels, a week missing or twice, or labels out of order.
+  A new week from a copy of last week's sheet or of the Template (`weekly_reset.py` pure, `sheet_week_reset.py`
+  I/O): `WEEK_SPECIFIC` is the one inventory of week-specific ranges (how each is found and why; `NOT_WEEK_SPECIFIC`
+  says why the rest stay), `detect_source` tells the two copies apart (ledger rows, last week's Results/Season
+  row, a "Week N-1" title), `reset_views` resets what `clear_previous_week` and `clear_synced_tabs` do not, and
+  `verify` reads every range back; `cli.week_new` stops on a leftover before config.toml changes. A copy of last
+  week's sheet has Results and Season carried by label (`cli._carry_logs_by_label`). `--reset-only --from <id>`
+  runs it on a spare sheet only (`tests/test_week_new_copy.py`).
   Its money (`slate_chain.py` pure, `sheet_bankroll_carry.py` I/O): every slate's sheet is a ledger of its own, in
   date order (`slate_chain.links` from config.toml's sheets and their titles, `previous`, `since_last_main`); an
   entry's ledger is `slate_chain.entry_slate` (`for_slate`, `log_for_slate`; any game type on the slate's day, so

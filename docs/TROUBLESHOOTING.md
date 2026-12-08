@@ -16,6 +16,16 @@ step that fits right now marked `>`. It asks for anything a command needs
 
 ---
 
+**`dfs week new` stops: "The new sheet still holds last week's data" (a cell, its value and why).**
+Cause: the read-back after the reset (`sheet_week_reset.verify`) found a week-specific range that is not empty
+(`weekly_reset.WEEK_SPECIFIC`): usually a reset step that failed just above it (a quota error, a tab in an older
+layout), or a new hand-typed area the inventory does not know. config.toml was not changed and nothing synced.
+Fix: read the line above the stop for the step that failed, clear the named cell (or rerun `dfs week new` once the
+error is gone; the carry is idempotent and the reset runs again). A copy of last week's sheet and a copy of the
+Template both work; to try it on a spare copy first: `dfs week new "<spare>" --reset-only --from "<closed sheet>"`.
+
+---
+
 **"`dfs season ...` has nothing to do with a DraftKings slate, so it does not take one".**
 Cause: a season-long or login command (`dfs season`, `dfs auth`; `slate.MAIN_ONLY`) was given `--slate thu`, or
 ran where `DFS_SLATE=thu` is set (a terminal you set it in, or the Thanksgiving page's chat and buttons from `dfs

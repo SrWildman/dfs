@@ -77,7 +77,7 @@ def _after_run(root: Any, argv: list[str], ok: bool) -> None:
         from dfs import runlog
 
         command = runlog.command_from_args(root, argv)
-        if command is None:
+        if command is None or runlog.is_test_mode(command):
             return
         runlog.record(command, ok)
         if ok:

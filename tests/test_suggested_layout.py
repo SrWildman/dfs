@@ -174,10 +174,11 @@ def test_week_new_resets_suggested_never_fails_over_it_and_does_not_stop_on_the_
         "Suggested tab not reset" in out and "quota exceeded" in out and "dfs setup suggested-controls" in out
     )
 
+    reset_source = inspect.getsource(cli._reset_new_sheet)
+    assert reset_source.index("clear_previous_week(") < reset_source.index(
+        "_reset_suggested_on_new_sheet(client)"
+    )
     source = inspect.getsource(cli.week_new)
-    cleared = source.index("clear_previous_week(")
-    reset = source.index("_reset_suggested_on_new_sheet(new_client)")
-    synced = source.index("run_sync(")
-    assert cleared < reset < synced
+    assert source.index("_reset_new_sheet(cfg, new_client)") < source.index("run_sync(")
     # the check that stops `week new` before any write lets the old layout through: the reset fixes it
     assert source.index('i.check != "suggested-layout"') < source.index("passed structural checks")

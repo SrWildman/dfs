@@ -575,9 +575,11 @@ def fill_changes(results: list[StageResult], previous: tuple[Path, dict] | None)
         r.changed = refresh.changes(prior, r.metrics) or ["nothing moved by more than 5%."]
 
 
-def decisions_from_tab(client) -> list[str] | None:  # noqa: ANN001 - a SheetsClient
+def decisions_from_tab(client, week: int | None = None) -> list[str] | None:  # noqa: ANN001 - a SheetsClient
     """The Contests tab's THIS WEEK, YOUR DECISIONS lines (the five after the heading), or None when the
-    tab or the block is not there. Read only."""
+    tab or the block is not there. With `week`, also None when the heading names another week ("... - Week
+    13" on Week 14's close: a Contests rebuild that failed left last week's block, or the sheet is a copy of
+    last week's). Read only."""
     from dfs import sheet_contests
 
     try:
@@ -585,7 +587,11 @@ def decisions_from_tab(client) -> list[str] | None:  # noqa: ANN001 - a SheetsCl
     except Exception:  # noqa: BLE001 - a missing tab or a failed read just leaves the block out
         return None
     for i, row in enumerate(rows):
-        if any(str(c).startswith("THIS WEEK, YOUR DECISIONS") for c in row):
+        heading = next((str(c) for c in row if str(c).startswith("THIS WEEK, YOUR DECISIONS")), None)
+        if heading is not None:
+            named = re.search(r"Week\s+(\d+)\s*$", heading.strip())
+            if week is not None and (named is None or int(named.group(1)) != week):
+                return None
             found = []
             for later in rows[i + 1 :]:
                 text = " ".join(str(c).strip() for c in later if str(c).strip())
