@@ -75,6 +75,15 @@ def command_from_args(root: Any, args: list[str]) -> str | None:
     return " ".join(["dfs", *words, *sorted(dict.fromkeys(flags))])
 
 
+# A run with one of these flags only tests a command on a spare sheet (`dfs week new --reset-only`): it is not
+# logged and refreshes no page, so the Week page never counts it as the real step done.
+TEST_MODE_FLAGS = ("--reset-only",)
+
+
+def is_test_mode(command: str) -> bool:
+    return any(flag in command.split() for flag in TEST_MODE_FLAGS)
+
+
 def record(command: str, ok: bool, *, now: datetime | None = None, path: Path | None = None) -> None:
     """Append one line. Never raises."""
     try:

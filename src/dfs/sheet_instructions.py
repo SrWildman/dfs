@@ -234,12 +234,15 @@ _WEEK_ROWS: list[tuple[str, str]] = [
     (
         "Start of week",
         "If this week has no opening lines saved yet, run dfs odds snapshot first (dfs odds movement shows "
-        "what is saved). Then File, Make a copy of the template, and run: "
+        "what is saved). Then File, Make a copy of last week's sheet (or of the Template), and run: "
         'dfs week new "<link to the copy>". It checks the '
-        "copy (and stops before writing anything if Results or Season could not be carried), titles it "
-        "Week <n>, carries your bankroll and Results log forward, clears last week's "
-        "lineups, rebuilds the STAKES block on Bankroll and runs the first full sync. It asks you to "
-        "confirm before it writes anything.",
+        "copy (and stops before writing anything if Results or Season could not be carried), says which "
+        "kind of copy it is, titles it Week <n>, carries your bankroll and Results log forward (your edits "
+        "on a copied Results or Season are kept), clears everything that was last week's (lineups, ledgers, "
+        "Suggested, the Edge Finder, the Board's Queue, Stacks, synced tabs) and reads it all back, "
+        "rebuilds the STAKES block on Bankroll and runs the first full sync. If anything still holds last "
+        "week's data it stops, naming the cell, before it switches to the new sheet. It asks you to confirm "
+        "before it writes anything.",
     ),
     (
         "Tue / Wed: judge, then build the pool",

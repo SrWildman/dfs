@@ -90,6 +90,8 @@ Move config.toml to a new week's sheet copy: check the new sheet's structure (`d
 | `--week INT` | Override the auto-detected NFL week used to title the new sheet. |
 | `--yes / -y` | Skip the confirmation prompt. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+| `--reset-only` | Test mode: carry from --from, reset and read back THIS sheet only. config.toml, the sheet's title and local data are left alone, and nothing syncs. |
+| `--from STR` | With --reset-only: the closed sheet to carry from (it is only read). |
 
 ### `dfs sync`
 
