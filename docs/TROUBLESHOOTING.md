@@ -194,6 +194,20 @@ Fix: run `dfs setup polish` -- every column whose header is a
 
 ---
 
+**`dfs doctor` says `WARN [linked-edge-columns] ... 'vs Price' is not linked onto this tab yet`.**
+Cause: `vs Price` is on EdgeRaw (last column) but not yet linked onto Player Pool, Lineups and PlayerPoolRaw; that is the
+usability build's PR C (Sam, 2026-12-09, after the Week 14 close). It is a warning, not a failure, until then, so
+`dfs week new` is not blocked (`doctor.PENDING_LINKS`; PR C empties the set and it fails again if it is ever missing).
+
+---
+
+**`dfs setup polish` failed on a sheet with "Cannot update a column that doesn't exist" (EdgeRaw).**
+Cause: the code appended a new last EdgeRaw column (`vs Price`, 2026-12-08) and this sheet has not synced since, so its grid
+is one column short (the Template above all). Polish now adds the missing trailing header itself (row 1 only, nothing moved);
+if you see this on an older checkout, `dfs sync` adds it too. `dfs doctor`'s `edgeraw-header` says so.
+
+---
+
 **A tab looks unstyled (no dark header, no colours, default-width
 columns).**
 Cause: that tab was never styled, or a styling command didn't reach it

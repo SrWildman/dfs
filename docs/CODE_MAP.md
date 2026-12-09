@@ -143,6 +143,12 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   from the latest close's scorecard) and `sheet_proof.py` (Player Pool's row 1, found by header; its cells carry a
   `PROOF · ` note, and a typed cell is left alone). `dfs setup polish`, `dfs setup add-pool-control` and every `dfs sync`
   write it; `sheet_column_notes.player_tab_notes` opens each header note with the same line. Tests: `test_proof.py`.
+- **The page is the one place** (usability audit, PR B): `week_likes.py` (pure: the one "data likes, not in your pool" list, drawn by
+  `week_top.likes_html` and written by each sync into Edge Finder's hidden favourites columns, `edge_finder_tab._likes_ids`, so the
+  Board's Model likes reads the same ids), `week_pool.py` (pure: the Board's Pool summary, Your stacks and Pool check on the pool
+  panel), `week_playbook.py` (pure: the day's steps at the top of each day view; the story is `docs/PLAYBOOK.md`) and
+  `sheet_edge_header.py` (`dfs setup polish` adds a trailing EdgeRaw header a sync has not added yet, such as `vs Price` on the
+  Template). Tests: `test_week_likes.py`, `test_week_pool.py`, `test_week_playbook.py`, `test_sheet_edge_header.py`.
 - **Rules box scope** (`suggest_state.scoped_item`): an Always use / Never use item may start `cash:` or `gpp:` and then
   applies to that kind of build only (`Rules.always_for(kind)` / `never_for(kind)`; unscoped items read as before, and a
   scoped conflict says Never wins for that kind).

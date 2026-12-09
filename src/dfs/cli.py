@@ -52,6 +52,7 @@ from dfs.bankroll import (
     sync_bucket,
 )
 from dfs.config import Config, ConfigError, ResultsConfig, load_config
+from dfs.doctor import failures as doctor_failures
 from dfs.doctor import run_doctor
 from dfs.kickoff import KICKOFF_TIMEZONE, games_state
 from dfs.late_swap import lineup_slot_status
@@ -2041,17 +2042,18 @@ def sheets_doctor(
     credit_warning = odds_credits.low_warning()  # local file, no call: under 100 Odds API credits left
     if credit_warning:
         warnings.append(credit_warning)
-    if not issues:
+    failed = doctor_failures(issues)
+    if not failed:
         console.print("[green]OK[/green] all structural checks passed")
-        for warning in warnings:
-            console.print(f"[yellow]WARN[/yellow] {warning}")
-        return
-
     for issue in issues:
-        console.print(_fail_line(issue.check, issue.detail))
+        if issue in failed:
+            console.print(_fail_line(issue.check, issue.detail))
+        else:
+            console.print(f"[yellow]WARN[/yellow] {escape(f'[{issue.check}]')} {escape(issue.detail)}")
     for warning in warnings:
         console.print(f"[yellow]WARN[/yellow] {warning}")
-    raise typer.Exit(code=1)
+    if failed:
+        raise typer.Exit(code=1)
 
 
 @setup_app.command("native-lookups", short_help="Rewrite Player Pool / Lineups lookups where stale.")
@@ -5170,7 +5172,10 @@ def week_new(
         console.print(f"[red]Sheets error checking the new sheet:[/red] {e}")
         raise typer.Exit(code=1) from e
     # An old-layout Suggested tab is what the reset below replaces: not a reason to stop before it.
-    issues = [i for i in issues if i.check != "suggested-layout"]
+    for issue in issues:
+        if issue.severity == "warn":
+            console.print(f"[yellow]WARN[/yellow] {escape(f'[{issue.check}]')} {escape(issue.detail)}")
+    issues = [i for i in doctor_failures(issues) if i.check != "suggested-layout"]
     if issues:
         for issue in issues:
             console.print(_fail_line(issue.check, issue.detail))
@@ -5813,7 +5818,10 @@ def _week_new_slate(sheet_url: str, week: int | None, yes: bool) -> None:
     except SheetsError as e:
         console.print(f"[red]Sheets error checking the new sheet:[/red] {e}")
         raise typer.Exit(code=1) from e
-    issues = [i for i in issues if i.check != "suggested-layout"]
+    for issue in issues:
+        if issue.severity == "warn":
+            console.print(f"[yellow]WARN[/yellow] {escape(f'[{issue.check}]')} {escape(issue.detail)}")
+    issues = [i for i in doctor_failures(issues) if i.check != "suggested-layout"]
     if issues:
         for issue in issues:
             console.print(_fail_line(issue.check, issue.detail))

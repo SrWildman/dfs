@@ -658,10 +658,13 @@ collapsible row sections, all open by default, in this order (Sam's call):
 3. **Pool check** (live formulas): pooled players whose numbers went bad, each with its reason and a `Pool` cell, so clearing it (Delete) removes him. Triggers:
    listed OUT / D / Q / IR, `Bust%` in the top quartile of his position's rosterable pool, `CalPts` at least 2.0 below `ProjPts`, a `FADE↓` chip.
    Empty states: "Tick players into your pool to see this." / "Nothing in your pool looks worse than when you added it." Up to 10 rows.
-4. **Model likes, not in your pool** (Week 6; `BOARD_LIKES_*`): the Edge Finder's favourites you have not pooled, **6 Cash then 12 GPP** (Sam's counts), each with a live `Pool`
-   dropdown and a soft-yellow name; a formula over the Edge Finder's hidden favourites lists, so a pick removes the row at once. A player on both lists shows once, in the Cash part.
-   One spill (Plan N): Cash first, then GPP, filled from the top with no blank rows; the hidden helper column beside the Id says which list. The row under the
-   last player says "Fewer than 18 qualify: N Cash (of 6) and M GPP (of 12); every other favourite is in your pool." Empty state (first row): "Your pool already has every model favourite."
+4. **Model likes, not in your pool** (`BOARD_LIKES_*`; **the Week page's "data likes" list since the usability audit's fix 3, 2026-12**): the players the board's roles
+   and the best `vs Price` at QB / RB / TE / DST like that you have not pooled (`week_likes.data_likes`: healthy, not a FADE↓, at most 3 a position, so at most 15), each with a live `Pool`
+   dropdown and a soft-yellow name. Each sync writes the page's list into the Edge Finder's hidden favourites columns (`edge_finder_tab._likes_ids`, from the same edge.csv and
+   cash core the page reads), Cash (Cash and Both) in `Q` and GPP-only in `R`; the Board is a formula over them that drops whoever is pooled, so a pick removes the row at once.
+   One spill (Plan N): Cash first, then GPP, filled from the top with no blank rows, 18 rows of room; the hidden helper column beside the Id says which list. A Cash row's Why reads
+   "Cash  ·  CalPts, vs Price"; a GPP row's "GPP  ·  N% to reach 4x salary". The row under the last player says "Fewer than 18 qualify: N Cash and M GPP; everyone else the data likes is in
+   your pool." Empty state (first row): "Your pool already has every model favourite." Not proven better than your own pool (his pooled players beat CalPts 42%, the left-out favourites 41%).
 5. **Pool summary** (live formulas, updating the moment you change the pool, no sync): a gap line ("Cash: need 1 more TE · GPP: enough to fill a
    lineup"), the **portfolio line** (lineups built, expected cashes, P(at least one cash), P(at least one Top 1%); written by the sync from the
    Lineups simulator), a per-position table (Pooled, Cash, GPP, with Both counting for each; Min / Max / Avg Sal; the cheapest play), and **Your
@@ -721,8 +724,8 @@ GPP block; two blocks side by side would need about 1,700 px because every colum
 `Cash add` first (the model's own picks: top 3 `Hit3x%` of a position with `Bust%` under its median), then **greyed `Next up` rows**, the best `Hit3x%` left in the Cash core, to fill the list (a `Next up` is never a pick
 and never gets the Consider highlight; a grey row is either a `Next up` or a thin-evidence player, and the section's "What it is" line and the Name header note say so), the GPP
 block the `GPP add` and `GPP leverage` rows (QB 3, RB 4, WR 6, TE 3, DST 3 by `Boom%`, with `Lev`). It uses the Do exactly as the detail rows show it (a `Proj ▼` chip
-downgrades a `Cash add`, so that player is left out). The same two lists (ids in rank order, Cash then GPP) sit in hidden columns `Q` and `R`
-(`edge_finder_tab.FAVOURITE_*`) for the Board's list and the Consider highlight. Sheets freezes rows only at the top of a tab, so **every position block after a section's first
+downgrades a `Cash add`, so that player is left out). **Top plays is the GPP view** (its title and "What it is" say so: Hit3x% and Boom% ranks, not proven; the pool list is the Week page's "data likes", which the Board's Model likes shows too). Hidden columns `Q` and `R`
+(`edge_finder_tab.FAVOURITE_*`) hold the **data likes list** (`week_likes`, ids Cash then GPP, written by each sync; not the Top plays rows any more) for the Board's list and the Consider highlight. Sheets freezes rows only at the top of a tab, so **every position block after a section's first
 repeats the section's column header** in the same dark bar, smaller (`Layout.repeat_header_rows`): the labels are never more than about 12 rows up. (The overflow groups and the
 team groups do not repeat it.)
 

@@ -87,6 +87,16 @@ More view and on Everything.
   implied total, wind / dome and the line's move since the opening snapshot; the key injuries among likely starters,
   with who gains, and the line moves (a spread move of `MOVE_SPREAD` points or more) in one list (`news_items`); then
   the best plays, `BEST_PER_POS` (3) per position with one number each, the projection (the rest is in the drawer).
+- **"The data likes, not in your pool"** (`week_likes.py` pure, `week_top.likes_html`, `#likes`; usability audit, fix 3): the one list
+  of who the numbers like that Sam has not added, **open by default**, right under "Chalk you're not on" (before a build, which has no
+  chalk card, under the slate and the calls). It is the board's players (a Value, Cash core, Chalk core or Upside role) plus the
+  top 3 by `vs Price` at QB / RB / TE / DST (never WR), healthy, not a FADE↓, not in the pool, at most 3 a position; each row has
+  Salary, Proj, vs Price, Per $1K (greyed at WR and TE), DU own, why and **+ Cash / + GPP / + Both** (the existing one-click add). The
+  sheet Board's "Model likes" is this same list (each sync writes its ids into Edge Finder's hidden favourites columns). Not proven better
+  than his own pool. Replaces the one-line list that sat in the closed "Your pool" fold.
+- **The day's steps** (`week_playbook.py` pure; `docs/PLAYBOOK.md` is the story): each day view opens with a short checklist, ticked from the
+  run log, the pool, the builds and the entries, each step a link to where he looks. A step the tool cannot know stays a "look". It runs and
+  enforces nothing.
 - **After a build, "Chalk you're not on" leads** (`chalk_not_on` / `chalk_html`, `#chalk-off`): every player at 30%+
   CashOwn (`week_page.CHALK_THRESHOLD`) who is not in his cash lineup and not OUT / IR, with projection, salary and
   why, and the Play / Fade that used to sit in the decisions. His cash lineup (`your_cash_lineup`) is the Default when a
@@ -121,7 +131,8 @@ More view and on Everything.
   and the six **progress steps** under it (Pool, Contest plan, Builds, Entries recorded, Late swap, Close, each done / next /
   to do from the real state, `week_board.progress`; the same steps are This week's checklist), the **pool panel** (folded
   under Saturday's cards) (Cash / GPP counts by position, gaps, Questionable
-  in the pool, the top 5 the data likes that are not pooled), the **decisions** (30%+ CashOwn Play / Fade, a Questionable
+  in the pool; since the usability audit PR B also what the Board tab's Pool summary, Your stacks and Pool check say: the salary spread
+  and cheapest by position, each pooled QB's pooled pass catchers and bring-back, and pooled players whose numbers went bad, `week_pool.py`), the **decisions** (30%+ CashOwn Play / Fade, a Questionable
   star's pivot or wait; `week_board.decisions`. The two top GPP stacks, untested, are **not** one of them: they sit in
   the GPP fold as information with the same optional buttons, `week_top.stack_html`), **one board** (Plan I's plays,
   `week_plays.plays`, deduped: each player once with his role chips, top 3 per role and position plus Show more; FADE↓
@@ -131,7 +142,7 @@ More view and on Everything.
   per-position labels and the greying read one table of the value study's numbers, `proof.VALUE_STUDY` / `GREYED_AT`;
   xFP/$ and PriceGap sit in the Explorer's Usage lens, not its Value lens) beside the value map,
   the leverage map (`week_charts`, inline SVG) and the slate's game cards, then the **Explorer** (`week_explorer`: every
-  priced player and every EdgeRaw column, lenses Value (sorted by `vs Price`, with ValAdj beside it) / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
+  priced player and every EdgeRaw column, lenses Value (sorted by `vs Price`, with ValAdj beside it) / Punt (cheapest first: the Edge Finder's Punt plays) / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
   Signals / All columns, show 3/10/25/all per position or across, filters, sort, a column picker, trust chips on headers, a
   player drawer from any name; a lens naming a column EdgeRaw no longer has fails `tests/test_week_explorer.py`). Below,
   collapsed with a one-line summary each and **ordered by the day** (`week_page.DAY_ORDER`): What changed, Contest plan,
