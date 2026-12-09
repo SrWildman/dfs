@@ -353,7 +353,7 @@ def _check_lineup_scoreboard(
             DoctorIssue(
                 "lineups-scoreboard",
                 f"{tab!r}: {list(SIM_SLOT_HEADERS)} are not one contiguous run in the header -- the "
-                "simulator's Typical / Big night / Cash % / Top 1% have no home",
+                "simulator's Typical / Big night / Cash chance / Top 1% have no home",
             )
         ]
     names = [str(h).strip() for h in header]

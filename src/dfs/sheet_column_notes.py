@@ -27,7 +27,7 @@ header row whose text the caller already has (Model Check, whose rows are built 
 
 from __future__ import annotations
 
-from dfs import store
+from dfs import proof, store
 from dfs.sheet_columns import ALL_PCT_COLUMNS
 from dfs.sheet_consider import CONSIDER_NOTE
 from dfs.sheets import SheetsClient
@@ -80,8 +80,9 @@ _WEATHER_NOTE = (
 EDGE_FINDER_NOTES = {
     "Wind": "Forecast sustained wind (mph) at kickoff. " + _WEATHER_NOTE,
     "CalPts": (
-        "CALIBRATED PROJECTION: every source (TFFB, Sleeper, FantasyPros) with its level bias corrected "
-        "per position and salary tier (shrunk toward zero), then weighted by how accurate each has been. "
+        "CALIBRATED PROJECTION: every source (TFFB, Sleeper, FantasyPros, ESPN and the props) with its "
+        "level bias corrected per position and salary tier (shrunk toward zero), then weighted by how "
+        "accurate each has been. "
         "Fitted only on weeks BEFORE this one. The projection late swap, the lineup odds and the Suggested "
         "builds use (ProjPts where CalPts is blank); TFFB stays visible for comparison. Model Check's "
         "Projection Race keeps scoring it. Coloured within his position."
@@ -309,10 +310,10 @@ CORE_NOTES = {
     "In": "Which of this week's lineups hold him.",
     "% of Cap": "His salary as a share of the cap (config.toml [lineups] salary_cap).",
     "Issues": (
-        "Per player: DUPLICATE, or his Avail flag (OUT, IR, Q). On the Total row: OVER the cap, INCOMPLETE "
-        "(fewer than 9 players), DST/QB (your DST faces your own QB), RB/GAME (two RBs from one game; "
-        "neither on a small slate, where both rules are off), 'Weak for cash' (a Cash lineup under 40% "
-        "Cash %), or OK."
+        "What is broken. Per player: DUPLICATE, or his Avail flag (OUT, IR, Q). On the Total row: OVER the "
+        "cap, INCOMPLETE (fewer than 9 players), DST/QB (your DST faces your own QB), RB/GAME (two RBs from "
+        "one game; neither on a small slate, where both rules are off), or OK. The row under it, in grey "
+        "after 'notes:', holds things to weigh that break nothing."
     ),
     "Games": "How many different games your nine players come from.",
     "Min Unique": (
@@ -671,50 +672,54 @@ ISSUES_FLEX_NOTE = (
     "Quiet when two players tie for the latest kickoff or a game has started."
 )
 ISSUES_TOTAL_NOTE = (
-    "ISSUES for the whole lineup. OK means none.\n"
+    "IS THE LINEUP BROKEN? OK means no.\n"
     "OVER $N: salary is above the cap by that much.\n"
     "INCOMPLETE n/9: fewer than nine players.\n"
     "DST/QB: your DST plays against your own QB, which works against you.\n"
     "RB/GAME: two of your RBs are from the same game.\n"
     "Neither is flagged on a small slate (4 games or fewer, `[small_slate] max_games`): both rules are off "
     "there.\n"
-    "Weak for cash: Cash % N%: a lineup marked Cash whose simulated Cash % is under 40%.\n"
+    "A player who is OUT, IR, Q or typed twice is marked on his own row, as is a FLEX in the wrong order.\n\n"
+    "NOTES, in grey on the row below: things to weigh, none of them proven and none of them broken.\n"
+    "Weak for cash: a lineup marked Cash whose cash chance reads 'under'.\n"
     "Chalk: Name N% +k: a complete lineup holding none of the players projected at 16%+ owned (about 20% "
     "expected in a double-up; 25%+ if marked GPP), most owned first; double-up chalk runs above the "
     "projection (projected 31% is about 55% owned).\n"
     "Overused: Name 9/14 +k: a player of this lineup who is in more than half of your built lineups.\n"
-    "Own sum N%: a lineup marked GPP whose total Own% is outside the 125%-145% GPP target (none for Cash).\n"
-    "More than one can show at once."
+    "Own sum N%: a lineup marked GPP whose total Own% is outside the 125%-145% GPP target (none for Cash)."
 )
 
 
-SHADOW_SOURCE_NOTES = {
+SOURCE_NOTES = {
     "EspnPts": (
-        "SHADOW: not in CalPts until 3 scored weeks. ESPN's own weekly projection, scored to DraftKings "
-        "rules from its component stats (never ESPN's fantasy points). Scored in Model Check every week. "
-        "Blank where ESPN has no projection for him."
+        "PART OF CalPts (a new source joins the blend after 3 scored weeks; this one has). ESPN's own weekly "
+        "projection, scored to DraftKings rules from its component stats (never ESPN's fantasy points). "
+        "Scored in Model Check every week. Blank where ESPN has no projection for him."
     ),
     "PropPts": (
-        "SHADOW: not in CalPts until 3 scored weeks. Vegas player props turned into a DraftKings score "
-        "(de-vigged lines and anytime-TD odds from The Odds API, every book in the US region). Needs all the "
-        "markets his position uses, so it is blank rather than partial (always blank for a DST). Scored in "
-        "Model Check every week. Pulled Saturday (and refreshed Sunday for games not yet started). When it "
-        "is 3.0 or more from CalPts the Edge column shows a Props chip: context only."
+        "PART OF CalPts (a new source joins the blend after 3 scored weeks; this one has). Vegas player "
+        "props turned into a DraftKings score (de-vigged lines and anytime-TD odds from The Odds API, every "
+        "book in the US region). Needs all the markets his position uses, so it is blank rather than partial "
+        "(always blank for a DST). Scored in Model Check every week. Pulled Saturday (and refreshed Sunday "
+        "for games not yet started). When it is 3.0 or more from CalPts the Edge column shows a Props chip: "
+        "context only."
     ),
 }
 
 FIELD_OWN_NOTES = {
     "GppOwn": (
-        "SHADOW: nothing reads it. TFFB's projected Own%, sharpened for your GPPs (TFFB runs about 5 points "
-        "light on the chalk). Scored against your contests' real ownership in Model Check every week. "
-        "Blank until TFFB publishes ownership."
+        "NOT PROVEN BETTER THAN TFFB: ties it on average error, though it fixes TFFB's light chalk. TFFB's "
+        "projected Own%, sharpened for your GPPs. The Week page and late-swap pivots show it; builds and "
+        "the simulator's GPP field still read TFFB's Own%. Blank until TFFB publishes ownership."
     ),
     "CashOwn": (
-        "SHADOW: nothing reads it. The same for your double-ups, where the chalk is much heavier. Scored in "
-        "Model Check every week. Blank until TFFB publishes ownership."
+        "BEATS TFFB IN DOUBLE-UPS (6.3 points of miss a player against 9.2, 6 of 6 test weeks); not proven "
+        "against the simpler double-up curve. Predicted ownership in your double-ups, where the chalk is "
+        "much heavier. It builds the simulator's double-up field (the cash line behind the cash chance) and "
+        "is the Week page's chalk. Blank until TFFB publishes ownership."
     ),
     "OurOwn": (
-        "SHADOW: nothing reads it. What your GPPs would own if the field used CalPts instead of its own "
+        "UNTESTED: nothing reads it. What your GPPs would own if the field used CalPts instead of its own "
         "projection. OurOwn above GppOwn = the field is light on a player we like. Model Check's WHEN WE "
         "DISAGREE says whether that gap has come true."
     ),
@@ -725,7 +730,7 @@ ONE_PLACE_NOTES = {
     "SRC": _GROUP
     + " This one is the projection sources side by side: Sleeper, FantasyPros, ESPN and the props.",
     "OWN": _GROUP
-    + " This one is the ownership shadow: what your contests own, and what your GPPs would own.",
+    + " This one is our ownership estimates: your double-ups, your GPPs, and the GPPs on our projection.",
     "OPP$": _GROUP
     + " This one is opportunity per dollar: where his role is bigger than his salary. Data only, no longer a"
     " signal: nothing scores it and it is not an Edge chip.",
@@ -777,19 +782,27 @@ ONE_PLACE_NOTES = {
 }
 
 
-def player_tab_notes() -> dict[str, str]:
-    """Every header on EdgeRaw, Player Pool and Lineups (and the Edge Finder's number columns), by text.
-    The usage notes carry the week the usage data runs through, so this reads the latest sync."""
-    return {
+def player_tab_notes(cards: list[dict] | None = None) -> dict[str, str]:
+    """Every header on EdgeRaw, Player Pool and Lineups (and the Edge Finder's number columns), by text. Each
+    prediction's note opens with how good it has been (`proof.first_lines`, from the latest close's
+    scorecards unless `cards` is given). The usage notes carry the week the usage data runs through, so this
+    reads the latest sync."""
+    from dfs.sheet_proof import latest_cards
+
+    notes = {
         **CORE_NOTES,
         **PERCENTILE_HELPER_NOTES,
         **SLATE_GAME_NOTES,
         **EDGE_FINDER_NOTES,
-        **SHADOW_SOURCE_NOTES,
+        **SOURCE_NOTES,
         **FIELD_OWN_NOTES,
         **ONE_PLACE_NOTES,
         **usage_notes(),
     }
+    for name, line in proof.first_lines(latest_cards() if cards is None else cards).items():
+        if name in notes:
+            notes[name] = f"{line}\n\n{notes[name]}"
+    return notes
 
 
 def edgeraw_notes() -> dict[str, str]:

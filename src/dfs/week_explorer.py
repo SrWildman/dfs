@@ -32,7 +32,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from dfs import derived, week_plays
+from dfs import derived, proof, week_plays
 from dfs.derived import VS_PRICE
 from dfs.player_join import TEAM_ALIASES
 from dfs.week_board import ROLES as ROLE_NAMES
@@ -40,6 +40,7 @@ from dfs.week_board import Board, implied_total, pid
 from dfs.week_plays import num
 
 PROVEN, SHADOW, UNTESTED, DATA = "Proven", "Shadow", "Untested", "Data"
+VALUE_AT_WR_TIP = proof.VALUE_AT_WR[0].upper() + proof.VALUE_AT_WR[1:] + "."
 
 # Derived per row here (not EdgeRaw columns): the names the lenses may use beside EdgeRaw's own.
 PER_K, IMPLIED, CHALK, PROPS_GAP, SRC_SPREAD, POOL, ROLES = (
@@ -108,8 +109,8 @@ HEADER = {  # a shorter header where EdgeRaw's own is long or cryptic
     "PropsGap": "Props gap",
 }
 TIPS = {  # plain words, the header's tooltip
-    "CalPts": "CalPts: our calibrated projection: TFFB, Sleeper and FantasyPros, bias-corrected and weighted by "
-    "accuracy.",
+    "CalPts": "CalPts: our calibrated projection: TFFB, Sleeper, FantasyPros, ESPN and the props, "
+    "bias-corrected and weighted by accuracy.",
     "Hit3x%": "Hit 3x: the chance he scores 3x his salary in thousands (the cash bar).",
     "Boom%": "Boom: the chance he scores 4x his salary in thousands (the GPP bar).",
     "Bust%": "Bust: the chance he scores under 2x his salary in thousands.",
@@ -145,13 +146,18 @@ def trust_of(column: str) -> tuple[str, str]:
             PROVEN,
             "Ranked who beat his price in each of Weeks 2-13 (V1, research/registry.toml); built on CalPts.",
         )
-    if column in ("CashOwn", "GppOwn", "OurOwn", CHALK):
+    if column in ("CashOwn", CHALK):
         return (
             PROVEN,
-            "Our ownership estimate beat TFFB's on average error in Model Check; still an estimate.",
+            "Beat TFFB's ownership in your double-ups on average error; not proven against the double-up "
+            "curve. Still an estimate.",
         )
-    if column in ("EspnPts", "PropPts", PROPS_GAP):
-        return SHADOW, "A shadow source: scored in Model Check, not in CalPts until it earns its way in."
+    if column in ("GppOwn", "OurOwn"):
+        return UNTESTED, "An ownership estimate that has not beaten TFFB's own on average error."
+    if column in ("EspnPts", "PropPts"):
+        return DATA, "A projection source, part of the CalPts blend; scored in Model Check."
+    if column == PROPS_GAP:
+        return SHADOW, "Where the props sit against CalPts: context, not a verdict."
     if column in ("Hit3x%", "Bust%", "Floor"):
         return SHADOW, "Outcome odds from the distribution engine; not scored against results yet."
     if column in (
@@ -259,9 +265,9 @@ LENSES: tuple[Lens, ...] = (
     Lens(
         "value",
         "Value",
-        "Who beats his price (vs Price: CalPts minus what his salary buys), and does his usage back it up "
-        "(xFP/$ and PriceGap)?",
-        ("CalPts", VS_PRICE, "ValAdj", PER_K, "xFP/$", "PriceGap", "Avail"),
+        "Who beats his price (vs Price: CalPts minus what his salary buys)? At WR, Per $1K and ValAdj are "
+        "greyed: value doesn't predict at WR.",
+        ("CalPts", VS_PRICE, "ValAdj", PER_K, "Avail"),
         VS_PRICE,
         chart="value",
     ),
@@ -297,6 +303,9 @@ LENSES: tuple[Lens, ...] = (
             "Car L5",
             "DK L5",
             "xFP trend",
+            # data only, off the Value lens (usability audit, fix 7): opportunity per dollar is not a value call
+            "xFP/$",
+            "PriceGap",
         ),
         "xFP/G",
         chart="usage",
@@ -515,6 +524,8 @@ def payload(
         "rows": data,
         "ids": ids,
         "ask_player": ASK_PLAYER,
+        "value_grey": {k: list(v) for k, v in proof.GREYED_AT.items()},
+        "value_wr_tip": VALUE_AT_WR_TIP,
         "lenses": [
             {
                 "key": lens.key,
@@ -728,7 +739,8 @@ function render(redrawPicker = true) {
       if (k === 'Name') { if (window.dfsSel) td.append(window.dfsSel.box(id)); const a = el('a', 'pl', x); a.dataset.id = id; a.href = '#'; td.append(a); const st = v(r, 'Avail'); if (st) { const q = el('span', 'chip q', st); const pr = (D.practice || {})[id]; if (pr && (st === 'Q' || st === 'D')) { q.title = 'Practice: ' + pr; td.append(q, el('span', 'prac', pr)); } else td.append(q); } for (const role of v(r, 'Roles').split(', ').filter(Boolean)) td.append(el('span', 'chip ' + role.split(' ')[0].toLowerCase(), role)); }
       else if (k === 'Pool') td.append(poolSeg(id, v(r, 'Name'), x));
       else if ((k === 'Team' || k === 'Opp') && x) td.append(gameLink(r, x));
-      else { td.textContent = fmt(c, x); if (c.fmt !== 'text') td.className = 'n'; }
+      else { td.textContent = fmt(c, x); if (c.fmt !== 'text') td.className = 'n';
+        if ((D.value_grey[k] || []).includes(v(r, 'Position'))) { td.classList.add('nov'); td.title = D.value_wr_tip; } }
       tr.append(td);
     }
     tb.append(tr);

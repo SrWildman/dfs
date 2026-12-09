@@ -14,8 +14,8 @@ import html
 import json
 import re
 
+from dfs import proof, week_charts, week_explorer, week_plays, week_today
 from dfs import week_board as wb
-from dfs import week_charts, week_explorer, week_plays, week_today
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import add_button, caption, chip_html, how_html
 from dfs.week_plays import POSITIONS, num
@@ -265,8 +265,72 @@ def decision_text(d: wb.Decision, now) -> str:
         )
     a, b = d.stacks
     return (
-        f"GPP stack: <b>{e(a.get('qb', ''))}</b> + {e(a.get('mates', ''))} ({e(a.get('game', ''))}) or "
-        f"<b>{e(b.get('qb', ''))}</b> + {e(b.get('mates', ''))} ({e(b.get('game', ''))})?"
+        f"Steer the GPP builds toward a stack, if you want to: <b>{e(a.get('qb', ''))}</b> + "
+        f"{e(a.get('mates', ''))} ({e(a.get('game', ''))}) or <b>{e(b.get('qb', ''))}</b> + "
+        f"{e(b.get('mates', ''))} ({e(b.get('game', ''))})."
+    )
+
+
+def stack_html(d: wb.Decision, live: bool, now, rules_read: bool) -> str:
+    """The two top stacks inside the GPP fold, as information with its optional buttons (usability audit, fix
+    10: stacks are untested, so it is not one of the week's decisions). `.dec` keeps the page's handlers."""
+    foot = (
+        '<p class="note">A button writes <code>more Name</code> on Max exposure (GPP builds only) and adds the QB '
+        "and mates to your pool as GPP; Undo takes back both.</p>"
+        if live
+        else ""
+    )
+    if live and not rules_read:
+        foot += '<p class="warn">The rules box could not be read, so a choice already made is not shown.</p>'
+    return f'<div class="dec" id="stack-pick"><ul>{_decision_item(d, live, now, None)}</ul>{foot}</div>'
+
+
+def _decision_item(d: wb.Decision, live: bool, now, pool_by_id: dict[str, str] | None) -> str:
+    """One choice: its words, its buttons (or the answer and Undo), and a Questionable star's pivots."""
+    text = decision_text(d, now)
+    if d.answer:
+        undo = (
+            f' <button type="button" class="undo" data-key="{e(d.key)}">Undo</button>'
+            if live and d.undo
+            else ""
+        )
+        controls = f'<span class="answer" data-key="{e(d.key)}">{e(d.answer_text)}</span>{undo}'
+    elif live:
+        controls = "".join(
+            f'<button type="button" class="opt" data-key="{e(d.key)}" data-opt="{e(o.key)}">{e(o.label)}</button>'
+            for o in d.options
+        )
+    else:
+        controls = (
+            "".join(f'<button type="button" disabled>{e(o.label)}</button>' for o in d.options)
+            + ' <span class="note">say '
+            + " or ".join(say(x) for x in d.say.split(" / "))
+            + "</span>"
+        )
+    pivots = ""
+    if d.kind == "q" and d.pivots and not d.answer:
+        rows = "".join(
+            f"<li>{pl(p)} ${week_plays.salary(p):,.0f}, {num(p.get('CalPts')) or 0:.1f} pts"
+            + (
+                f' <button type="button" class="pivot" data-key="{e(d.key)}" data-pivot="{e(p.get("Id", ""))}" '
+                f'data-was="{e((pool_by_id or {}).get(str(p.get("Id", "")), ""))}">'
+                "Add as Both</button>"
+                if live
+                else ""
+            )
+            + "</li>"
+            for p in d.pivots
+        )
+        pivots = f'<ul class="pivots" data-key="{e(d.key)}"{" hidden" if live else ""}>{rows}</ul>'
+    pooled = [r for r in ([d.row] if d.kind in ("chalk", "q") and d.row else [])]
+    badge = "".join(
+        f' <span class="poolval{" in" if (pool_by_id or {}).get(wb.pid(r)) else ""}" data-id="{e(wb.pid(r))}">'
+        f"{e((pool_by_id or {}).get(wb.pid(r)) or 'not in pool')}</span>"
+        for r in pooled
+    )
+    return (
+        f'<li class="{"answered" if d.answer else ""}" data-key="{e(d.key)}"><div>{text}{badge}</div>'
+        f'<div class="opts">{controls}</div>{pivots}</li>'
     )
 
 
@@ -276,61 +340,13 @@ def decisions_html(
     if not ds:
         return (
             '<section class="card dec" id="decisions"><div class="card-head"><h2>Decisions this week</h2></div>'
-            '<p class="dim">Nothing to decide yet: no 30%+ double-up chalk, no Questionable star and no stacks '
-            "saved.</p></section>"
+            '<p class="dim">Nothing to decide yet: no 30%+ double-up chalk and no Questionable star.</p></section>'
         )
-    items = []
-    for d in ds:
-        text = decision_text(d, now)
-        if d.answer:
-            undo = (
-                f' <button type="button" class="undo" data-key="{e(d.key)}">Undo</button>'
-                if live and d.undo
-                else ""
-            )
-            controls = f'<span class="answer" data-key="{e(d.key)}">{e(d.answer_text)}</span>{undo}'
-        elif live:
-            controls = "".join(
-                f'<button type="button" class="opt" data-key="{e(d.key)}" data-opt="{e(o.key)}">{e(o.label)}</button>'
-                for o in d.options
-            )
-        else:
-            controls = (
-                "".join(f'<button type="button" disabled>{e(o.label)}</button>' for o in d.options)
-                + ' <span class="note">say '
-                + " or ".join(say(x) for x in d.say.split(" / "))
-                + "</span>"
-            )
-        pivots = ""
-        if d.kind == "q" and d.pivots and not d.answer:
-            rows = "".join(
-                f"<li>{pl(p)} ${week_plays.salary(p):,.0f}, {num(p.get('CalPts')) or 0:.1f} pts"
-                + (
-                    f' <button type="button" class="pivot" data-key="{e(d.key)}" data-pivot="{e(p.get("Id", ""))}" '
-                    f'data-was="{e((pool_by_id or {}).get(str(p.get("Id", "")), ""))}">'
-                    "Add as Both</button>"
-                    if live
-                    else ""
-                )
-                + "</li>"
-                for p in d.pivots
-            )
-            pivots = f'<ul class="pivots" data-key="{e(d.key)}"{" hidden" if live else ""}>{rows}</ul>'
-        pooled = [r for r in ([d.row] if d.kind in ("chalk", "q") and d.row else [])]
-        badge = "".join(
-            f' <span class="poolval{" in" if (pool_by_id or {}).get(wb.pid(r)) else ""}" data-id="{e(wb.pid(r))}">'
-            f"{e((pool_by_id or {}).get(wb.pid(r)) or 'not in pool')}</span>"
-            for r in pooled
-        )
-        items.append(
-            f'<li class="{"answered" if d.answer else ""}" data-key="{e(d.key)}"><div>{text}{badge}</div>'
-            f'<div class="opts">{controls}</div>{pivots}</li>'
-        )
+    items = [_decision_item(d, live, now, pool_by_id) for d in ds]
     foot = (
         '<p class="note">Play writes <code>cash: Name</code> on Suggested\'s Always use line and adds him to your '
         "pool as Cash; Fade writes Never use (cash builds only) and takes him out of the pool only if he was Cash "
-        "only; a stack writes <code>more Name</code> on Max exposure (GPP builds only) and adds the QB and mates "
-        "as GPP; a pivot adds him as Both. Undo takes back both. The next <code>--iterate</code> reads them.</p>"
+        "only; a pivot adds him as Both. Undo takes back both. The next <code>--iterate</code> reads them.</p>"
         if live
         else '<p class="note">Answers are read from the sheet on the served page.</p>'
     )
@@ -356,8 +372,17 @@ CASH_CSS = """
 .crow .who .desc{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--ink-2)}
 .crow .num{text-align:right}.crow.faded .who b,.crow.faded .num{text-decoration:line-through;color:var(--ink-2)}
 .crow .opts{justify-self:end}
-@media (max-width:700px){.crow{grid-template-columns:34px minmax(0,1fr) 54px max-content}
-  .crow>.num:nth-of-type(3),.crow>.num:nth-of-type(4){display:none}}
+@media (max-width:700px){
+  .crow{grid-template-columns:34px max-content max-content max-content minmax(0,1fr)}
+  .crow>.who{grid-column:2/-1;flex-wrap:wrap;white-space:normal;row-gap:2px}
+  .crow>.who .desc{flex-basis:100%;order:1}
+  .crow>.num{grid-row:2;text-align:left}
+  .crow>.num:nth-of-type(2){grid-column:2}
+  .crow>.num:nth-of-type(3){grid-column:3}.crow>.num:nth-of-type(3)::after{content:" pts"}
+  .crow>.num:nth-of-type(4){grid-column:4}.crow>.num:nth-of-type(4)::before{content:"own "}
+  .crow>.opts{grid-column:5;grid-row:2}
+  .crow.faded>span:not(.posb){display:none}.crow.faded>.opts{grid-column:2/-1}
+  .crow.chead>.num,.crow.chead>span:last-child{display:none}.crow.chead>span:nth-of-type(2){grid-column:2/-1}}
 .chip.near{background:var(--sunk);color:var(--ink-2)}
 table.spt td{white-space:nowrap}
 table.spt td.who{max-width:0;width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -811,6 +836,12 @@ def board_head(pos: str) -> str:
     return f'<tr class="ph">{"".join(cells)}</tr>'
 
 
+def value_td(per_k: float | None, pos: str) -> str:
+    """The board's Per $1K cell, greyed at WR (usability audit, fix 7)."""
+    wr = f' nov" title="{e(week_explorer.VALUE_AT_WR_TIP)}' if proof.greyed("Per $1K", pos) else ""
+    return f'<td class="n{wr}">{(per_k or 0):.2f}</td>'
+
+
 def board_html(
     b: wb.Board, pool_by_id: dict[str, str], live: bool, practice: dict[str, str] | None = None
 ) -> str:
@@ -843,7 +874,7 @@ def board_html(
                 f"<td class=n>{'-' if total is None else f'{total:g}'}</td>"
                 f"<td class=n>{'-' if implied is None else f'{implied:.1f}'}</td>"
                 f"<td class=n>${week_plays.salary(r.row):,.0f}</td><td class=n>{r.calpts:.1f}</td>"
-                f"<td class=n>{(wb.per_k(r.row) or 0):.2f}</td>"
+                + value_td(wb.per_k(r.row), pos)
                 + own_td(num(r.row.get("CashOwn")), b.cash_pending, b.chalk)
                 + own_td(num(r.row.get("GppOwn")), b.gpp_pending, b.chalk)
                 + f'<td class="why">{why}</td><td>{pool_seg(r.id, r.name, pool_by_id.get(r.id, ""), live)}</td></tr>'

@@ -362,6 +362,19 @@ class SheetsClient:
         row_data = sheets_data[0]["data"][0].get("rowData", [])
         return [[cell.get("userEnteredFormat", {}) for cell in row.get("values", [])] for row in row_data]
 
+    def get_cell_notes(self, tab_name: str, a1_range: str) -> list[list[str]]:
+        """The note on every cell of `a1_range` ("" for none), row by row: how a writer tells its own cells
+        from ones typed by hand."""
+        sheet, _ws = self._ws(tab_name)
+        meta = sheet.fetch_sheet_metadata(
+            params={"ranges": [f"'{tab_name}'!{a1_range}"], "fields": "sheets(data(rowData(values(note))))"}
+        )
+        sheets_data = meta.get("sheets", [])
+        if not sheets_data or not sheets_data[0].get("data"):
+            return []
+        row_data = sheets_data[0]["data"][0].get("rowData", [])
+        return [[cell.get("note", "") for cell in row.get("values", [])] for row in row_data]
+
     def get_column_widths(self, tab_name: str, last_col_a1: str) -> list[dict]:
         """Read back `columnMetadata` (pixelSize, hiddenByUser) for every
         column from A through `last_col_a1`, index-aligned (index 0 = A).

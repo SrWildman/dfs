@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from dfs import cash_pairs, contest_tiers, small_slate
 from dfs.models import ROSTER_SLOTS
-from dfs.sheet_lineup_sim import P_CASH_GREEN, P_GPP_GREEN, TOP1_HEADER
+from dfs.sheet_lineup_sim import NOT_FOR_CASH, P_CASH_HEADER, P_GPP_GREEN, TOP1_HEADER
 from dfs.sheet_pool_cells import POOL_OPTIONS
 from dfs.sheets import SheetsClient
 from dfs.sources.edge import POOL_TYPE_SORT_ORDER
@@ -129,46 +129,25 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
         "before you can; the warning is a reminder, not a lock.",
     ),
     (
-        "The one thing to run first",
-        "Nothing fills in until you have run dfs sync once this week. The sheet is fed by a small program on "
-        "your computer called dfs; it is not a Google add-on and nothing updates on its own. Typing just dfs "
-        "with nothing after it shows where you are in the week and a menu of the standard week, and asks for "
-        "anything it needs. Typing dfs week page opens the Week page in your browser: what to do today, "
-        "every decision with how far to trust it, and every tool with when you last ran it.",
+        "Start on the Week page",
+        "Every day starts there, not on a tab: dfs week serve opens it. Build your pool on it, read what "
+        "changed on it, and on Sunday use its Lock view. This sheet is where lineups are built (Lineups and "
+        "Player Pool, side by side). Nothing fills in until dfs sync has run once this week: the sheet is "
+        "fed by a small program on your computer called dfs, and nothing updates on its own. Typing just "
+        "dfs with nothing after it shows where you are in the week and asks for anything it needs.",
     ),
     (
         "The Week page",
-        "dfs week page opens one page in your browser (nothing to sign in to, nothing it changes). At the "
-        "top: where the week stands (Pool, Contest plan, Builds, Entries recorded, Late swap, Close; the "
-        "next step is highlighted), a short brief of the slate, your pool by position with its gaps, and the "
-        "week's decisions (30%+ double-up chalk: play or fade; a Questionable star: a pivot or wait; the GPP "
-        "stack). Then one board across the full width, each player once with his roles (Value, Cash core, "
-        "Chalk core, Upside, Fade); below it the value map and the leverage map (click one to open it full "
-        "screen: zoom, hover, select players) and the slate's games (click one for both teams side by side). "
-        "The Explorer below has every priced player and "
-        "every EdgeRaw column, by lens, with filters; click any name for everything about him. The rest of "
-        "the week (what changed, the contest plan, the entry plan, bankroll health, season-long, last week, "
-        "the builds, the field's lineup and copies, the Sunday inactives check, Sunday, your tools) is "
-        "collapsed, one line each, in the order that day needs. Bankroll health is the bankroll by week (NFL "
-        "DFS, betting, other sports, total), each week's spend against the bankroll, and a stake guide by "
-        "tier: your Weekly Budget on the Bankroll tab, split by tier (or your [stakes] rules when you set "
-        "them, with a line when the budget is above them). The entry plan checks what you entered: cash "
-        "builds only in cash contests, GPP "
-        "builds only in GPPs, entry limits, spend by tier, and every entry has a lineup. The field's lineup "
-        "is the most-owned legal lineup, with how many copies of each of yours to expect (a GPP lineup at "
-        "5+ is flagged; dfs contests dupes recalibrates the estimate on your standings and dfs week close "
-        "reruns it). On Sunday the inactives check comes first: every OUT, Doubtful or Questionable player "
-        "in what you entered, with three pivots that fit his slot and the salary left. Every Q or D tag "
-        "shows that player's practice this week (DNP Wed, Limited Thu, ...). After the close (dfs week close "
-        "runs dfs week review), Monday and Tuesday open on what won last week: each contest type's winning "
-        "lineup and last paid place, how the field built, and your lineups beside it. Last week carries the "
-        "process scorecard (spend by tier, your chalk answers against what you played, every lineup against "
-        "its nearest build and the points that cost or gained, and the season line). Exposure against the "
-        "field compares your GPP entries with GppOwn, and after the close with the actual ownership. Every "
-        "trust chip (Proven, Shadow, Untested, Data) links to How good are our numbers: CalPts against TFFB "
-        "by week, the Cash % shown against how often those builds cashed, and each signal's record. The "
-        "salary watch lists players $300+ cheaper than last week whose snaps or targets held steady. A "
-        "source that has not published yet shows as pending, not failed.",
+        "Three day views (Build, Lock, Close), each with a status line on top, and a More row with the "
+        "Board, the Explorer, Games, Usage, Injuries, the builds, Game day, the ledger and plan and last "
+        "week. Build: the double-up chalk your cash lineup is not on, the cash lineup's core and open "
+        "spots, the decisions still open, the slate digest, then the fades and your pool, folded. Before "
+        "you have built, the digest leads. Lock: what changed since your build (Swap, Keep or Later), the "
+        "checks before lock and the late window. Close: what the week cost or made and what decided it. "
+        "Every player has a pool square (Cash, GPP, Both or none) and every name opens everything about "
+        "him. Trust chips (Proven, Shadow, Untested, Data) say how far to lean on a number; each links to "
+        "its record. A source that has not published yet shows as pending, not failed. dfs week page writes"
+        " the same page as a file that changes nothing.",
     ),
     (
         "The Week server",
@@ -205,18 +184,18 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
 _MODEL_ROWS: list[tuple[str, str]] = [
     (
         "CalPts",
-        "Our projection: TFFB corrected for its known biases and blended with Sleeper and FantasyPros. "
-        "Better than TFFB at RB and WR so far.",
+        "Our projection, proven better than TFFB's: five sources, each corrected for its bias. Its running "
+        "record sits above its column on Player Pool.",
     ),
     (
         "Cash",
-        "Pool from Top plays, then Cash. Build the Default (top projection), then decide its open spots. "
-        "Its cash chance is a band and a record, never a percentage.",
+        "Pool on the Week page, build, take the Default (top projection), then decide its open spots. Its "
+        "cash chance is a band and a record, never a percentage.",
     ),
     (
         "GPP",
-        "Pool from Top plays, then GPP. Look for a Lev of +25 or more. Build with a stack and check the "
-        f"{TOP1_HEADER}.",
+        "Nothing here is proven: stacks, ceilings and leverage are ways to look, not rules. Build with a "
+        f"stack and read the {TOP1_HEADER}.",
     ),
     (
         "Proj ▼ / Proj ▲",
@@ -245,22 +224,18 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "before it writes anything.",
     ),
     (
-        "Tue / Wed: judge, then build the pool",
-        "1) Model Check: read the bold sentence that opens each block. The projection race says which "
-        "projection to trust (it only says clearly best at a real gap); the signals line says whether the "
-        "chips are earning their place. 2) Edge Finder: the first pass. Cash core and GPP upside list "
-        "the best plays by position, with Why and Do saying what to make of each; add players with the Pool "
-        "dropdown. Command to refresh any time: dfs sync.",
+        "Tue / Wed: build the pool",
+        "On the Week page (dfs week serve): the Build view's digest, then More, Board and Explorer. Click a "
+        "player's pool square (Cash, GPP or Both); the starting-pool button adds a first batch to edit. It "
+        "writes the same Pool cell the sheet's dropdowns do, so Player Pool follows. Command to refresh any "
+        "time: dfs sync. Ownership shows as pending until TFFB publishes it, usually Thursday or Friday.",
     ),
     (
-        "Thu - Sat: injuries and pool changes",
-        "Re-run dfs sync as news arrives. The Board is where to look: the Queue lists what changed since the "
-        "last sync for players in your pool (a status move, wind, a line move, a salary change), Pool check "
-        "lists pool players with a problem (out or doubtful, a high Bust%, a CalPts well under the "
-        "projection, "
-        "a FADE chip), and Pool summary shows how many you have per position and where you are short of "
-        "what a lineup needs. Fix them with the Pool dropdown (clear it to remove). Movement shows how each "
-        "team's line has moved (dfs odds movement prints the same).",
+        "Thu - Sat: news and pool changes",
+        "Re-run dfs sync as news arrives (or press Sync on the page). The page's status line counts what "
+        "changed, and each player carries his status and practice. Take a player out with his pool square "
+        "or the Pool dropdown. The sheet's Board keeps the same checks (Queue, Pool check, Pool summary) "
+        "if you want them there, and Movement shows how each team's line has moved.",
     ),
     (
         "Sat / Sun morning: the contest plan",
@@ -273,16 +248,20 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "on the Week page shows what you have spent by tier against the plan while you can still withdraw.",
     ),
     (
-        "Sunday: final sync, then lineups",
-        "About 90 minutes before the first kickoff, after inactives, run: dfs sync --live. Then build "
-        "lineups "
-        "on the Lineups tab: type names in column A, set Cash or GPP on the Total row, and read Cash % and "
-        f"{TOP1_HEADER} there (see Reading the numbers). Exposure shows how concentrated "
-        "your lineups are. Before entering, check the contest plan (Sat / Sun morning, above). When they "
-        "are final, download DraftKings' entries file (Edit entries), run: dfs "
-        "entries fill, pick each entry's Lineup in DK Upload (you choose; the grey Suggested column is only "
-        "a hint), run it again, then run: dfs export (or add --write to the fill) and upload the file to "
-        "DraftKings. "
+        "Saturday: lineups",
+        "Run dfs lineups suggest (or say build me lineups). On the page: the chalk you are not on, the cash "
+        "lineup's open spots. Then Lineups and Player Pool side by side: type names in column A (or copy a "
+        "build in), set Cash or GPP on the Total row, and read the Total row: Typical, Big night, "
+        f"{P_CASH_HEADER} and {TOP1_HEADER}, with Issues at its right (see Reading the numbers). Exposure "
+        "shows how concentrated your lineups are.",
+    ),
+    (
+        "Sunday: final sync, then enter",
+        "About 90 minutes before the first kickoff, after inactives, run: dfs sync --live, and read the "
+        "page's Lock view. Before entering, check the contest plan (Sat / Sun morning, above). When the "
+        "lineups are final, download DraftKings' entries file (Edit entries), run: dfs entries fill, pick "
+        "each entry's Lineup in DK Upload (you choose; the grey Suggested column is only a hint), run it "
+        "again, then run: dfs export (or add --write to the fill) and upload the file to DraftKings. "
         "dfs entries print lists every lineup as Name (ID) if you would rather pair them yourself. "
         "At lock, once you have entered, download the entries file again and run: dfs entries record (what "
         "went in which contest, and which Suggested build each lineup came from), or drop the file on the "
@@ -322,10 +301,9 @@ _WEEK_ROWS: list[tuple[str, str]] = [
 _NUMBER_ROWS: list[tuple[str, str]] = [
     (
         "CalPts",
-        "Our corrected projection: the sources blended after removing the bias each is known to have "
-        "for that "
-        "position and salary tier. It fixes the level (TFFB runs high) and ranks players about the same as "
-        "TFFB. It is the projection late swap, the lineup odds and Suggested use; TFFB stays visible.",
+        "Our corrected projection: TFFB, Sleeper, FantasyPros, ESPN and the Vegas props, blended after "
+        "removing the bias each is known to have for that position and salary tier. It is the projection "
+        "late swap, the lineup odds and Suggested use; TFFB stays visible (Pts) for comparison.",
     ),
     (
         "Hit3x%",
@@ -351,27 +329,41 @@ _NUMBER_ROWS: list[tuple[str, str]] = [
         "ValAdj",
         "A 0 to 100 value score: how high his CalPts ranks among his position, blended with how many points "
         "he projects beyond what his salary normally buys (vs Price). Compared only with players at the "
-        "same position, so a quarterback is only ever measured against quarterbacks.",
+        "same position, so a quarterback is only ever measured against quarterbacks. Its top wide "
+        "receivers have not beaten their price.",
     ),
     (
         "vs Price",
         "Who is good at his salary, in points: his CalPts minus what a player at his salary and position "
         "usually projects on this slate. +3.1 means 3.1 points more than his price says; green above 0, "
-        "red below.",
+        "red below. The best value number so far, weaker at tight end.",
     ),
     (
-        "Cash %",
-        "On a lineup's Total row: the chance the lineup beats the double-up cash line, which moves with the "
-        f"slate (the field's average score plus a little). Green at {P_CASH_GREEN:.0%} or more. Typical is "
-        "its usual score and Big night is what it scores on a great slate (1 slate in 10 does better).",
+        P_CASH_HEADER,
+        "On a lineup's Total row: the same words as the Week page. under, coin flip or lean (the chance of "
+        "beating the double-up line, which moves with the slate), and under it how many of your scored cash "
+        "builds cashed. No percentage, because the simulated one has run high. Green at lean. It says no "
+        "band until ownership publishes. Typical is the lineup's usual score and Big night is what it "
+        "scores on a great slate (1 slate in 10 does better).",
     ),
     (
         TOP1_HEADER,
         "On a lineup's Total row: the chance the lineup finishes in the top 1% of a large-field GPP, a line "
         "that moves with the slate. An average entry has about 1%, so "
         f"{P_GPP_GREEN:.0%} or more (twice that) is green. The Cash or GPP marker highlights the number "
-        "that matters for that lineup. Until ownership publishes it is the chance of reaching a fixed score "
-        "instead.",
+        f"that matters, and a lineup marked Cash shows {NOT_FOR_CASH} here. Until ownership publishes it is "
+        "the chance of reaching a fixed score instead.",
+    ),
+    (
+        "Ownership",
+        "Own% on Player Pool and Lineups is TFFB's guess; it runs light on the chalk, far light in "
+        "double-ups. CashOwn (your double-ups) and GppOwn (your GPPs) are on EdgeRaw, behind the OWN group, "
+        "and on the Week page. CashOwn has beaten TFFB in double-ups; GppOwn has not beaten it.",
+    ),
+    (
+        "The proof row",
+        "The top row of Player Pool says how good each column has been: proven, weak, not proven, data or "
+        "context. Hover it for the reason. Every column header's note opens the same way.",
     ),
     (
         "The chips",
@@ -413,7 +405,8 @@ _TAB_ROWS: list[tuple[str, str]] = [
     ),
     (
         "Board",
-        "Your landing tab, nothing typed except the Pool dropdowns. Slate shape ranks the games; the "
+        "Reference: the Week page is where to look. Nothing is typed except the Pool dropdowns. "
+        "Slate shape ranks the games; the "
         "Queue is what changed for your pool since the last sync; Pool check flags pool players with a "
         "problem; Pool summary counts your pool by position; Chalk map lists the highest-owned players at "
         "each position once ownership is out, with a Pool dropdown beside each; Stack candidates lists "
@@ -421,7 +414,8 @@ _TAB_ROWS: list[tuple[str, str]] = [
     ),
     (
         "Edge Finder",
-        "Written by the sync. Per position, the best cash plays and best GPP plays, where CalPts disagrees "
+        "Reference: written by the sync. Per position, the best cash plays and best GPP plays, where "
+        "CalPts disagrees "
         "with TFFB, who benefits from an injury, matchups and the usage trends and signals, each with a Why "
         "and a Do. Pool, at the left, shows your pick and changes it. The Why is the one most useful fact; "
         "hover it for the full reason. Overflow lists are folded under a plus sign.",
@@ -440,7 +434,8 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "it) to add one directly; clear a player's Pool cell to take him out. The rest is computed. Only "
         "the columns you build from show (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, ValAdj,"
         " Ceil, Own%, Flags, Edge, Used, In); every other column is folded into a group: click the + above "
-        "the column letters to open one, each zone from the + on its label.",
+        "the column letters to open one, each zone from the + on its label. The top row also says how good "
+        "each column has been (the proof row).",
     ),
     (
         "Suggested",
@@ -473,9 +468,10 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "Lineups",
         f"Type names in column A, starting at row {LINEUPS_NAME_BLOCKS[0][0]}. Each lineup is one "
         f"{len(ROSTER_SLOTS)}-player roster block ({_roster_slots_text()}); there are "
-        f"{len(LINEUPS_NAME_BLOCKS)} blocks total. The Issues column flags a duplicate, an unavailable "
-        "player, a salary problem, an incomplete lineup, a Cash lineup with a weak Cash %, or a FLEX that "
-        "should hold a later kickoff. The Total row holds Typical, Big night, Cash % and "
+        f"{len(LINEUPS_NAME_BLOCKS)} blocks total. The Issues column says what is broken: a duplicate, an "
+        "unavailable player, a salary problem, an incomplete lineup, your RB and DST rules, or a FLEX that "
+        "should hold a later kickoff. The grey notes under a Total row are things to weigh, not faults. The "
+        f"Total row holds Typical, Big night, {P_CASH_HEADER} and "
         f"{TOP1_HEADER} and the Cash or GPP marker you set; the portfolio line is on the "
         "Board. Only the columns you build from show; every other column is folded into a group, one level "
         "deep: click the + above the column letters to open one. Each zone (GAME, CEIL, MOVE, WX, USAGE) "
@@ -513,7 +509,8 @@ _TAB_ROWS: list[tuple[str, str]] = [
     (
         "Results",
         "One row per week: cash points and cash line, head-to-head entered and won. You type it; it is "
-        "never reset. The cash line you type here feeds Cash %.",
+        "never reset. The cash line you type here is the line lineups are judged on before ownership "
+        "publishes.",
     ),
     (
         "Model Check",

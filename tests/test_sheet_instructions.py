@@ -72,7 +72,8 @@ def test_how_to_use_the_model_is_six_short_lines_at_the_top():
     rows = [(a, b) for kind, a, b in _LAYOUT if kind == "row"][:6]
     assert [a for a, _ in rows] == ["CalPts", "Cash", "GPP", "Proj ▼ / Proj ▲", "Suggested", "Gameday"]
     text = " ".join(b for _, b in rows)
-    assert "never a percentage" in text and "+25 or more" in text
+    assert "never a percentage" in text and "Week page" in text
+    assert "+25" not in text and "Top plays" not in text  # no unproven rule stated as one (usability audit)
     assert "Fix FLEX order" in text and "4 pm" in text
     assert "50% or more" not in text  # the cash chance is a band now (blueprint Phase A)
     assert all(len(b) < 200 for _, b in rows)  # short, plain lines
@@ -89,7 +90,7 @@ def test_every_step_of_the_week_names_a_day_and_the_commands_sam_runs():
         "dfs week close",
     ):
         assert command in text, command
-    for day in ("Tue / Wed", "Thu - Sat", "Sunday", "Mon / Tue"):
+    for day in ("Tue / Wed", "Thu - Sat", "Saturday: lineups", "Sunday", "Mon / Tue"):
         assert day in text, day
 
 
@@ -102,7 +103,17 @@ def test_the_close_the_week_line_tells_him_to_run_the_studies_with_research():
 
 def test_every_number_and_chip_sam_asked_about_has_a_plain_line():
     labels = {a for kind, a, _b in _LAYOUT if kind == "row"}
-    for name in ("CalPts", "Hit3x%", "Boom%", "Bust%", "CeilM", "ValAdj", "Cash %", "Top 1%", "The chips"):
+    for name in (
+        "CalPts",
+        "Hit3x%",
+        "Boom%",
+        "Bust%",
+        "CeilM",
+        "ValAdj",
+        "Cash chance",
+        "Top 1%",
+        "The chips",
+    ):
         assert name in labels, name
     assert "The arrows (trends)" in labels
 

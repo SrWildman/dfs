@@ -1,8 +1,13 @@
-"""The lineup simulator on the Lineups tab: Typical, Big night, Cash % and Top 1% for every built lineup.
+"""The lineup simulator on the Lineups tab: Typical, Big night, the cash chance and Top 1% for every built
+lineup.
 
-**Lines (round F).** Cash % and Top 1% are no longer scored against fixed lines: they move with
-the slate (`sim_inputs.resolve_lines`, `dfs.sim.field`). Cash % is the chance the lineup beats the double-up
-cash line (the field's average score plus 0.6) and Top 1% the chance it reaches the large-field
+**The cash chance (usability audit, fix 4).** The third cell holds what the Week page says: the band word
+(`cash_core.band`: under / coin flip / lean) over the record of his scored cash builds, never a percentage
+(the simulated one has run high). A lineup marked Cash shows a dash for Top 1%.
+
+**Lines (round F).** The cash chance and Top 1% are no longer scored against fixed lines: they move with
+the slate (`sim_inputs.resolve_lines`, `dfs.sim.field`). The cash chance is how often the lineup beats the
+double-up cash line (the field's average score plus 0.6) and Top 1% the chance it reaches the large-field
 top-1% line (the field's average plus 63.2); before ownership publishes, or with `dfs sync --fixed-lines`,
 they are the old fixed lines (the typed Cash Line median, `[sim] gpp_target`). **The fourth label is always
 `Top 1%`** (it was `190+ %`, a header that followed `gpp_target`, until the Week 6 relabel); with the
@@ -11,9 +16,9 @@ fixed lines the number under it is the chance of reaching `gpp_target`, and its 
 **Where they sit** (usability round, slice 5; moved right two columns on 2026-10-17 to make room for the
 `EspnPts`/`PropPts` totals). On each lineup's **Total row**, in the four columns that are blank there
 (`Val`, `ValAdj`, `Hit3x%`, `Boom%`, found by header name: `SIM_SLOT_HEADERS`), with small
-labels on the **Remaining row** under them (`Typical`, `Big night`, `Cash %`, `Top 1%`; they were `Median`,
-`p90`, `P(cash)`, `P(190+)` until the Week 6 round), scoreboard style. They are numbers, so they colour:
-Cash % goes green at 50% or more and Top 1% at 2% or more (twice what an average entry has). They used to
+labels on the **Remaining row** under them (`Typical`, `Big night`, `Cash chance`, `Top 1%`; they were
+`Median`, `p90`, `P(cash)`, `P(190+)` until the Week 6 round), scoreboard style. The cash chance goes green at
+`lean` and Top 1% at 2% or more (twice what an average entry has). They used to
 sit about twenty columns to the right (after `Min Unique`); those columns are retired
 (`sheet_reorder.retire_lineup_sim_columns`) and the portfolio line moved to the Board's Pool summary.
 
@@ -22,7 +27,7 @@ both). The number that matches the lineup's type is highlighted, and `dfs lineup
 that lineup's default `--goal` (the flag still overrides it, and both deltas are still shown).
 
 - **Cash line**: the median of every typed `Cash Line` in Results this season (`sim_inputs`), read only; the
-  Cash % label's note says which ("cash line 141.3 (season median, 4 weeks)").
+  cash chance label's note says which ("cash line 141.3 (season median, 4 weeks)").
 - **GPP target**: `[sim] gpp_target` in config.toml (default 190), the FIXED top-end line (used with
   `--fixed-lines` and before ownership publishes); it no longer names the label, which is `Top 1%`.
 - **Draws**: `sim_inputs.N_SIMS` (20,000) with a fixed seed, so the numbers do not jitter between syncs. All
@@ -52,7 +57,9 @@ SEED = 0
 # What the four numbers are called on the sheet (plain words, Slice 1 of the Week 6 round).
 MEDIAN_HEADER = "Typical"
 P90_HEADER = "Big night"
-P_CASH_HEADER = "Cash %"
+# The third label (usability audit, fix 4): the cell above it holds the Week page's band word and the record,
+# never a percentage. It was `Cash %`.
+P_CASH_HEADER = "Cash chance"
 # What the retired far-right columns were called, and what the labels were before the rename: both still
 # count as "a retired sim header" so an old sheet is cleaned up whichever vintage it is.
 OLD_MEDIAN_HEADER = "Median"
@@ -69,9 +76,8 @@ SIM_SLOT_HEADERS = ("Val", "ValAdj", "Hit3x%", "Boom%")
 RETIRED_SLOT_HEADERS = ("AggPts", "CalPts")
 MARKER_HEADER = "Name"  # the marker is column A of the Total row: under the Name column
 MARKER_OPTIONS = ["Cash", "GPP"]
-P_CASH_GREEN = 0.5  # P(cash) at or above this reads green
+NOT_FOR_CASH = "–"  # the Top 1% cell of a lineup marked Cash
 P_GPP_GREEN = 0.02  # Top 1% at or above this reads green: twice the 1% an average entry has
-CASH_WEAK_BELOW = 0.40  # a lineup marked Cash with Cash % under this gets an `Issues` warning
 
 
 # What the retired far-right columns were called (`sheet_reorder.retire_lineup_sim_columns` deletes them).
@@ -109,27 +115,24 @@ def lineup_sim_notes(
     target: float, cash_basis: str | None = None, lines: SimLines | None = None
 ) -> dict[str, str]:
     """The notes on the four labels, keyed by label text (so the GPP note carries the current target and the
-    Cash % note the basis of the cash line, e.g. "cash line 141.3 (season median, 4 weeks)"). With `lines`
-    that move with the slate (`SimLines.relative`) the Cash % and fourth-number notes describe those lines
-    instead of the fixed ones."""
+    cash note the basis of the cash line). With `lines` that move with the slate (`SimLines.relative`) the
+    cash chance and fourth-number notes describe those lines instead of the fixed ones."""
     notes = _fixed_notes(target, cash_basis)
     if lines is not None and lines.relative:
         offsets = lines.shown_field
-        notes[P_CASH_HEADER] = (
-            "CASH %: the chance this lineup beats the double-up cash line. That line moves with the slate: "
-            f"it sits about {offsets.cash_offset:g} points above the field's average score, which the "
-            "simulator works out in every one of its 20,000 draws from projected ownership"
+        notes[P_CASH_HEADER] += (
+            " The line moves with the slate: about "
+            f"{offsets.cash_offset:g} points above the field's average score, worked out in every one of "
+            "20,000 draws from projected ownership"
             + (f" ({lines.field_basis})" if lines.field_basis else "")
-            + " (the players "
-            "your lineup shares with the field move the line with it). 50% or more is a solid cash build "
-            "and turns green. The Cash or GPP marker in column A of the Total row says which number this "
-            "lineup is judged on." + (f" {lines.haircut_note}" if lines.haircut_note else "")
+            + "."
         )
         notes[TOP1_HEADER] = (
             "TOP 1%: the chance this lineup finishes in the top 1% of a large-field GPP: the field's average "
             f"score plus {offsets.top_offset:g} points, a line that moves with the slate and is worked out "
             "in every draw from projected ownership. An average entry has about 1%, so 2% or more turns "
-            "green and the more above that, the better a GPP build. Not adjusted for games already played."
+            "green and the more above that, the better a GPP build. A dash on a lineup marked Cash. Not "
+            "adjusted for games already played."
         )
     return notes
 
@@ -141,19 +144,32 @@ def _fixed_notes(target: float, cash_basis: str | None) -> dict[str, str]:
         ),
         P90_HEADER: ("BIG NIGHT: what this lineup scores on a great slate; only 1 slate in 10 does better."),
         P_CASH_HEADER: (
-            "CASH %: the chance this lineup beats a typical cash line, the median of the Cash Lines you "
-            f"typed on Results.{f' Today: {cash_basis}.' if cash_basis else ''} 50% or more is a solid cash "
-            "build and turns green. The Cash or GPP marker in column A of the Total row says which number "
-            "this lineup is judged on."
+            "CASH CHANCE: the Week page's band (under, coin flip, lean) against the measured double-up line, "
+            "with how many of your scored cash builds have cashed. No percentage: the simulated one has run "
+            "high. 'no band' until ownership publishes, and on a small slate."
+            + (f" Today: {cash_basis}." if cash_basis else "")
         ),
         TOP1_HEADER: (
             "TOP 1%: with a fixed line (ownership is not published yet, or --fixed-lines) this is the "
             f"chance the lineup scores {target:g} or more, a typical top-end pace (config.toml [sim] "
             "gpp_target sets the number). Once ownership publishes it is the chance of a top-1% finish "
-            "against a line that moves with the slate. 2% or more turns green. Simulated 20,000 times from "
-            "the model, not adjusted for games already played."
+            "against a line that moves with the slate. 2% or more turns green. A dash on a lineup marked "
+            "Cash. Simulated 20,000 times from the model, not adjusted for games already played."
         ),
     }
+
+
+def cash_cell(band) -> str:  # noqa: ANN001 - cash_core.Band
+    """The cash chance cell: the band word over the record, "lean" / "19 of 33 cashed"."""
+    word = band.word or "no band"
+    record = f"{band.cashed} of {band.of}" if band.of else "none scored"
+    return f"{word}\n{record}"
+
+
+def top_cell(value: float, marker_cell: str) -> str:
+    """The Top 1% cell: a dash while the lineup is marked Cash, else the number. A formula, so changing the
+    marker after a sync changes what shows."""
+    return f'=IF({marker_cell}="Cash","{NOT_FOR_CASH}",{value:g})'
 
 
 @dataclass
@@ -174,7 +190,6 @@ class LineupSimReport:
         if self.lines is not None and self.lines.mode != "fixed":
             return (
                 f"Lineup simulator: {self.simulated} lineup(s) ({self.skipped} unbuilt). {self.lines.note} "
-                + (f"{self.lines.haircut_note} " if self.lines.cash_haircut < 1.0 else "")
                 + f"P(>=1 cash) {p.get('p_any_cash', 0):.0%}, {p.get('expected_cashes', 0):.1f} expected "
                 f"cashes, P(>=1 {self.lines.top_label}) {p.get('p_any_gpp', 0):.0%}."
             )
@@ -187,14 +202,18 @@ class LineupSimReport:
         )
 
 
-def _values_for(stats, cash_haircut: float = 1.0) -> list[float]:  # noqa: ANN001 - simulate.LineupStats
-    """Median, p90, P(cash), P(GPP) for one lineup. P(cash) is shown times `cash_haircut`
-    (`SimLines.cash_haircut`, `cash_haircut.py`: 1.0 once the Cash % tracks)."""
+def _values_for(stats, record, lines, total_row: int, marker: str) -> list:  # noqa: ANN001
+    """Typical, Big night, the cash chance and Top 1% for one lineup. The cash chance is the page's band: a
+    word only where the page would give one (the calibrated display field, not on a small slate)."""
+    from dfs import cash_core
+
+    calibrated = lines is not None and lines.display_field is not None and not lines.small
+    band = cash_core.band(stats.p_cash if calibrated else None, record, None)
     return [
         round(stats.quantiles[0.5], 1),
         round(stats.quantiles[0.9], 1),
-        round(stats.p_cash * cash_haircut, 4),
-        round(stats.p_gpp, 4),
+        cash_cell(band),
+        top_cell(round(stats.p_gpp, 4), f"${marker}${total_row}"),
     ]
 
 
@@ -215,12 +234,14 @@ def write_lineup_sim(
     seed: int = SEED,
     lines_config: SimLinesConfig | None = None,
     fixed_lines: bool = False,
+    cash_record: tuple[int, int] | None = None,
 ) -> LineupSimReport | str:
     """Simulate every complete lineup on `tab` and write the four numbers on each Total row and their labels
     on the Remaining row below. Returns the report, or a message when the tab or its columns are missing.
 
     With `lines_config` (`[sim.lines]`) the numbers are scored against lines that move with the slate, unless
-    `fixed_lines` or ownership is blank (`sim_inputs.resolve_lines`); without it, against the fixed lines."""
+    `fixed_lines` or ownership is blank (`sim_inputs.resolve_lines`); without it, against the fixed lines.
+    `cash_record` is (cashed, scored) over his cash builds, shown under the band word."""
     from dfs.sim.field import has_ownership
     from dfs.sim.simulate import simulate_lineups
     from dfs.sim_inputs import (
@@ -314,11 +335,15 @@ def write_lineup_sim(
 
     updates: dict[str, list[list]] = {}
     blank = ["", "", "", ""]
+    marker_col = column_letter([str(h).strip() for h in header].index(MARKER_HEADER))
     by_block = dict(zip(owners, result.lineups if result else [], strict=False))
     for block, (_start, end) in enumerate(name_blocks):
         total_row, remaining_row = end + 1, end + 2
-        haircut = lines.cash_haircut if lines is not None else 1.0
-        values = _values_for(by_block[block], haircut) if block in by_block else blank
+        values = (
+            _values_for(by_block[block], cash_record, lines, total_row, marker_col)
+            if block in by_block
+            else blank
+        )
         updates[f"{first_letter}{total_row}:{last_letter}{total_row}"] = [values]
         updates[f"{first_letter}{remaining_row}:{last_letter}{remaining_row}"] = [labels()]
 
@@ -362,10 +387,10 @@ def format_sim_columns(
     client: SheetsClient, tab: str, *, header_row: int, name_blocks: list[tuple[int, int]]
 ) -> str:
     """The look of the scoreboard: number formats on each Total row, small muted labels on each Remaining row,
-    green when P(cash) >= 50% or P(GPP) >= 5%, the pale-yellow `Cash` / `GPP` dropdown in column A of every
-    Total row, and a highlight on the number that matches the lineup's type. Found by header name;
-    formatting only,
-    no value changes. Run by `polish`."""
+    green when the cash chance reads `lean` or Top 1% is 2% or more, the pale-yellow `Cash` / `GPP` dropdown
+    in column A of every Total row, and a highlight on the number that matches the lineup's type. Found by
+    header name; formatting only, no value changes. Run by `polish`."""
+    from dfs import cash_core
     from dfs.sheet_color_scales import GRAD_MAX
     from dfs.sheet_style import INK_MUTED, INPUT_BG
 
@@ -382,6 +407,7 @@ def format_sim_columns(
     # stays whatever the green rule says.
     highlight = {"textFormat": {"bold": True, "foregroundColor": {"red": 0.05, "green": 0.2, "blue": 0.6}}}
     green = {"backgroundColor": GRAD_MAX}
+    cash_format = {"wrapStrategy": "WRAP", "horizontalAlignment": "CENTER", "textFormat": {"fontSize": 9}}
     names = [str(h).strip() for h in header]
     retired = [column_letter(names.index(h)) for h in RETIRED_SLOT_HEADERS if h in names]
     with client.batched():
@@ -391,7 +417,8 @@ def format_sim_columns(
             for letter in retired:
                 client.format_range(tab, f"{letter}{remaining}", PLAIN_TEXT_FORMAT)
             client.format_range(tab, f"{median}{total}:{p90}{total}", POINT_FORMAT)
-            client.format_range(tab, f"{p_cash}{total}:{p_gpp}{total}", PERCENT_FORMAT)
+            client.format_range(tab, f"{p_cash}{total}", cash_format)
+            client.format_range(tab, f"{p_gpp}{total}", {**PERCENT_FORMAT, "horizontalAlignment": "RIGHT"})
             client.format_range(
                 tab,
                 f"{median}{remaining}:{p_gpp}{remaining}",
@@ -402,8 +429,8 @@ def format_sim_columns(
             client.add_boolean_rule(
                 tab,
                 f"{p_cash}{total}",
-                condition_type="NUMBER_GREATER_THAN_EQ",
-                values=[f"{P_CASH_GREEN:g}"],
+                condition_type="TEXT_STARTS_WITH",
+                values=[cash_core.LEAN],
                 fmt=green,
             )
             client.add_boolean_rule(

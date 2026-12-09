@@ -687,7 +687,7 @@ def stacks_trust(inp: WeekInputs) -> tuple[str, str]:
     return UNTESTED, "The stacks retro has not rated the leverage signal yet."
 
 
-def gpp_section(inp: WeekInputs) -> Section:
+def gpp_section(inp: WeekInputs, stack_pick: str = "") -> Section:
     trust = TRUST["gpp"]
     gpp = sorted(builds_of(inp, "gpp"), key=lambda b: -(num((b.get("metrics") or {}).get("p_gpp")) or 0))[:3]
     body = []
@@ -752,6 +752,7 @@ def gpp_section(inp: WeekInputs) -> Section:
     else:
         body.append(not_run("The Stacks view has not been saved for this week", command="dfs stacks"))
     ran = bool(gpp) or bool(stacks and stacks.get("rows"))
+    body.append(stack_pick)  # the top two stacks with their buttons (`week_top.stack_html`)
     return Section("gpp", "GPP", "".join(body), trust, ran=ran, asof=round_label(inp))
 
 
@@ -1800,6 +1801,8 @@ def render(
         top = lv.changes.top if lv is not None and st == "lock" else None
         sentences = wb.brief(inp, board, panel, wb.lock_sentence(top, inp.edge) if top is not None else None)
         ds = wb.decisions(inp, rules, answers)
+        stack = next((d for d in ds if d.kind == "stack"), None)
+        stack_pick = week_top.stack_html(stack, live, inp.now, rules is not None) if stack else ""
         if sheet is not None and sheet.ok:
             source = f"from the sheet, {kickoff.format_et(inp.now)}"
         elif sheet is not None:
@@ -1812,7 +1815,7 @@ def render(
                 changes_section(inp),
                 contest_plan_section(inp, registered),
                 cash_section(inp),
-                gpp_section(inp),
+                gpp_section(inp, stack_pick),
                 season_section(inp),
                 last_week_section(inp),
                 unknowns_into_sunday(sunday_section(inp), unknowns_section(inp)),
@@ -1874,7 +1877,9 @@ def render(
         core_ds = [d for d in ds if d.kind in ("core", "spot")]
         chalk_ds = [d for d in ds if d.kind == "chalk"]
         # the chalk Play / Fade sit on "Chalk you're not on" once there is a lineup to compare with
-        other_ds = [d for d in ds if d.kind not in ("core", "spot") and not (built_any and d.kind == "chalk")]
+        other_ds = [
+            d for d in ds if d.kind not in ("core", "spot", "stack") and not (built_any and d.kind == "chalk")
+        ]
         calls = (
             wrap(week_top.decisions_html(other_ds, live, inp.now, rules is not None, by_id), "decisions")
             if other_ds

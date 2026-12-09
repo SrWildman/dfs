@@ -1,7 +1,7 @@
 """Lineups in more than half of the set, and the GPP ownership meter."""
 
 from dfs import lineup_watch as lw
-from dfs.sheet_style import _overuse_formula, _own_meter_formula, _totals_check_formula
+from dfs.sheet_style import _notes_formula, _overuse_formula, _own_meter_formula
 
 
 def _lineup(*extra):
@@ -35,14 +35,11 @@ def test_the_ownership_meter_judges_gpp_lineups_only():
     assert lw.own_meter(None, "gpp") == "" and lw.own_meter(float("nan"), "gpp") == ""
 
 
-def test_the_sheet_formulas_carry_the_same_thresholds_and_ride_after_the_other_checks():
+def test_the_sheet_formulas_carry_the_same_thresholds_and_are_notes_under_the_total():
     blocks = [(2, 10), (15, 23), (28, 36)]
     over = _overuse_formula(2, 10, blocks)
     assert ">0.5" in over and "n<3" in over and "(COUNTA($A$15:$A$23)=9)" in over
     meter = _own_meter_formula(11, "R")
     assert '$A11="GPP"' in meter and "R11<1.25" in meter and "R11>1.45" in meter
-    both = _totals_check_formula(2, 10, 11, "K", overuse=over, own_meter=meter)
-    assert over in both and meter in both
-    assert _totals_check_formula(2, 10, 11, "K", overuse=None, own_meter=None) == _totals_check_formula(
-        2, 10, 11, "K"
-    )
+    notes = _notes_formula([over, meter])
+    assert over in notes and meter in notes and "notes: " in notes

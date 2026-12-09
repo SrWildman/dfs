@@ -391,7 +391,7 @@ column that is blank today aligns correctly when it fills (`sheet_style.column_a
 **Lineups and Player Pool in one window (audit item 1, Thanksgiving 2026; December batch items 1-2):** `Lineups`
 shows 17 columns: `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `Pts`, `CalPts`, `Val`, `ValAdj`, `Hit3x%`, `Boom%`,
 `Ceil`, `Own%`, `Flags`, `Edge`, `Issues`, `Leverage` (the audit's 13, plus the four scoreboard columns `Val`..`Boom%`
-that hold Typical / Big night / Cash % / Top 1% on each Total row, and `Issues`; Sam, Nov 23). `Player Pool` shows
+that hold Typical / Big night / Cash chance / Top 1% on each Total row, and `Issues`; Sam, Nov 23). `Player Pool` shows
 `Pool`, `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `CalPts`, `vs Price`, `ValAdj`, `Ceil`, `Own%`, `GppOwn`, `CashOwn`, `Flags`,
 `Edge`, `Used`, `In` (`GppOwn` / `CashOwn` once they are linked onto the tab, and `vs Price` once `dfs setup
 reorder-columns` has linked it; until then the command names them as absent). On both, every other column is folded into a collapsed column group, found by header, never by letter
@@ -513,6 +513,10 @@ propagate as `#N/A` across the whole row; everything else on the tab is
 protected (warning-only) except each lineup's Cash/GPP marker (column A of its Total row, exempt since 2026-10-17;
 `sheet_protection.lineups_unprotected_ranges`, and `dfs doctor` checks it).
 
+**Player Pool's top row** (`sheet_proof`, written by `dfs setup polish` and every `dfs sync`) says how good each of `CalPts`,
+`vs Price`, `ValAdj`, `Ceil`, `Own%`, `Flags` and `Edge` has been, above its column; CalPts' record comes from the latest close. Its cells are
+marked by a note starting `PROOF ·`, and a cell typed by hand is left alone.
+
 `Lineups`' `Issues` column (right after `Flags`, `dfs setup polish`) is a
 per-lineup guardrail: on each roster slot, `DUPLICATE` if that name
 appears twice in the same lineup, else that pick's linked `Avail` flag
@@ -543,24 +547,27 @@ portfolio-level counterpart: `Distinct QBs`, `Shared QB?` (Yes/No), and
 **The lineup simulator and the Cash/GPP marker (usability round, 2026-10-08).** Each lineup's **Total row** now carries the four
 outcome numbers up front, in four columns that are blank there. **Moved 2026-10-17**: they were `AggPts`, `CalPts`, `Val`, `ValAdj`; they are now
 `Val`, `ValAdj`, `Hit3x%`, `Boom%` (`sheet_lineup_sim.SIM_SLOT_HEADERS`: the one place the position lives; every reader, the writer, the
-`Issues` "Weak for cash" rule, the labels and `dfs doctor`'s `lineups-scoreboard` check, finds the run by header name and
+notes row's "Weak for cash" rule, the labels and `dfs doctor`'s `lineups-scoreboard` check, finds the run by header name and
 `sim_slots`), so the two shadow-projection totals (`EspnPts`, `PropPts`, below) sit between `Pts` and the scoreboard. Small labels on the **Remaining row** under them: `Typical`, `Big night` (the simulated median and 90th-percentile score),
-`Cash %` (the chance the lineup beats the double-up cash line, which moves with the slate: the field's average score + 0.6; **green at 50% or more**) and `Top 1%` (since Round F
-the chance it reaches the large-field **top-1% line**, the field's average + 63.2, which moves with the slate; an average entry has about 1%, so it is **green at 2% or more**, twice that; `[sim] gpp_target`, default 190, is the FIXED line used by `--fixed-lines` and before ownership publishes, when the number is the chance of reaching it; `docs/SIM.md`, "Relative lines"). The label was `190+ %` until Week 6 (it followed `gpp_target`); the four were `Median`, `p90`,
-`P(cash)` and `P(190+)` until the Week 6 round (renamed: Sam did not know what they meant). They are numbers, written by
+`Cash chance` (the Week page's own words: the band `under` / `coin flip` / `lean` over how many of the scored cash builds
+cashed, never a percentage; **green at `lean`**; `no band` where the page gives none; it was `Cash %`) and `Top 1%` (since Round F
+the chance it reaches the large-field **top-1% line**, the field's average + 63.2, which moves with the slate; an average entry has about 1%, so it is **green at 2% or more**, twice that; a lineup marked Cash shows a dash; `[sim] gpp_target`, default 190, is the FIXED line used by `--fixed-lines` and before ownership publishes, when the number is the chance of reaching it; `docs/SIM.md`, "Relative lines"). The label was `190+ %` until Week 6 (it followed `gpp_target`); the four were `Median`, `p90`,
+`P(cash)` and `P(190+)` until the Week 6 round (renamed: Sam did not know what they meant). They are written by
 `dfs sync` (Python, `sheet_lineup_sim.py`; not formulas). The old far-right `Median`..`P(190+)` columns were retired
 (`sheet_reorder.retire_lineup_sim_columns`, a real column delete) and the **portfolio line** moved to the Board's Pool summary.
 **Column A of every Total row is the lineup type marker**: a pale-yellow dropdown, `Cash` or `GPP` (blank = both). The number that
 matches the type is drawn bold in deep blue, and `dfs lineups late-swap` reads the marker as that lineup's default `--goal` (the
 flag still overrides it; both deltas are still shown). The cash line is the median of every typed `Cash Line` in Results this
-season (read only; the Cash % label's note and the Board's portfolio line say which, e.g. "cash line 141.3 (season median, 4 weeks)"). 20,000 draws with a fixed seed, so the numbers do not move between syncs unless a lineup does; all built lineups
+season (read only; the cash chance label's note and the Board's portfolio line say which, e.g. "cash line 141.3 (season median, 4 weeks)"). 20,000 draws with a fixed seed, so the numbers do not move between syncs unless a lineup does; all built lineups
 are simulated together (a player in two lineups is one random variable). A lineup with a blank slot or a name EdgeRaw does not know
 stays blank. Not conditioned on games already played. Method: `docs/SIM.md`. The Apps Script's "Clear Lineup Names" never touches the
 Total or Remaining rows, so the markers survive it.
 
-**Lineups `Issues` (Week 6).** Per player row: `DUPLICATE`, or his `Avail` flag. On the Total row: `OVER $n`, `INCOMPLETE n/9`, `DST/QB`,
-`RB/GAME`, and **`Weak for cash: Cash % 31%`** (a lineup marked `Cash` whose `Cash %` is under 40%, `sheet_lineup_sim.CASH_WEAK_BELOW`;
-it clips at the 110 px Issues width, which Sam kept: every Issues cell has a note listing the full warnings of its kind, a roster row, the FLEX row or a Total row, as static text). On the **FLEX row**: **`Move Puka Nacua to FLEX (plays SNF)`** when a player of
+**Lineups `Issues`.** It says what is broken. Per player row: `DUPLICATE`, or his `Avail` flag. On the Total row: `OVER $n`,
+`INCOMPLETE n/9`, `DST/QB`, `RB/GAME`, or `OK` (it clips at the 110 px Issues width, which Sam kept: every Issues cell has a note
+listing the full warnings of its kind, a roster row, the FLEX row or a Total row, as static text). On the row **under** each Total
+row, in grey after `notes:`, are the things to weigh that break nothing: `Weak for cash: under` (a lineup marked `Cash` whose cash
+chance reads `under`), `Chalk:`, `Overused:`, `Own sum`. On the **FLEX row**: **`Move Puka Nacua to FLEX (plays SNF)`** when a player of
 the flex position (the one position with a player more than its own slots hold) kicks off later than whoever is in FLEX. It stays quiet
 on a tie, when a kickoff is missing, and once either player's game has started (it reads `NOW()`, so the workbook's time zone must be
 `America/New_York`, the zone TFFB's kickoffs are written in). Rule and edge cases: `docs/CALCULATIONS.md` "The FLEX rule".

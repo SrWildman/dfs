@@ -84,6 +84,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from dfs import perf
+from dfs.cash_core import UNDER
 from dfs.derived import (
     ALL_PCT_COLUMNS,
     EDGE_DATA_OFFSET,
@@ -129,7 +130,7 @@ from dfs.sheet_column_notes import (
 from dfs.sheet_columns import INTERNAL
 from dfs.sheet_consider import CONSIDER_BG, add_consider_rule, consider_formula, listed_formula
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
-from dfs.sheet_lineup_sim import CASH_WEAK_BELOW, sim_slots
+from dfs.sheet_lineup_sim import sim_slots
 from dfs.sheet_links import LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
 from dfs.sheet_pool_cells import POOL_COLUMN_WIDTH, POOL_OPTIONS
 from dfs.sheet_views import (
@@ -1551,7 +1552,7 @@ def polish_edge(client: SheetsClient, edge_tab: str) -> str:
 # on EdgeRaw itself, not left at Sheets' own default -- found missing by
 # `dfs setup audit-style`. "Name"/"Team" appear in both dicts with
 # identical values, so the merge doesn't change either.
-ISSUES_WIDTH = 110  # Sam kept it at 110: a long warning ("Weak for cash: Cash % 31%") clips on the Total row
+ISSUES_WIDTH = 110  # Sam kept it at 110: a long warning clips, and the cell's note lists every one
 BUILDER_WIDTHS = {
     **{pct: 80 for pct in ALL_PCT_COLUMNS.values()},  # hidden helpers (item 3)
     **EDGE_WIDTHS,
@@ -1877,13 +1878,18 @@ _GUARDRAILS_CHIPS = [
     ("TEXT_EQ", "IR", _chip(CRIT_BG, CRIT_FG)),
     ("TEXT_EQ", "Q", _chip(WARN_BG, WARN_FG)),
     ("TEXT_CONTAINS", "INCOMPLETE", _chip(WARN_BG, WARN_FG)),
-    ("TEXT_CONTAINS", "Weak for cash", _chip(WARN_BG, WARN_FG)),
-    ("TEXT_CONTAINS", "Chalk:", _chip(WARN_BG, WARN_FG)),
-    ("TEXT_CONTAINS", "Overused:", _chip(WARN_BG, WARN_FG)),
-    ("TEXT_CONTAINS", "Own sum", _chip(WARN_BG, WARN_FG)),
     ("TEXT_CONTAINS", "to FLEX", _chip(WARN_BG, WARN_FG)),
     ("TEXT_EQ", "OK", _chip(OK_BG, OK_FG)),
 ]
+NOTES_PREFIX = "notes:"
+# The notes row: grey, never a chip. Added last, so it outranks the rules above (a note holding the word
+# "Overused" would otherwise match the OVER-the-cap chip: Sheets ignores case).
+_NOTES_RULE = ("TEXT_STARTS_WITH", NOTES_PREFIX, {"textFormat": {"foregroundColor": INK_MUTED}})
+_NOTES_FORMAT = {
+    "wrapStrategy": "OVERFLOW_CELL",
+    "horizontalAlignment": "LEFT",
+    "textFormat": {"fontSize": 8, "foregroundColor": INK_MUTED},
+}
 
 
 def _slot_check_formula(start: int, end: int, row: int, avail_col: str, key_col: str = "A") -> str:
@@ -2069,15 +2075,22 @@ def _flex_order_formula(
     )
 
 
-def _weak_cash_formula(totals_row: int, cash_pct_col: str) -> str:
-    """ "Weak for cash: Cash % 31%" when the Total row's marker says Cash and the simulated Cash % (written
-    there by `sheet_lineup_sim`) is under `CASH_WEAK_BELOW`; empty otherwise, and while the number is blank
-    (an unbuilt lineup, or a sync that has not simulated it yet)."""
-    cell = f"{cash_pct_col}{totals_row}"
-    return (
-        f'IF(AND($A{totals_row}="Cash",ISNUMBER({cell}),{cell}<{CASH_WEAK_BELOW:g}),'
-        f'"Weak for cash: Cash % "&TEXT({cell},"0%"),"")'
-    )
+def _weak_cash_formula(totals_row: int, cash_col: str) -> str:
+    """ "Weak for cash" when the Total row's marker says Cash and its cash chance reads `under` (the band
+    word written there by `sheet_lineup_sim`); empty otherwise, and while the cell is blank (an unbuilt
+    lineup, or a sync that has not simulated it yet)."""
+    cell = f"{cash_col}{totals_row}"
+    return f'IF(AND($A{totals_row}="Cash",LEFT({cell},{len(UNDER)})="{UNDER}"),"Weak for cash: {UNDER}","")'
+
+
+def _notes_formula(parts: list[str]) -> str:
+    """The row under a Total row: "notes: ..." joining whichever nudges apply (weak for cash, missing chalk,
+    overused, ownership sum), blank when none does. None of them breaks a lineup, so none of them sits in the
+    Total row's Issues cell."""
+    if not parts:
+        return ""
+    joined = f'TEXTJOIN(" · ",TRUE,{",".join(parts)})'
+    return f'=IF({joined}="","","{NOTES_PREFIX} "&{joined})'
 
 
 def _chalk_formula(start: int, end: int, totals_row: int, edge_tab: str) -> str:
@@ -2147,10 +2160,6 @@ def _totals_check_formula(
     salary_col: str,
     *,
     stack_check: str | None = None,
-    weak_cash: str | None = None,
-    chalk: str | None = None,
-    overuse: str | None = None,
-    own_meter: str | None = None,
 ) -> str:
     """Salary cap, roster completeness, or OK -- on the block's totals
     row (Fix 2.4: `totals_row` is `end + 1`, a real separate row now, not
@@ -2170,20 +2179,18 @@ def _totals_check_formula(
     (the caller's default when Position/Team/Opp/GameID aren't all
     linked yet) reproduces the exact prior behaviour.
 
-    `weak_cash` (`_weak_cash_formula`) rides the same way: appended after the stack violations, never masking
-    one, and never alone replacing an OVER or INCOMPLETE."""
+    Only what breaks a lineup goes here; the nudges are on the row below (`_notes_formula`)."""
     cap_or_completeness = (
         f'IF(COUNTA($A${start}:$A${end})=0,"",'
         f'IF({salary_col}{totals_row}>50000,"OVER "&TEXT({salary_col}{totals_row}-50000,"$#,##0"),'
         f"IF(COUNTA($A${start}:$A${end})<9,"
         f'"INCOMPLETE "&COUNTA($A${start}:$A${end})&"/9","OK")))'
     )
-    extras = [x for x in (stack_check, weak_cash, chalk, overuse, own_meter) if x]
-    if not extras:
+    if not stack_check:
         return f"={cap_or_completeness}"
-    extra = extras[0] if len(extras) == 1 else f'TEXTJOIN(" ",TRUE,{",".join(extras)})'
     base = f"({cap_or_completeness})"
-    return f'=IF({base}="","",IF({extra}="",{base},IF({base}="OK",{extra},{base}&" "&{extra})))'
+    broken = f'IF({base}="OK",{stack_check},{base}&" "&{stack_check})'
+    return f'=IF({base}="","",IF({stack_check}="",{base},{broken}))'
 
 
 LINEUPS_IDENTITY_COLUMNS = ("Name", "Pos.", "Team")
@@ -2421,8 +2428,8 @@ def polish_guardrails(
     lineup, else that pick's Avail flag (OUT/IR/Q) if it has one. On the
     block's totals row: OVER the cap, INCOMPLETE (fewer than 9 picks),
     Part 7.4's two stack-rule violations (DST/QB, RB/GAME -- see
-    `_stack_check_formula`), "Weak for cash: Cash % 31%" (a lineup marked Cash whose simulated Cash % is
-    under `sheet_lineup_sim.CASH_WEAK_BELOW`), any combination of those additively, or OK.
+    `_stack_check_formula`), any combination of those additively, or OK. Only what is broken. On the row
+    under it, in grey after "notes:" (`_notes_formula`): weak for cash, missing chalk, overused, own sum.
     The Avail/DK Sal/Pos./Team/Opp./GameID columns are all found by
     header name, never a hardcoded letter -- exactly the class of
     assumption that caused this feature's own prerequisite bug (see
@@ -2491,10 +2498,10 @@ def polish_guardrails(
     flex_position_col = column_letter(header.index("Pos.")) if flex_ready else None
     gamestart_col = column_letter(header.index("GameStart")) if flex_ready else None
 
-    # The Cash % number sits on each Total row, in the third of the four sim slot columns (by header name);
-    # without the slots (an old sheet) the weak-cash check is simply left out.
+    # The cash chance sits on each Total row, in the third of the four sim slot columns (by header name);
+    # without the slots (an old sheet) the weak-cash note is simply left out.
     slots = sim_slots(header)
-    cash_pct_col = column_letter(slots[2]) if slots else None
+    cash_col = column_letter(slots[2]) if slots else None
 
     client.set_column_widths(tab, {guardrails_col: ISSUES_WIDTH})
     client.update_range(tab, f"{guardrails_col}{header_row}", [[_GUARDRAILS_HEADER]])
@@ -2524,26 +2531,17 @@ def polish_guardrails(
             if stack_ready
             else None
         )
-        weak_cash = _weak_cash_formula(totals_row, cash_pct_col) if cash_pct_col else None
-        chalk = _chalk_formula(start, end, totals_row, edge_tab) if client.tab_exists(edge_tab) else None
-        overuse = _overuse_formula(start, end, name_blocks)
-        own_meter = _own_meter_formula(totals_row, own_col) if own_col else None
-        rows.append(
-            [
-                _totals_check_formula(
-                    start,
-                    end,
-                    totals_row,
-                    salary_col,
-                    stack_check=stack_check,
-                    weak_cash=weak_cash,
-                    chalk=chalk,
-                    overuse=overuse,
-                    own_meter=own_meter,
-                )
-            ]
-        )
-        client.update_range(tab, f"{guardrails_col}{start}:{guardrails_col}{totals_row}", rows)
+        nudges = [
+            _weak_cash_formula(totals_row, cash_col) if cash_col else None,
+            _chalk_formula(start, end, totals_row, edge_tab) if client.tab_exists(edge_tab) else None,
+            _overuse_formula(start, end, name_blocks),
+            _own_meter_formula(totals_row, own_col) if own_col else None,
+        ]
+        rows.append([_totals_check_formula(start, end, totals_row, salary_col, stack_check=stack_check)])
+        rows.append([_notes_formula([n for n in nudges if n])])
+        notes_row = totals_row + 1
+        client.update_range(tab, f"{guardrails_col}{start}:{guardrails_col}{notes_row}", rows)
+        client.format_range(tab, f"{guardrails_col}{notes_row}", _NOTES_FORMAT)
         # The cell clips at ISSUES_WIDTH, so the full warnings live in a note on each cell.
         notes = {f"{guardrails_col}{row}": ISSUES_SLOT_NOTE for row in range(start, end + 1)}
         if flex_ready:
@@ -2552,9 +2550,9 @@ def polish_guardrails(
         client.set_cell_notes(tab, notes)
 
     client.clear_conditional_formats(tab, column=guardrails_col)
-    last_row = max(end for _, end in name_blocks) + 1
+    last_row = max(end for _, end in name_blocks) + 2
     a1_range = f"{guardrails_col}2:{guardrails_col}{last_row}"
-    for condition_type, value, fmt in _GUARDRAILS_CHIPS:
+    for condition_type, value, fmt in (*_GUARDRAILS_CHIPS, _NOTES_RULE):
         client.add_boolean_rule(tab, a1_range, condition_type=condition_type, values=[value], fmt=fmt)
 
     return f"{tab}: guardrails applied to column {guardrails_col} across {len(name_blocks)} lineup(s)"

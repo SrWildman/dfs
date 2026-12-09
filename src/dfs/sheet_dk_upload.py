@@ -195,8 +195,9 @@ def _number(value) -> float | None:
 
 def read_lineups(client: SheetsClient, tab: str) -> list[SheetLineup]:
     """Every Lineups block (a lineup per `LINEUPS_NAME_BLOCKS` entry, `L1`..), with its Cash / GPP marker
-    (column A of its Total row) and the Total row's Cash %, Top 1%, CalPts, ProjPts (`Pts`) and `Own%`, found
-    by header name. A column the sheet does not have reads as None."""
+    (column A of its Total row) and the Total row's cash chance, Top 1%, CalPts, ProjPts (`Pts`) and `Own%`,
+    found by header name. A column the sheet does not have reads as None, as do the cash chance (a band word
+    since the usability round, never ranked on) and a Cash lineup's Top 1% (a dash)."""
     header_row = LINEUPS_NAME_BLOCKS[0][0] - 1
     top = client.read_range(tab, f"A{header_row}:{header_row}")
     header = [str(h).strip() for h in (top[0] if top else [])]

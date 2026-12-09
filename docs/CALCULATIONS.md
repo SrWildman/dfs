@@ -876,10 +876,11 @@ row says "Move X to FLEX (plays SNF)" (`sheet_style._flex_order_formula`, `NOW()
 `GameStart` by name, "now" read in Eastern time. TFFB's `GameStart` is Eastern wall-clock time labelled `Z` (`kickoff.py`), never UTC.
 `plays_label`: Thursday `TNF`, Monday `MNF`, a Sunday kickoff at 7 pm Eastern or later `SNF`, otherwise `Sun 4:25 pm`.
 
-**The weak-cash warning.** A lineup whose Total-row marker is `Cash` and whose simulated `Cash %` is under
-`sheet_lineup_sim.CASH_WEAK_BELOW = 0.40` gets `Weak for cash: Cash % 31%` in its Total-row `Issues` cell
-(`sheet_style._weak_cash_formula`). Quiet while `Cash %` is blank (nothing simulated yet) and for a `GPP` or unmarked lineup. The
-40% is Sam's line (50% or more is a solid cash build; the label turns green there).
+**The weak-cash note.** A lineup whose Total-row marker is `Cash` and whose cash chance reads `under` (the band word,
+`cash_core.UNDER`: a simulated chance below 45% on the calibrated line) gets `Weak for cash: under` in the grey `notes:`
+on the row under its Total (`sheet_style._weak_cash_formula`, `_notes_formula`). The Total row's `Issues` cell holds only
+what is broken (cap, completeness, DST/QB, RB/GAME). Quiet while the cell is blank and for a `GPP` or unmarked lineup. The cash chance cell
+turns green at `lean`.
 
 ## Suggested lineups (`lineup_suggest.py`, Week 6)
 
@@ -1434,13 +1435,12 @@ correction (negative = better): scaling Hit3x -0.0002 (SE 0.0004), Boom -0.0002 
 0.0006); Platt on Bust -0.0009 (SE 0.0004); a split fit on 1-6, tested on 7-11 (853 rows), improves nothing. No
 correction clears 2 SE: **fails the bar, nothing ships**; the shown odds are already close.
 
-**The Lineups tab's Cash % haircut** (Dec batch, item 8; `cash_haircut.py`). The Cash % on each Total row is shown
-times `realized / shown` over every scored cash build in `data/contests/cash_shown.csv` (through Week 11: 30 builds
-over 4 weeks, shown 72.7% on average, 19 cashed = 63.3%; factor 0.87), and the label's note says so. It tracks, and
-the factor goes to 1, at 6+ scored weeks with the weekly gap (shown minus cash rate, weeks weighted equally; +9.7
-points today) within one SE clustered by week (13.4 points today: with 4 weeks the gap is not yet distinguishable from
-noise). Never above 1. A display only: builds, late swap and the simulator rank on the raw probability, and
-`cash_shown.csv` keeps the raw shown number so the fit never feeds on its own output.
+**The Lineups tab shows no cash percentage** (usability audit, fix 4). Each Total row's cash chance is the Week page's
+band over the record: the word (`under` below 45%, `coin flip` to 55%, `lean` above; `cash_core.band`) from the
+lineup's simulated chance against the calibrated display line, and under it how many of the scored cash builds in
+`data/contests/cash_shown.csv` cashed. No word before ownership publishes, without a saved calibration, or on a small
+slate, exactly where the page gives none. The percentage is still saved with each build (`p_cash_shown`) and scored by
+the close's calibration card. The Dec batch's haircut on the shown percentage is gone with the percentage.
 
 *Read:* the correction closes most of TFFB's level bias (overall bias -1.26 to -0.54, MAE 5.33 to 4.99) and leaves
 ranking where it was (rho .516 to .517): exactly what the planning session predicted. It helps RB, WR and DST; it does
