@@ -129,6 +129,7 @@ from dfs.sheet_column_notes import (
 )
 from dfs.sheet_columns import INTERNAL
 from dfs.sheet_consider import CONSIDER_BG, add_consider_rule, consider_formula, listed_formula
+from dfs.sheet_edge_header import ensure_trailing_headers
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
 from dfs.sheet_lineup_sim import sim_slots
 from dfs.sheet_links import LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
@@ -1372,6 +1373,9 @@ def polish_edge(client: SheetsClient, edge_tab: str) -> str:
 
     edge_header = [POOL_HEADER, *EDGE_SHEET_ORDER]
     last_col = edge_last_letter()
+    added = ensure_trailing_headers(
+        client, edge_tab, edge_header
+    )  # a sheet not synced since a column was added
     client.clear_conditional_formats(edge_tab)
     client.clear_banding(edge_tab)
     client.add_row_banding(
@@ -1538,7 +1542,8 @@ def polish_edge(client: SheetsClient, edge_tab: str) -> str:
     apply_header_notes(client, edge_tab, 1, edgeraw_notes())
 
     return (
-        f"{edge_tab}: widths, header, banding, formats, {n_scaled} highlighted column(s), "
+        (added + "\n" if added else "")
+        + f"{edge_tab}: widths, header, banding, formats, {n_scaled} highlighted column(s), "
         "position tint, chips applied"
     )
 
