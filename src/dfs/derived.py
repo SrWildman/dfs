@@ -374,7 +374,8 @@ OPPORTUNITY_LABEL = "OPP$"
 EDGE_ONLY_LABELS = (SOURCES_LABEL, FIELD_OWN_LABEL, OPPORTUNITY_LABEL)
 # V1 (2026-12-08, research/registry.toml): his projection minus what his salary buys at his position on this
 # slate, in points (`vs_price`); on CalPts once the Edge Finder has it (`rebase_val_adj`). Appended to
-# `EDGE_COLUMNS`, shown right after `ValAdj`.
+# `EDGE_COLUMNS` and EdgeRaw's LAST column (Sam, 2026-12-08: no existing EdgeRaw letter or VLOOKUP index
+# moves); Player Pool shows it between CalPts and ValAdj (`sheet_columns.DECISION`).
 VS_PRICE = "vs Price"
 # Every hidden within-position percentile helper, old and new.
 ALL_PCT_COLUMNS = {**PLAYER_METRIC_PCT_COLUMNS, **EDGE_FINDER_PCT_COLUMNS}
@@ -513,7 +514,7 @@ EDGE_COLUMNS = [
     *ONE_PLACE_COLUMNS,
     # The EdgeRaw-only group labels (2026-10-22).
     *EDGE_ONLY_LABELS,
-    # Value plays (2026-12-08): shown right after ValAdj on the tab.
+    # Value plays (2026-12-08): EdgeRaw's last column too.
     VS_PRICE,
 ]
 
@@ -537,7 +538,6 @@ EDGE_SHEET_ORDER = [
     "CalPts",
     "Val",
     "ValAdj",
-    VS_PRICE,
     "Hit3x%",
     "Boom%",
     "Ceiling",
@@ -602,6 +602,10 @@ EDGE_SHEET_ORDER = [
     "Flag",
     *ALL_PCT_COLUMNS.values(),
     "NameKey",
+    # Value plays (2026-12-08): APPENDED as the last column (Sam), so every existing EdgeRaw letter, every
+    # linked VLOOKUP index and every baked letter (NameKey's included) stay where they were. Visible: the
+    # helpers before it are hidden by name (`sheet_style.EDGE_HIDDEN_HELPERS`), never as a range.
+    VS_PRICE,
 ]
 assert sorted(EDGE_SHEET_ORDER) == sorted(EDGE_COLUMNS)  # noqa: S101 - EDGE_SHEET_ORDER is a permutation
 

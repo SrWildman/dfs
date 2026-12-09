@@ -234,14 +234,14 @@ def test_edge_lookup_formula_uses_correct_range_and_column_index():
     # Every linked formula was rewritten (`dfs setup link-edge --force`) on both sheets.
     # The regroup (2026-10-22): the SRC and OWN groups (label + 4 sources, label + 3 ownership) sit
     # ahead of GAME and `EspnPts` / `PropPts` left the spine: 41st.
-    # Value plays (2026-12-08): `vs Price` sits right after `ValAdj` on the tab: 42nd. Every linked formula is
-    # rewritten (`dfs setup link-edge --force`) on both sheets.
-    assert edge_vlookup_index("Leverage") == 42
+    # Value plays (2026-12-08): `vs Price` is EdgeRaw's last column, so Leverage stays 41st (the range's end
+    # letter grows by one).
+    assert edge_vlookup_index("Leverage") == 41
     start_col = edge_sheet_letter("Name")
     end_col = edge_last_letter()
     key = resolve_name_expr("$A5", "EdgeRaw")
     assert edge_lookup_formula(5, "EdgeRaw", "Leverage") == (
-        f'=IF($A5="","",VLOOKUP({key},EdgeRaw!${start_col}:${end_col},42,false))'
+        f'=IF($A5="","",VLOOKUP({key},EdgeRaw!${start_col}:${end_col},41,false))'
     )
 
 

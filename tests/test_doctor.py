@@ -364,8 +364,10 @@ def test_run_doctor_passes_when_edgeraw_pool_column_is_correct():
 
 def test_run_doctor_passes_an_edgeraw_header_ending_with_the_one_place_columns_and_fails_one_without():
     # 2026-10-22 (the regroup): the ownership shadow, the sources and the sixteen per-player columns sit in
-    # labelled groups after the spine, and the hidden helpers are last again.
-    assert EDGE_SHEET_ORDER[-1] == "NameKey" and set(derived.ONE_PLACE_COLUMNS) <= set(EDGE_SHEET_ORDER)
+    # labelled groups after the spine, and the hidden helpers are last again; value plays (2026-12-08)
+    # appended `vs Price` after them, so nothing before it moved.
+    assert EDGE_SHEET_ORDER[-2:] == ["NameKey", derived.VS_PRICE]
+    assert set(derived.ONE_PLACE_COLUMNS) <= set(EDGE_SHEET_ORDER)
     assert EDGE_SHEET_ORDER[EDGE_SHEET_ORDER.index("OWN") + 1 :][:3] == ["GppOwn", "CashOwn", "OurOwn"]
     cfg = _base_config()
     good = dict(_ALL_GOOD_TABS)
