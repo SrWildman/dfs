@@ -29,7 +29,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from dfs import kickoff, nfl_calendar, small_slate, week_plays
+from dfs import kickoff, nfl_calendar, small_slate, week_plays, week_pool
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_plays import FADE, POSITIONS, num
 
@@ -306,6 +306,9 @@ class PoolPanel:
     questionable: list[dict]  # pool rows that are Q / D
     out: list[dict]  # pool rows that are OUT / IR
     start: list[tuple[dict, str]]  # the suggested starting pool: (row, Cash / GPP / Both), not yet pooled
+    salaries: dict[str, week_pool.Salary] = field(default_factory=dict)  # the Board's Pool summary
+    stacks: list[week_pool.Stack] = field(default_factory=list)  # the Board's Your stacks
+    check: list[tuple[dict, list[str]]] = field(default_factory=list)  # the Board's Pool check
 
 
 def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
@@ -335,6 +338,9 @@ def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
         questionable=questionable,
         out=out,
         start=starting_pool(b, pool),
+        salaries=week_pool.salaries(pooled),
+        stacks=week_pool.stacks(pooled),
+        check=week_pool.check(pooled, inp.edge or []),
     )
 
 

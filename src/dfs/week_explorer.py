@@ -272,6 +272,16 @@ LENSES: tuple[Lens, ...] = (
         chart="value",
     ),
     Lens(
+        "punt",
+        "Punt",
+        "The cheap end: cheapest first at each position, with what the price buys (the Edge Finder's Punt "
+        "plays, the best value within $1,000 of the position's cheapest salary, are the top rows).",
+        ("CalPts", VS_PRICE, "ValAdj", "Hit3x%", "Boom%", "Floor", "Avail"),
+        "Salary",
+        desc=False,
+        chart="punt",
+    ),
+    Lens(
         "cash",
         "Cash",
         "Who is safe: a high floor and hit rate, a low bust rate, and how chalky in double-ups.",
@@ -374,6 +384,14 @@ LENS_CHARTS: dict[str, LensChart] = {
         PER_K,
         "Value = CalPts ÷ salary × 1,000; the dashed line is 3 points per $1K.",
         guide="per_k",
+    ),
+    "punt": LensChart(
+        "Punt: salary against vs Price",
+        "Salary",
+        VS_PRICE,
+        VS_PRICE,
+        "vs Price = CalPts minus what his salary buys at his position; above the line = he beats his price.",
+        guide="zero",
     ),
     "cash": LensChart(
         "Cash: salary against floor",
