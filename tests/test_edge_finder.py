@@ -110,6 +110,7 @@ def test_the_edge_finder_columns_are_appended_after_namekey_so_nothing_earlier_m
         *derived.FIELD_OWN_COLUMNS,
         *derived.ONE_PLACE_COLUMNS,
         *derived.EDGE_ONLY_LABELS,
+        derived.VS_PRICE,
     ]
     assert cols.index("AggPts") == 6 and cols.index("Id") + 1 == cols.index("Flag")  # untouched
 
@@ -130,6 +131,27 @@ def test_enrich_fills_calpts_probabilities_and_tokens_and_keeps_the_column_order
     # Star (a WR) is out per DraftKings, but target absences move no points: no INJ+ for the next man up
     assert by.loc["Wr Two", "Edge"] == ""
     assert by.loc["Wr Two", "xFP/G"] == pytest.approx(6.0)
+
+
+def test_enrich_moves_valadj_and_vs_price_onto_calpts_unless_switched_off(monkeypatch):
+    def run():
+        return edge_finder.enrich(
+            _edge_frame(),
+            SyncContext(week=4, season=2026),
+            now=datetime(2026, 10, 5, 12, tzinfo=UTC),
+            scored=_scored(),
+            data=_data(),
+            write=False,
+        )
+
+    out = run()
+    assert list(out.columns) == derived.EDGE_COLUMNS
+    assert out.equals(derived.rebase_val_adj(out))  # ValAdj / vs Price already on CalPts, sorted by it
+    assert list(out["ValAdj"]) == sorted(out["ValAdj"], reverse=True)
+    monkeypatch.setattr(edge_finder, "val_adj_on_calpts", lambda: False)
+    off = run().set_index("Id")
+    base = _edge_frame().set_index("Id")
+    pd.testing.assert_series_equal(off["ValAdj"], base.loc[off.index, "ValAdj"])  # the base frame's, on TFFB
 
 
 def test_any_failure_returns_the_frame_unchanged(monkeypatch):

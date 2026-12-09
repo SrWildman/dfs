@@ -372,6 +372,10 @@ SOURCES_LABEL = "SRC"
 FIELD_OWN_LABEL = "OWN"
 OPPORTUNITY_LABEL = "OPP$"
 EDGE_ONLY_LABELS = (SOURCES_LABEL, FIELD_OWN_LABEL, OPPORTUNITY_LABEL)
+# V1 (2026-12-08, research/registry.toml): his projection minus what his salary buys at his position on this
+# slate, in points (`vs_price`); on CalPts once the Edge Finder has it (`rebase_val_adj`). Appended to
+# `EDGE_COLUMNS`, shown right after `ValAdj`.
+VS_PRICE = "vs Price"
 # Every hidden within-position percentile helper, old and new.
 ALL_PCT_COLUMNS = {**PLAYER_METRIC_PCT_COLUMNS, **EDGE_FINDER_PCT_COLUMNS}
 
@@ -509,6 +513,8 @@ EDGE_COLUMNS = [
     *ONE_PLACE_COLUMNS,
     # The EdgeRaw-only group labels (2026-10-22).
     *EDGE_ONLY_LABELS,
+    # Value plays (2026-12-08): shown right after ValAdj on the tab.
+    VS_PRICE,
 ]
 
 # What the EdgeRaw TAB is written in (actions round, slice 5, 2026-10-09): a designed order that mirrors
@@ -531,6 +537,7 @@ EDGE_SHEET_ORDER = [
     "CalPts",
     "Val",
     "ValAdj",
+    VS_PRICE,
     "Hit3x%",
     "Boom%",
     "Ceiling",
@@ -890,6 +897,45 @@ def _val_adj_blend(pts_pct: pd.Series, edge_pct: pd.Series) -> pd.Series:
     docs/CALCULATIONS.md for the full worked example and Fix 2's
     reference-population rule."""
     return (VAL_ADJ_PROJECTION_WEIGHT * pts_pct + (1 - VAL_ADJ_PROJECTION_WEIGHT) * edge_pct).round(1)
+
+
+def val_adj(points: pd.Series, salary: pd.Series, position: pd.Series, pool_mask: pd.Series) -> pd.Series:
+    """`ValAdj` on any projection `points`: `_val_adj_blend` of its percentile and its price-residual
+    percentile (`_val_adj_residual_within_position`), both within position against `pool_mask`."""
+    residual = _val_adj_residual_within_position(points, salary, position, pool_mask)
+    pts_pct = _percentile_against_pool(points, position, pool_mask)
+    edge_pct = _percentile_against_pool(residual, position, pool_mask)
+    return _val_adj_blend(pts_pct, edge_pct)
+
+
+def vs_price(points: pd.Series, salary: pd.Series, position: pd.Series, pool_mask: pd.Series) -> pd.Series:
+    """`points` minus what his salary buys at his position on this slate (the OLS line of points on salary
+    fitted on `pool_mask` within each position, `_val_adj_residual_within_position`), in points to 0.1:
+    +3.1 = projected 3.1 more than his price says. Blank where `points` is blank."""
+    return _val_adj_residual_within_position(points, salary, position, pool_mask).round(1)
+
+
+def rebase_val_adj(frame: pd.DataFrame) -> pd.DataFrame:
+    """`ValAdj` and `vs Price` on `CalPts` (V1, research/registry.toml: it ranks who beats his price better
+    than the same blend on TFFB's `ProjPts`, 11 of 11 weeks). The same blend, scale and reference pool (the
+    rosterable pool by `ProjPts`); a player with no `CalPts` falls back to his `ProjPts`, so nobody goes
+    blank. A frame with no usable `CalPts` comes back unchanged. Re-sorted by the new ValAdj (EdgeRaw's sort).
+    For the shown numbers only: the CalPts residual step reads the base frame's ValAdj, the one it was fitted
+    on."""
+    if frame.empty or "CalPts" not in frame.columns:
+        return frame
+    cal = pd.to_numeric(frame["CalPts"], errors="coerce")
+    if cal.isna().all():
+        return frame
+    out = frame.copy()
+    proj = pd.to_numeric(out["ProjPts"], errors="coerce")
+    salary = pd.to_numeric(out["Salary"], errors="coerce")
+    points = cal.fillna(proj)
+    pool = _rosterable_pool_mask(proj, out["Position"])
+    out["ValAdj"] = val_adj(points, salary, out["Position"], pool)
+    out[VS_PRICE] = vs_price(points, salary, out["Position"], pool)
+    ordered = out.sort_values("ValAdj", ascending=False, na_position="last", kind="stable")
+    return ordered.reset_index(drop=True)
 
 
 def _attach_team_metrics(merged: pd.DataFrame, team_metrics: pd.DataFrame | None) -> pd.DataFrame:
@@ -1437,12 +1483,8 @@ def build_edge_frame(
         merged, sleeper, fantasypros, val_adj_pool
     )
     merged["Val"] = (merged["ProjPts"] / (merged["Salary"] / 1000)).round(2)
-    val_adj_residual = _val_adj_residual_within_position(
-        merged["ProjPts"], merged["Salary"], merged["Position"], val_adj_pool
-    )
-    val_adj_pts_pct = _percentile_against_pool(merged["ProjPts"], merged["Position"], val_adj_pool)
-    val_adj_edge_pct = _percentile_against_pool(val_adj_residual, merged["Position"], val_adj_pool)
-    merged["ValAdj"] = _val_adj_blend(val_adj_pts_pct, val_adj_edge_pct)
+    merged["ValAdj"] = val_adj(merged["ProjPts"], merged["Salary"], merged["Position"], val_adj_pool)
+    merged[VS_PRICE] = vs_price(merged["ProjPts"], merged["Salary"], merged["Position"], val_adj_pool)
     merged["CeilVal"] = (merged["Ceiling"] / (merged["Salary"] / 1000)).round(2)
     merged["CeilPct"] = _percentile_within(merged["Ceiling"], merged["Position"]).round(1)
 

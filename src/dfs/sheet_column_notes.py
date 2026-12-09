@@ -221,9 +221,14 @@ CORE_NOTES = {
         "cash pace, 4.0 the GPP pace."
     ),
     "ValAdj": (
-        "VALUE, ADJUSTED (0-100, within his position): half how high his projection ranks among that "
-        "position's regular starters, half how far he beats what his salary normally buys. EdgeRaw is sorted "
+        "VALUE, ADJUSTED (0-100, within his position): half how high his CalPts ranks among that position's "
+        "regular starters, half how far he beats what his salary normally buys (vs Price). EdgeRaw is sorted "
         "by it. Compare players within a position, not across positions."
+    ),
+    "vs Price": (
+        "VS PRICE: his CalPts minus what his salary buys at his position on this slate (a line of CalPts on "
+        "salary over the position's regular starters). +3.1 = projected 3.1 points more than his price says; "
+        "-2.0 = 2.0 less. Who is good at his salary, in points."
     ),
     "Ceiling": _CEIL,
     "Ceil": _CEIL,

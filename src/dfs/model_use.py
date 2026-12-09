@@ -11,6 +11,9 @@ Two changes are measured here, each against the old way, with weeks as the unit 
 - **The CalPts residual step** (`calibration.fit_residual`, only while `[calibration] residual_signals`
   names a signal): the walk-forward MAE of CalPts without the step minus with it, per week, so "+0.3 pts/wk"
   reads as the scorecard's own "+0.49 pts/wk against TFFB" does.
+- **ValAdj on CalPts** (V1, `derived.rebase_val_adj`, while `[projection] val_adj_on_calpts` is on): each
+  week's rank correlation with beat-price (DK points minus what his salary buys at his position) of ValAdj
+  on that week's walk-forward CalPts, minus the old ValAdj's on TFFB (`research.value_plays`).
 
 A line says so when a change has not beaten the old way over its last `RECENT_WEEKS` weeks. It never switches
 anything off: that is Sam's call. Pure except `close_lines`, which reads the files the scorecards read.
@@ -26,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 RECENT_WEEKS = 4  # a change "has stopped beating the old way" when its last four weeks do not
+RANK_CORR = "rank corr"
 
 
 @dataclass(frozen=True)
@@ -35,7 +39,7 @@ class Standing:
 
     key: str
     label: str
-    unit: str  # "pts" for a line error, "pts/wk" for a projection error
+    unit: str  # "pts" for a line error, "pts/wk" for a projection error, "rank corr" for a ranking
     gain: Mapping[int, float]
     new: float | None = None  # mean error with the change (a line error); None for a plain gain
     old: float | None = None  # ... and without it
@@ -71,6 +75,8 @@ class Standing:
             return f"{self.label}: not enough weeks yet"
         if self.new is not None and self.old is not None:
             text = f"{self.label}: line error {self.new:.1f} vs {self.old:.1f} (TFFB), {self.weeks} wks"
+        elif self.unit == RANK_CORR:
+            text = f"{self.label} vs old: {self.unit} {self.mean:+.3f}, {self.weeks} wks"
         else:
             text = f"{self.label}: {self.mean:+.2f} {self.unit} vs plain, {self.weeks} wks"
         if self.stopped:
@@ -215,15 +221,42 @@ def residual_per_week(
 
 
 # ---------------------------------------------------------------------------------------------------------
+# ValAdj on CalPts
+# ---------------------------------------------------------------------------------------------------------
+
+
+def valadj_gains(new: Mapping[int, float], old: Mapping[int, float]) -> Standing | None:
+    """ValAdj on CalPts against the old ValAdj: per week, its rank correlation with beat-price minus the old
+    one's (positive: the CalPts one ranked who beat his price better that week). None with no shared week."""
+    gain = {int(w): float(new[w] - old[w]) for w in sorted(new) if w in old}
+    if not gain:
+        return None
+    return Standing(key="valadj_calpts", label="ValAdj (CalPts)", unit=RANK_CORR, gain=gain)
+
+
+def valadj_per_week(scored: pd.DataFrame, season: int) -> tuple[dict[int, float], dict[int, float]]:
+    """(new, old): each scored week's mean within-position rank correlation with beat-price, from the second
+    week on (CalPts walk-forward), for ValAdj on CalPts and the old ValAdj on TFFB."""
+    from dfs.research import value_plays
+
+    frame = value_plays.load(season, scored=scored, opportunity=False)
+    if frame.empty:
+        return {}, {}
+    return value_plays.week_rho(frame, value_plays.NEW), value_plays.week_rho(frame, value_plays.OLD)
+
+
+# ---------------------------------------------------------------------------------------------------------
 # The close report
 # ---------------------------------------------------------------------------------------------------------
 
 
 def close_lines(season: int, week: int, *, say: Callable[[str], None] = print) -> list[Standing]:
     """The standing of every change that is switched on, for the weeks closed through `week`: the CashOwn
-    field (unless `[sim.lines] cash_own_field` is off) and the residual step (unless no signal is named). A
+    field (unless `[sim.lines] cash_own_field` is off), the residual step (unless no signal is named) and
+    ValAdj on CalPts (unless `[projection] val_adj_on_calpts` is off). A
     study that cannot run says so through `say` and leaves its line out; the rest still report."""
     from dfs import calibration, field_own, results_signals, results_update, sim_inputs
+    from dfs.edge_finder import val_adj_on_calpts
     from dfs.research import curse
 
     out: list[Standing] = []
@@ -260,6 +293,13 @@ def close_lines(season: int, week: int, *, say: Callable[[str], None] = print) -
                 out.append(standing)
         except Exception as exc:  # noqa: BLE001
             say(f"  CalPts residual check: skipped ({type(exc).__name__}: {exc})")
+    if val_adj_on_calpts():
+        try:
+            standing = valadj_gains(*valadj_per_week(scored, season))
+            if standing is not None:
+                out.append(standing)
+        except Exception as exc:  # noqa: BLE001
+            say(f"  ValAdj on CalPts check: skipped ({type(exc).__name__}: {exc})")
     return out
 
 

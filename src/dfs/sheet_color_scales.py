@@ -137,6 +137,8 @@ FIELD_COLOR_SCALES = {
     # Opportunity per dollar and the last-five averages (2026-10-22): gradients over the column (more is
     # more opportunity); PriceGap and the trend are signed, so zero is the white.
     "PriceGap": _DIVERGING,
+    # Value plays (2026-12-08): points over (green) or under (red) what his salary buys; zero is the white.
+    "vs Price": _DIVERGING,
     "xFP trend": _DIVERGING,
     "xFP/$": _GRADIENT,
     "Tgt/$": _GRADIENT,

@@ -349,9 +349,15 @@ _NUMBER_ROWS: list[tuple[str, str]] = [
     ),
     (
         "ValAdj",
-        "A 0 to 100 value score: how high he projects among his position, blended with how many points he "
-        "projects beyond what his salary normally buys. Compared only with players at the same position, "
-        "so a quarterback is only ever measured against quarterbacks.",
+        "A 0 to 100 value score: how high his CalPts ranks among his position, blended with how many points "
+        "he projects beyond what his salary normally buys (vs Price). Compared only with players at the "
+        "same position, so a quarterback is only ever measured against quarterbacks.",
+    ),
+    (
+        "vs Price",
+        "Who is good at his salary, in points: his CalPts minus what a player at his salary and position "
+        "usually projects on this slate. +3.1 means 3.1 points more than his price says; green above 0, "
+        "red below.",
     ),
     (
         "Cash %",
@@ -432,9 +438,9 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "dividers before it hides anyone, and a warning at the top of the block says how many are hidden if"
         " you add more players than it has rows. Pick a name in the top row (with Cash, GPP or Both beside "
         "it) to add one directly; clear a player's Pool cell to take him out. The rest is computed. Only "
-        "the columns you build from show (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%,"
-        " Flags, Edge, Used, In); every other column is folded into a group: click the + above the column "
-        "letters to open one, each zone from the + on its label.",
+        "the columns you build from show (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, ValAdj,"
+        " Ceil, Own%, Flags, Edge, Used, In); every other column is folded into a group: click the + above "
+        "the column letters to open one, each zone from the + on its label.",
     ),
     (
         "Suggested",

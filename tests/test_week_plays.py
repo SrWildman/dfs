@@ -121,10 +121,10 @@ def render(inp):
 # -- Plays ------------------------------------------------------------------------------------------------
 
 
-def test_plays_value_is_calpts_per_thousand_with_calpts_tiebreak_and_skips_the_out(tmp_path):
-    view = week_plays.plays(slate_rows())
+def test_plays_value_without_vs_price_is_calpts_per_thousand_in_the_band_and_skips_the_out(tmp_path):
+    view = week_plays.plays(slate_rows())  # an edge.csv from before vs Price: CalPts per $1K
     wr = [p.name for p in view.value["WR"]]
-    assert wr == ["Wr Value", "Wr Star"]  # 3.5 and 2.33 per $1K; Wr Out is OUT and absent
+    assert wr == ["Wr Value"]  # 3.5 per $1K; Wr Star ($9,000) is over the band, Wr Out is OUT
     assert "Wr Out" not in wr
     tie = [
         row("A", "RB", "X", "Y", 5000, 10.0),
@@ -137,6 +137,19 @@ def test_plays_value_is_calpts_per_thousand_with_calpts_tiebreak_and_skips_the_o
         "B",
         "C",
     ]  # all 2.0 per $1K: CalPts breaks the tie
+
+
+def test_plays_value_sorts_the_band_by_vs_price_and_says_it():
+    rows = [
+        row("Cheap Big", "RB", "X", "Y", 4500, 12.0, **{"vs Price": "4.2"}),
+        row("Cheap Small", "RB", "X", "Y", 4000, 11.0, **{"vs Price": "1.0"}),
+        row("Pricey", "RB", "X", "Y", 8500, 22.0, **{"vs Price": "6.0"}),  # over the band: not a value play
+        row("Middle", "RB", "X", "Y", 6000, 14.0, **{"vs Price": "2.5"}),  # at the band's edge: in
+        row("Blank", "RB", "X", "Y", 5000, 15.0, **{"vs Price": ""}),  # no vs Price: last, never first
+    ]
+    view = week_plays.plays(rows)
+    assert [p.name for p in view.value["RB"]] == ["Cheap Big", "Middle", "Cheap Small", "Blank"]
+    assert view.value["RB"][0].why.startswith("+4.2 pts against his price (2.7 per $1K)")
 
 
 def board_row(page, name):

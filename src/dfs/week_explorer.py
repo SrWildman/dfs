@@ -33,6 +33,7 @@ import json
 from dataclasses import dataclass
 
 from dfs import derived, week_plays
+from dfs.derived import VS_PRICE
 from dfs.player_join import TEAM_ALIASES
 from dfs.week_board import ROLES as ROLE_NAMES
 from dfs.week_board import Board, implied_total, pid
@@ -90,6 +91,7 @@ TEXT = {
     ROLES,
 }
 MONEY = {"Salary"}
+SIGNED = {VS_PRICE}  # points over or under, shown "+3.1" / "-2.0"
 HEADER = {  # a shorter header where EdgeRaw's own is long or cryptic
     "ProjPts": "TFFB",
     "SleeperPts": "Sleeper",
@@ -117,6 +119,9 @@ TIPS = {  # plain words, the header's tooltip
     "Leverage": "Leverage: ceiling rank against ownership rank (the sheet's Leverage): high = upside the field "
     "is not on.",
     "Per $1K": "CalPts per $1,000 of salary.",
+    "vs Price": "vs Price: CalPts minus what his salary buys at his position on this slate. +3.1 = projected 3.1 "
+    "points more than his price says: who is good at his salary.",
+    "ValAdj": "ValAdj (0-100 within position): half his CalPts rank, half his vs Price rank.",
     "Implied": "His team's implied total from the line: half the total minus half the spread.",
     "Spread": "His team's spread from the line (minus = favoured).",
     "OverUnder": "The game's total (over / under).",
@@ -135,6 +140,11 @@ def trust_of(column: str) -> tuple[str, str]:
     Week page's `TRUST`); feeds and arithmetic on them are Data."""
     if column in ("CalPts", PER_K, "CalPts%ile"):
         return PROVEN, "CalPts beat TFFB on average error in Model Check; per $1K is arithmetic on it."
+    if column in (VS_PRICE, "ValAdj"):
+        return (
+            PROVEN,
+            "Ranked who beat his price in each of Weeks 2-13 (V1, research/registry.toml); built on CalPts.",
+        )
     if column in ("CashOwn", "GppOwn", "OurOwn", CHALK):
         return (
             PROVEN,
@@ -171,7 +181,7 @@ def trust_of(column: str) -> tuple[str, str]:
         "xFP/G%ile",
     ):
         return DATA, "Opportunity per dollar: data only (off Model Check in the Dec batch, not proven)."
-    if column in ("ValAdj", "Val", "Val%ile", "AggPts", "AggPts%ile", "GameEnv", "OppEPA", SRC_SPREAD):
+    if column in ("Val", "Val%ile", "AggPts", "AggPts%ile", "GameEnv", "OppEPA", SRC_SPREAD):
         return UNTESTED, "A derived score the tool computes; not scored against results on its own."
     return (
         DATA,
@@ -186,6 +196,8 @@ def fmt_of(column: str) -> str:
         return "money"
     if column in FRACTION:
         return "frac"
+    if column in SIGNED:
+        return "signed"
     if column.endswith("%") or column.endswith("%ile") or column == "CeilPct":
         return "pct"
     return "num"
@@ -247,9 +259,10 @@ LENSES: tuple[Lens, ...] = (
     Lens(
         "value",
         "Value",
-        "Who is cheap for what he projects, and does his usage back it up (xFP/$ and PriceGap)?",
-        ("CalPts", PER_K, "xFP/$", "PriceGap", "Avail"),
-        PER_K,
+        "Who beats his price (vs Price: CalPts minus what his salary buys), and does his usage back it up "
+        "(xFP/$ and PriceGap)?",
+        ("CalPts", VS_PRICE, "ValAdj", PER_K, "xFP/$", "PriceGap", "Avail"),
+        VS_PRICE,
         chart="value",
     ),
     Lens(
@@ -559,6 +572,7 @@ function fmt(c, x) {
     case 'money': return '$' + Number(x).toLocaleString();
     case 'frac': return (x * 100).toFixed(x < 0.1 ? 1 : 0) + '%';
     case 'pct': return Number(x).toFixed(0) + '%';
+    case 'signed': return (Number(x) > 0 ? '+' : '') + Number(x).toFixed(1);
     case 'num': return Math.abs(x) >= 100 ? Number(x).toFixed(0) : Math.abs(x) >= 10 ? Number(x).toFixed(1) : Number(x).toFixed(2).replace(/0$/, '');
     default: return String(x);
   }
@@ -816,7 +830,7 @@ function openDrawer(id) {
   const tags = el('p'); for (const role of v(r, 'Roles').split(', ').filter(Boolean)) tags.append(el('span', 'chip ' + role.split(' ')[0].toLowerCase(), role));
   tags.append(document.createTextNode(' Pool: ')); tags.append(poolSeg(id, v(r, 'Name'), v(r, 'Pool'))); drawer.append(tags);
   const sec = (title, node) => { const d = el('section', 'dsec'); d.append(el('h4', null, title), node); drawer.append(d); };
-  sec('Projections', kv(r, ['CalPts', 'ProjPts', 'SleeperPts', 'FantasyProsPts', 'EspnPts', 'PropPts', 'SrcSpread', 'Per $1K', 'Floor', 'CeilM', 'Hit3x%', 'Boom%', 'Bust%']));
+  sec('Projections', kv(r, ['CalPts', 'ProjPts', 'SleeperPts', 'FantasyProsPts', 'EspnPts', 'PropPts', 'SrcSpread', 'vs Price', 'ValAdj', 'Per $1K', 'Floor', 'CeilM', 'Hit3x%', 'Boom%', 'Bust%']));
   sec('Ownership', kv(r, ['CashOwn', 'GppOwn', 'OurOwn', 'Own%', 'Leverage', 'Flags']));
   const log = D.log[id] || [];
   if (log.length) {

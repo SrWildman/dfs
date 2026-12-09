@@ -159,6 +159,7 @@ def test_field_color_scales_covers_every_edgeraw_decision_column_not_salary():
         "Ceiling",
         "Val",
         "ValAdj",
+        "vs Price",  # value plays (2026-12-08)
         "CeilVal",
         "Leverage",
         "GameEnv",
@@ -667,7 +668,8 @@ def test_polish_edge_colours_every_scaled_column_with_whole_column_rules_not_per
     edge_header = [POOL_HEADER, *EDGE_SHEET_ORDER]
     matched = [name for name in edge_header if name in FIELD_COLOR_SCALES]
     # nothing is skipped on EdgeRaw (20 + five usage metrics + five Edge Finder + the 13 opportunity columns)
-    assert len(matched) == 33 + len(OPPORTUNITY_SCALED)  # +3: GppOwn / CashOwn / OurOwn (Plan N item 16)
+    # +3: GppOwn / CashOwn / OurOwn (Plan N item 16); +1: vs Price (2026-12-08)
+    assert len(matched) == 34 + len(OPPORTUNITY_SCALED)
 
     client = FakeEdgeClient()
     polish_edge(client, "EdgeRaw")
@@ -675,7 +677,8 @@ def test_polish_edge_colours_every_scaled_column_with_whole_column_rules_not_per
     # The 15 within-position/0-100 columns (8 + five usage metrics + CalPts and xFP/G) are 26 steps each;
     # the other 15 (12 + Hit3x%, Boom%, Bust%) and the 13 opportunity columns are one gradient each.
     # Either way: whole-column rules (they follow any sort or filter), no per-position row runs.
-    assert len(client.color_scale_calls) == 18 + len(OPPORTUNITY_SCALED)  # +3 ownership models (Plan N)
+    # +3 ownership models (Plan N); +1 vs Price (2026-12-08), a diverging gradient
+    assert len(client.color_scale_calls) == 19 + len(OPPORTUNITY_SCALED)
     assert client.multi_range_color_scale_calls == []
     steps = [
         a1
@@ -729,7 +732,8 @@ def test_polish_edge_move_scales_are_diverging_at_zero():
     # ImpliedMove, TotMove, SpdMove and Leverage (CeilPct - OwnPct, centred on 0). Spread is
     # a monotonic "lower is better" reading, so it is reversed, not diverging-at-zero.
     # (+ `PriceGap` and `xFP trend`, signed and white at zero: the opportunity per dollar columns)
-    assert len(diverging) == 6
+    # (+ `vs Price`, points over or under his price, 2026-12-08)
+    assert len(diverging) == 7
 
 
 def test_polish_edge_own_pct_midpoint_is_the_chalk_threshold_not_the_median():

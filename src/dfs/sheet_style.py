@@ -409,6 +409,8 @@ FIELD_FORMATS = {
     # now, not a raw points residual -- same one-decimal format as
     # CeilPct/GameEnv, its fellow 0-100 scores, not Val/CeilVal's 0.00.
     "ValAdj": _num("0.0"),
+    # Value plays (2026-12-08): points over (or under) what his salary buys, signed like PriceGap.
+    "vs Price": _num("+0.0;-0.0;0.0"),
     "CeilVal": _num("0.00"),
     # Phase 6, Part 2: EdgeRaw's own ProjOwn and the other three tabs'
     # native Rstr% are unified into one shared "Own%" name -- previously
@@ -725,6 +727,7 @@ EDGE_WIDTHS = {
     # header itself -- not in a totals row like Val, no extra padding
     # needed for that.
     "ValAdj": 72,
+    "vs Price": 72,  # value plays (2026-12-08): "+12.3" under an 8-character header
     "CeilVal": 68,
     "CeilPct": 85,
     "Leverage": 92,

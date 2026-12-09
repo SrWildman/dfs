@@ -79,6 +79,40 @@ ValAdj        = VAL_ADJ_PROJECTION_WEIGHT * PtsPct_pos
               + (1 - VAL_ADJ_PROJECTION_WEIGHT) * EdgePct_pos              (derived._val_adj_blend)
 ```
 
+**On CalPts since 2026-12-08 (V1, `research/registry.toml`).** The base
+frame computes the lines above on TFFB's `ProjPts`; once the Edge Finder
+has `CalPts`, `derived.rebase_val_adj` recomputes the same blend with
+`CalPts` in place of `ProjPts` (`derived.val_adj`), the same scale and the
+same pool (still the top N by `ProjPts`). A player with no `CalPts` uses
+his `ProjPts`. EdgeRaw is re-sorted by the new `ValAdj`. `[projection]
+val_adj_on_calpts = false` keeps both on `ProjPts`. The CalPts residual
+step (off by default) still reads the base frame's ValAdj, the one it was
+fitted on.
+
+```
+vs Price      = CalPts - E[CalPts | Salary, Position],
+                the same pool-scoped line as `residual` above, refit on CalPts,
+                in points, one decimal                                       (derived.vs_price)
+```
+
+`vs Price` is "who is good at his salary" in points: +3.1 means CalPts
+says he scores 3.1 more than what his salary buys at his position on
+this slate. It is the `EdgePct_pos` input before its percentile.
+
+**What V1 measured** (Weeks 2-13 except 10, which has no scored file;
+n = 2,409 rosterable players; CalPts walk-forward). Beat-price = DK points
+minus a pooled within-position line of points on salary. Mean
+within-position rank correlation with it: ValAdj on CalPts +0.183, the old
+ValAdj +0.147 (+0.037 by week, SE 0.009, ahead in 11 of 11 weeks; the bar
+was 2 SE), `vs Price` +0.228 (+0.081, 8.1 SE), CalPts per $1K +0.160.
+Top 3 per position per week: new +1.82 vs old +1.90 beat-price (-0.08,
+SE 0.46: a wash); top 2: +2.29 vs +2.25. The cheap top 8 ($6,000 or less)
+by `vs Price`: +3.86, 51% hit 3x, against +2.71 / 42% for the old ValAdj.
+By position the gain is QB, RB and DST; WR and TE barely move (and at WR
+the new ValAdj's top 3 beat their price by less than the old one's, -0.83
+vs +2.06, n = 33). The report: `python -m dfs.research.value_plays --write`
+(`docs/research/value/`, gitignored).
+
 `VAL_ADJ_PROJECTION_WEIGHT = 0.5`, a named module constant in
 `derived.py` rather than a literal -- Sam may want to shift it toward
 projection later without a code review to find the number.

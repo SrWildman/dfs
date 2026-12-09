@@ -320,8 +320,8 @@ def _small_slate_results(season: int) -> list[StageResult]:
 
 def _model_use_results(season: int, week: int) -> list[StageResult]:
     """One more result after the four scorecards: one line per change that is switched on (the CashOwn
-    double-up field, the CalPts residual step), each against the old way (`model_use`). Main slate only: both
-    are fitted on its weeks. Nothing here switches anything off."""
+    double-up field, the CalPts residual step, ValAdj on CalPts), each against the old way (`model_use`). Main
+    slate only: each is fitted on its weeks. Nothing here switches anything off."""
     from dfs import model_use, slate
 
     if not slate.is_main():

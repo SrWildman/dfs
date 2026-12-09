@@ -101,6 +101,7 @@ from dfs.derived import (
     GAME_LABEL,
     MOVEMENT_LABEL,
     USAGE_LABEL,
+    VS_PRICE,
     WEATHER_LABEL,
 )
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
@@ -135,6 +136,10 @@ IDENTITY = ["Name", "Pos.", "Team", "Opp."]
 # `Bust%` (2026-10-17): moved out of `CEILING_DETAIL` to sit right after `Boom%`, its mirror image.
 # Shadow projections (2026-10-17): `EspnPts` and `PropPts` right after `CalPts`, on all three tabs, linked
 # like `CalPts`. Context only until Model Check has 3 scored weeks of them (`derived.EDGE_SOURCE_COLUMNS`).
+# Value plays (2026-12-08): `vs Price` (`derived.VS_PRICE`, CalPts minus what his salary buys) right before
+# `Val`, linked. Not after `ValAdj`: Lineups' simulator scoreboard is the run `Val, ValAdj, Hit3x%, Boom%`
+# (`sheet_lineup_sim.SIM_SLOT_HEADERS`), and on Player Pool's fold (`Val` hidden) it still reads CalPts,
+# vs Price, ValAdj.
 DECISION = [
     "DK Sal",
     "Pts",
@@ -142,6 +147,7 @@ DECISION = [
     "CalPts",
     "EspnPts",
     "PropPts",
+    VS_PRICE,
     "Val",
     "ValAdj",
     "Hit3x%",
@@ -260,6 +266,7 @@ LINKED_COLUMNS = [
     "CalPts",
     "EspnPts",
     "PropPts",
+    VS_PRICE,
     "ValAdj",
     "Hit3x%",
     "Boom%",

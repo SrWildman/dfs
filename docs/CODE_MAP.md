@@ -260,12 +260,17 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   built from `CashOwn`"). The CalPts residual step: `calibration.fit_residual` / `apply_residual` / `term_flags` / `Residual`,
   `calpts_for_week(residual_signals=...)`, the flags `results_signals.attach_signal_flags` (training weeks) and `live_flags` (a live slate),
   `edge_finder._moved_players`, `[calibration] residual_signals` (default none), the backtest flag `calpts_flag.py` (`calpts_residual =
-  "fade,matchup"`); `docs/CALCULATIONS.md` "The residual step". Close-report lines: `model_use.py`. Tests: `tests/test_cash_own_field.py`,
-  `tests/test_calpts_residual.py`, `tests/test_model_use.py`.
+  "fade,matchup"`); `docs/CALCULATIONS.md` "The residual step". ValAdj and `vs Price` on CalPts (V1, 2026-12-08):
+  `derived.val_adj` / `vs_price` / `rebase_val_adj` / `VS_PRICE`, called from `edge_finder._enrich` while `[projection]
+  val_adj_on_calpts` (`edge_finder.val_adj_on_calpts`); the study `research/value_plays.py` (`python -m dfs.research.value_plays
+  [--write]`, report in `docs/research/value/`, gitignored); the page's Value role `week_plays.VALUE_BAND` / `value_key`.
+  Close-report lines: `model_use.py` (`valadj_gains`, `valadj_per_week`). Tests: `tests/test_cash_own_field.py`,
+  `tests/test_calpts_residual.py`, `tests/test_model_use.py`, `tests/test_value_plays.py`.
 - `dfs week close --research [--monthly]` / `dfs research close-report [--week N] [--only scorecards,refresh,stacks,calls,calls_flashback] [--monthly] [--deadline MIN]` -- Monday
   on autopilot (`close_research.py`; blueprint Phase D): **every week the weekly set**, `close_research.WEEKLY` = the `scorecards` stage
   (the four scorecards, `week_review.scorecard_inputs`: no builder, a minute or two, and `model_use.close_lines`: one line per
-  change in use, each against the old way, "CashOwn field: line error 3.1 vs 4.4 (TFFB), 11 wks" / "CalPts residual (...): +0.3 pts/wk vs
+  change in use, each against the old way, "CashOwn field: line error 3.1 vs 4.4 (TFFB), 11 wks" / "ValAdj (CalPts) vs old: rank corr
+  +0.037, 11 wks" / "CalPts residual (...): +0.3 pts/wk vs
   plain, 11 wks", and a line says so when a change has not beaten the old way over its last four weeks: it never switches anything off); **the monthly set** (`MONTHLY` = the four stages
   below) runs after it, under what is left of the same deadline, on the first close of a calendar month (`first_close_of_month`: the
   Monday after the week's Sunday; Weeks 4, 8, 13 and 17 in 2026) or with `--monthly`. The stages run as child processes (each with a log under

@@ -85,6 +85,7 @@ SECTIONS: list[tuple[str, list[Row]]] = [
             Row("Ceil (model)", "CeilM"),
             Row("Val", "Val"),
             Row("ValAdj", "ValAdj"),
+            Row("vs Price", "vs Price"),
         ],
     ),
     (

@@ -251,6 +251,10 @@ class ProjectionConfig(BaseModel):
     # `shadow_min_weeks` scored weeks; see `calibration.ShadowPolicy`.
     shadow_sources: list[str] = list(SHADOW_SOURCES_DEFAULT)
     shadow_min_weeks: int = Field(SHADOW_MIN_WEEKS_DEFAULT, ge=1)
+    # V1 (2026-12-08): ValAdj and vs Price on CalPts (the same blend on TFFB's ProjPts when false). On by
+    # default: it ranked who beats his price better in 11 of 11 weeks; the close report's "Models in use"
+    # line keeps it honest, and switching it off is Sam's call.
+    val_adj_on_calpts: bool = True
 
 
 class OddsApiConfig(BaseModel):
