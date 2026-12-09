@@ -3,7 +3,8 @@
 
 `enrich(frame, ctx)` takes the edge frame (`derived.build_edge_frame`'s output) and returns it with the
 Edge Finder columns filled: `CalPts`, `Hit3x%`, `Boom%`, `Bust%`, `Floor`, `CeilM`, `xFP/G`, `Edge` and the
-two hidden percentile helpers. It also writes the signals archive (`data/signals/`) and the tab's source
+two hidden percentile helpers, and moves `ValAdj` and `vs Price` onto CalPts (`derived.rebase_val_adj`,
+`[projection] val_adj_on_calpts`). It also writes the signals archive (`data/signals/`) and the tab's source
 tables (`data/current/edge_finder/`).
 
 **Fail soft, column by column.** Each input is optional: no results history means `CalPts` is AggPts (Week
@@ -51,6 +52,7 @@ from dfs.derived import (
     SOURCE_PTS_COLUMNS,
     _rosterable_pool_mask,
     attach_edge_finder_columns,
+    rebase_val_adj,
 )
 from dfs.kickoff import format_et, kickoff_utc, parse_kickoff
 from dfs.log import get_logger
@@ -232,10 +234,26 @@ def _enrich(
     except Exception as e:  # noqa: BLE001 - these columns must never fail the Edge Finder
         log.warning("Opportunity and per-player columns skipped: %s", e)
 
+    if val_adj_on_calpts():  # ValAdj and vs Price on CalPts (V1); the base frame's stand on any failure
+        try:
+            enriched = rebase_val_adj(enriched)
+        except Exception as e:  # noqa: BLE001 - the base ValAdj stays
+            log.warning("ValAdj on CalPts skipped (kept on ProjPts): %s", e)
+
     if write:
         _write_outputs(output, ctx, now, fitted, data, df, notes, join, enriched, proj_snaps, shown)
         _save_r6_features(r6_features, ctx)
     return enriched
+
+
+def val_adj_on_calpts() -> bool:
+    """`[projection] val_adj_on_calpts` (default on); on with no usable config (tests, a fresh checkout)."""
+    from dfs.config import ConfigError, load_config
+
+    try:
+        return bool(load_config().projection.val_adj_on_calpts)
+    except (ConfigError, AttributeError):
+        return True
 
 
 def _moved_players(

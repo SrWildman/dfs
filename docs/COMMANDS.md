@@ -792,7 +792,7 @@ Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, Pt
 
 ### `dfs setup pool-columns`
 
-Show only the Player Pool columns you build from (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. GppOwn and CashOwn show once they are linked onto the tab (it says so while they are not). Display only: nothing moves, is renamed or is deleted. Safe to re-run; it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
+Show only the Player Pool columns you build from (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. GppOwn and CashOwn show once they are linked onto the tab (it says so while they are not). Display only: nothing moves, is renamed or is deleted. Safe to re-run; it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
 
 | Option | What it does |
 |---|---|

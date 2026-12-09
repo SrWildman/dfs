@@ -33,6 +33,7 @@ def test_the_sheet_order_is_a_permutation_of_the_append_only_frame_order():
         *derived.FIELD_OWN_COLUMNS,
         *derived.ONE_PLACE_COLUMNS,
         *derived.EDGE_ONLY_LABELS,
+        derived.VS_PRICE,
     ]
     assert EDGE_COLUMNS[-len(appended) :] == appended  # still append-only
 
@@ -56,7 +57,8 @@ def test_the_designed_order_pool_name_spine_then_zones_then_hidden_helpers():
     assert spine[:6] == ["Name", "Position", "Team", "Opp", "Salary", "ProjPts"]
     assert (
         spine.index("CalPts") == spine.index("AggPts") + 1
-        and spine.index("Hit3x%") == spine.index("ValAdj") + 1
+        and spine.index(derived.VS_PRICE) == spine.index("ValAdj") + 1  # value plays (2026-12-08)
+        and spine.index("Hit3x%") == spine.index(derived.VS_PRICE) + 1
     )
     assert spine[-4:] == ["Own%", "Avail", "Flags", "Edge"][-4:] or spine[-1] == "Edge"
     assert edge_sheet_letter("Name") == "B" and EDGE_DATA_OFFSET == 1  # Pool is column A

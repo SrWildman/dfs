@@ -94,3 +94,6 @@ docs/research/plays/
 
 # The late-news studies read from the news change log (`data/news/changes.csv`): personal output.
 docs/research/news/
+
+# The value-plays study (`python -m dfs.research.value_plays --write`, registry V1): personal output.
+docs/research/value/

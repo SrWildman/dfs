@@ -7,7 +7,9 @@ renders what these functions return.
 
 **Plays** answer "who are the right plays this week?", by position, five each:
 
-- *Best projected value*: `CalPts` per $1K, `CalPts` the tiebreak.
+- *Best projected value* (the cheap plays): the players at `VALUE_BAND` or less, by `vs Price` (CalPts minus
+  what his salary buys at his position; V1, research/registry.toml), `CalPts` the tiebreak. An `edge.csv`
+  from before `vs Price` existed falls back to `CalPts` per $1K.
 - *Cash core* (Plan N item 11, Sam 2026-11-05): among the players in the top half of the position on
   `CalPts`, the best `Floor` per $1K, at most `CASH_CORE_CAP` per position (4 QB / TE / DST, 8 RB / WR); plus
   every player predicted in 30%+ of double-up lineups (`CashOwn`), even outside the caps, marked *chalk
@@ -30,12 +32,13 @@ import re
 from dataclasses import dataclass, field
 
 from dfs import kickoff, small_slate
-from dfs.derived import VAL_ADJ_ROSTERABLE_TOP_N
+from dfs.derived import VAL_ADJ_ROSTERABLE_TOP_N, VS_PRICE
 
 POSITIONS = ("QB", "RB", "WR", "TE", "DST")
 PER_POSITION = 5
 UNPLAYABLE = {"OUT", "IR", "D"}  # DraftKings' status: out, injured reserve, doubtful
 CHALK = 0.30  # 30%+ of the double-up field: "play or fade on purpose"
+VALUE_BAND = 6000  # the Value list's salary band: V1 measured its cheap list at $6,000 or less
 CASH_CORE_CAP = {"QB": 4, "RB": 8, "WR": 8, "TE": 4, "DST": 4}  # Sam, 2026-11-05 (Plan N item 11)
 CASH_CORE_RULE = (
     "Cash core: among the top half of the position on CalPts, the best Floor per $1K, at most 4 QB / TE / "
@@ -113,6 +116,18 @@ def rosterable(rows: list[dict]) -> list[dict]:
         at.sort(key=lambda r: -(num(r.get("ProjPts")) or num(r.get("CalPts")) or 0.0))
         out += [r for r in at[: VAL_ADJ_ROSTERABLE_TOP_N[pos]] if avail(r) not in UNPLAYABLE]
     return out
+
+
+def vs_price(row: dict) -> float | None:
+    """`vs Price`: CalPts minus what his salary buys at his position (`derived.vs_price`); None when blank."""
+    return num(row.get(VS_PRICE))
+
+
+def value_key(rows: list[dict]):  # noqa: ANN201 - a sort key over edge rows
+    """The Value list's order: `vs Price` (CalPts the tiebreak), or `CalPts` per $1K when no row has one."""
+    if any(vs_price(r) is not None for r in rows):
+        return lambda r: (-(vs_price(r) if vs_price(r) is not None else -1e9), -(num(r.get("CalPts")) or 0.0))
+    return lambda r: (-(value_per_k(r) or 0.0), -(num(r.get("CalPts")) or 0.0))
 
 
 def value_per_k(row: dict) -> float | None:
@@ -232,8 +247,11 @@ def why_line(row: dict, kind: str) -> str:
             else "his carry share has been falling"
         )
     elif kind == "value":
-        value = value_per_k(row)
-        if value is not None:
+        value, edge = value_per_k(row), vs_price(row)
+        if edge is not None:
+            per_k = f" ({value:.1f} per $1K)" if value is not None else ""
+            parts.append(f"{edge:+.1f} pts against his price{per_k}")
+        elif value is not None:
             parts.append(f"{value:.1f} points per $1K")
     # usage (last five games played)
     snap, tgt, car = num(row.get("Snap% L5")), num(row.get("Tgt L5")), num(row.get("Car L5"))
@@ -388,7 +406,8 @@ def plays(
         at = [r for r in rows if r.get("Position") == pos]
         if not at:
             continue
-        by_value = _top(at, lambda r: (-(value_per_k(r) or 0.0), -(num(r.get("CalPts")) or 0.0)), per)
+        band = [r for r in at if salary(r) <= VALUE_BAND]
+        by_value = _top(band, value_key(band), per)
         value[pos] = [make_play(r, "value", pool=pool, chalk=cut) for r in by_value]
         cash[pos] = []
         for r, chalk_core in cash_core_guess(at, pos, per=per, chalk=cut):

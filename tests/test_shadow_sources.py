@@ -14,7 +14,9 @@ def test_the_shadow_columns_sit_in_the_sources_group_on_the_tab_and_are_appended
     start = order.index("SRC") + 1
     assert order[start : start + 4] == ["SleeperPts", "FantasyProsPts", "EspnPts", "PropPts"]
     assert order.index("Edge") < order.index("SRC") and order.index("Val") < order.index("SRC")
-    after = len(derived.FIELD_OWN_COLUMNS) + len(derived.ONE_PLACE_COLUMNS) + len(derived.EDGE_ONLY_LABELS)
+    after = (
+        len(derived.FIELD_OWN_COLUMNS) + len(derived.ONE_PLACE_COLUMNS) + len(derived.EDGE_ONLY_LABELS) + 1
+    )  # + vs Price (2026-12-08)
     shadow = derived.EDGE_COLUMNS[-2 - after : -after]
     assert shadow == ["EspnPts", "PropPts"]  # append-only: nothing earlier moved
     assert sorted(order) == sorted(derived.EDGE_COLUMNS)

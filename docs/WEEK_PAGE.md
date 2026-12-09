@@ -122,9 +122,11 @@ More view and on Everything.
   in the pool, the top 5 the data likes that are not pooled), the **decisions** (30%+ CashOwn Play / Fade, a Questionable
   star's pivot or wait, the GPP stack between the top two QBs; `week_board.decisions`), **one board** (Plan I's plays,
   `week_plays.plays`, deduped: each player once with his role chips, top 3 per role and position plus Show more; FADE↓
-  wins and sits last with its record; columns Salary, Proj, Per $1K, DU own, GPP own, Why, Pool) beside the value map,
+  wins and sits last with its record; columns Salary, Proj, Per $1K, DU own, GPP own, Why, Pool; the Value role is
+  the players at `week_plays.VALUE_BAND` ($6,000) or less by `vs Price`, its Why opening "+3.1 pts against his price",
+  value plays 2026-12-08) beside the value map,
   the leverage map (`week_charts`, inline SVG) and the slate's game cards, then the **Explorer** (`week_explorer`: every
-  priced player and every EdgeRaw column, lenses Value / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
+  priced player and every EdgeRaw column, lenses Value (sorted by `vs Price`, with ValAdj beside it) / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
   Signals / All columns, show 3/10/25/all per position or across, filters, sort, a column picker, trust chips on headers, a
   player drawer from any name; a lens naming a column EdgeRaw no longer has fails `tests/test_week_explorer.py`). Below,
   collapsed with a one-line summary each and **ordered by the day** (`week_page.DAY_ORDER`): What changed, Contest plan,

@@ -153,9 +153,10 @@ def test_already_linked_columns_positions_never_move():
     # Shadow projections (2026-10-17): `EspnPts` / `PropPts` joined LINKED_EDGE_COLUMNS (right after `CalPts`
     # on Player Pool / PlayerPoolRaw / Lineups). They were already EdgeRaw columns APPENDED after the Edge
     # Finder ones (2026-10-13), so, like those, they are not in the pinned list: nothing before them moves.
-    from dfs.derived import EDGE_FINDER_COLUMNS, EDGE_SOURCE_COLUMNS
+    # Value plays (2026-12-08): `vs Price` APPENDED to EDGE_COLUMNS (the frame's order), linked, not pinned.
+    from dfs.derived import EDGE_FINDER_COLUMNS, EDGE_SOURCE_COLUMNS, VS_PRICE
 
-    appended_names = {*EDGE_FINDER_COLUMNS, *EDGE_SOURCE_COLUMNS}
+    appended_names = {*EDGE_FINDER_COLUMNS, *EDGE_SOURCE_COLUMNS, VS_PRICE}
     appended = [c for c in LINKED_EDGE_COLUMNS if c in appended_names]
     assert appended and all(EDGE_COLUMNS.index(c) > EDGE_COLUMNS.index("NameKey") for c in appended)
     assert all(c in LINKED_EDGE_COLUMNS for c in EDGE_SOURCE_COLUMNS)
@@ -233,12 +234,14 @@ def test_edge_lookup_formula_uses_correct_range_and_column_index():
     # Every linked formula was rewritten (`dfs setup link-edge --force`) on both sheets.
     # The regroup (2026-10-22): the SRC and OWN groups (label + 4 sources, label + 3 ownership) sit
     # ahead of GAME and `EspnPts` / `PropPts` left the spine: 41st.
-    assert edge_vlookup_index("Leverage") == 41
+    # Value plays (2026-12-08): `vs Price` sits right after `ValAdj` on the tab: 42nd. Every linked formula is
+    # rewritten (`dfs setup link-edge --force`) on both sheets.
+    assert edge_vlookup_index("Leverage") == 42
     start_col = edge_sheet_letter("Name")
     end_col = edge_last_letter()
     key = resolve_name_expr("$A5", "EdgeRaw")
     assert edge_lookup_formula(5, "EdgeRaw", "Leverage") == (
-        f'=IF($A5="","",VLOOKUP({key},EdgeRaw!${start_col}:${end_col},41,false))'
+        f'=IF($A5="","",VLOOKUP({key},EdgeRaw!${start_col}:${end_col},42,false))'
     )
 
 
@@ -435,7 +438,8 @@ def test_link_edge_columns_groups_and_collapses_game_ceiling_detail_movement_and
         # (L..AL until `EspnPts` / `PropPts` joined the linked columns, 2026-10-17: two more ahead of it)
         # (N..AN until `Bust%` moved out of the Ceiling detail group to sit after `Boom%`, 2026-10-17: the
         # merged block starts one column later, its end is unchanged)
-        ("Player Pool", "O", "AN", True),
+        # (O..AN until `vs Price` joined the linked columns, 2026-12-08: one more ahead of it)
+        ("Player Pool", "P", "AO", True),
     ]
 
 

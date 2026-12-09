@@ -177,6 +177,10 @@ default = "CalPts"
 shadow_sources = ["EspnPts", "PropPts"]
 shadow_min_weeks = 3
 
+# ValAdj and vs Price (his projection minus what his salary buys at his position) on CalPts. false puts both back
+# on TFFB's ProjPts. The close report's "Models in use" line says each week whether it is still ahead.
+val_adj_on_calpts = true
+
 # Optional corrections on top of CalPts. residual_signals names the measured misses CalPts is moved by, each learned
 # only from the weeks before the one it is applied to, shrunk toward 0 by how many players it has seen and held to
 # the size it was measured at: "fade" (FADE↓ players ran about 2.4 points under CalPts), "matchup" (bottom-4

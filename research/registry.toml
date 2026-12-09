@@ -43,5 +43,6 @@ weeks = "2026 W2-W13 main slates (W1 has no earlier week for CalPts; W10 has no 
 variants_tried = 1          # the bar rises with this: 2 SE for 1, 2.5 for 2 to 5, 3 for 6 or more
 registered = 2026-12-08
 testable = "now"
-status = "open"             # nothing ships until it is read and Sam says yes
+status = "read"             # open | read | dropped
+verdict = "Cleared, read 2026-12-08: +0.037 rank corr by week (SE 0.009, 4.1 SE), ahead in 11 of 11 weeks; top 3 -0.08 pts (SE 0.46) and top 2 +0.04 (SE 0.70), a wash. vs Price +0.228 (old ValAdj +0.147). Weak spot: WR top 3 by the new ValAdj -0.83 vs +2.06 (n 33). Ships on with [projection] val_adj_on_calpts and the close report's line; Sam merges."
 report = "docs/research/value/V1_VALUE_PLAYS.md"

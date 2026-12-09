@@ -15,9 +15,10 @@ Own%, Flags, Edge, Leverage), plus two Sam added on Nov 23 when the audit's lett
 - `Issues`, the one column that says a lineup is broken ("Keep Issues visible").
 
 **Visible on Player Pool** (`POOL_VISIBLE`, December batch item 1): Pool, Name, Pos., Team, Opp., DK Sal,
-CalPts, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In. `GppOwn` and `CashOwn` are not linked onto
-Player Pool today (`derived.FIELD_OWN_COLUMNS` lives on EdgeRaw only), so they are `optional`: shown when the
-tab has them, named as absent when it does not, never a reason to stop.
+CalPts, vs Price, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In. `GppOwn` and `CashOwn` are not
+linked onto Player Pool today (`derived.FIELD_OWN_COLUMNS` lives on EdgeRaw only), and `vs Price`
+(2026-12-08) only once `dfs setup reorder-columns` has linked it, so they are `optional`: shown when the tab
+has them, named as absent when it does not, never a reason to stop.
 
 **One level of folds** (December batch item 2, "nested groups read as hidden data"): every group is depth 1.
 The zone labels (`derived.ZONE_LABELS`: GAME, CEIL, MOVE, WX, USAGE) stay visible on both tabs: each is the
@@ -73,6 +74,7 @@ POOL_VISIBLE: tuple[str, ...] = (
     "Opp.",
     "DK Sal",
     "CalPts",
+    "vs Price",
     "ValAdj",
     "Ceil",
     "Own%",
@@ -83,7 +85,8 @@ POOL_VISIBLE: tuple[str, ...] = (
     "Used",
     "In",
 )
-POOL_OPTIONAL: tuple[str, ...] = ("GppOwn", "CashOwn")  # EdgeRaw-only today: shown once linked
+# EdgeRaw-only today: shown once linked. `vs Price` (2026-12-08) is linked by `dfs setup reorder-columns`.
+POOL_OPTIONAL: tuple[str, ...] = ("GppOwn", "CashOwn", "vs Price")
 
 # One group: 0-indexed first and last column (inclusive), depth (1 = outermost), collapsed.
 Group = tuple[int, int, int, bool]

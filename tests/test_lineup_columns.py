@@ -133,10 +133,10 @@ def test_a_missing_visible_column_raises_before_anything_is_planned():
 # --- Player Pool -----------------------------------------------------------------------------------------
 
 
-def test_pool_visible_is_sams_sixteen():
+def test_pool_visible_is_sams_sixteen_plus_vs_price():
     assert POOL_VISIBLE == (
-        "Pool", "Name", "Pos.", "Team", "Opp.", "DK Sal", "CalPts", "ValAdj", "Ceil", "Own%", "GppOwn",
-        "CashOwn", "Flags", "Edge", "Used", "In",
+        "Pool", "Name", "Pos.", "Team", "Opp.", "DK Sal", "CalPts", "vs Price", "ValAdj", "Ceil", "Own%",
+        "GppOwn", "CashOwn", "Flags", "Edge", "Used", "In",
     )  # fmt: skip
 
 
@@ -160,6 +160,16 @@ def test_pool_shows_gppown_and_cashown_once_they_are_linked():
     header[at:at] = ["GppOwn", "CashOwn"]
     shown = visible_names(header, POOL)
     assert shown[shown.index("Own%") : shown.index("Own%") + 3] == ["Own%", "GppOwn", "CashOwn"]
+
+
+def test_pool_shows_vs_price_between_calpts_and_valadj_once_it_is_linked():
+    from dfs.sheet_columns import PLAYER_POOL_COLUMN_ORDER
+
+    header = list(POOL_HEADER)
+    header.insert(header.index("Val"), "vs Price")  # where the designed order puts it
+    assert PLAYER_POOL_COLUMN_ORDER.index("vs Price") + 1 == PLAYER_POOL_COLUMN_ORDER.index("Val")
+    shown = visible_names(header, POOL)
+    assert shown[shown.index("CalPts") : shown.index("CalPts") + 3] == ["CalPts", "vs Price", "ValAdj"]
 
 
 def test_pool_needs_its_required_columns():
@@ -302,10 +312,10 @@ def test_fold_player_pool_by_its_header_row_two():
     assert result.changed
     assert letters(client.groups) == POOL_FOLDS
     assert result.visible == visible_names(POOL_HEADER, POOL)
-    assert result.absent == ["GppOwn", "CashOwn"]
+    assert result.absent == ["GppOwn", "CashOwn", "vs Price"]
     lines = result.lines()
     assert lines[0] == "Player Pool: folded 11 column group(s), one level"
-    assert lines[-1] == "  not on this tab yet (shown once linked): GppOwn, CashOwn"
+    assert lines[-1] == "  not on this tab yet (shown once linked): GppOwn, CashOwn, vs Price"
     client.writes.clear()
     assert not sheet_lineup_columns.fold(client, "Player Pool", header_row=2, spec=POOL).changed
     assert client.writes == []

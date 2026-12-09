@@ -250,8 +250,9 @@ def test_the_lineups_column_order_no_longer_has_the_four_columns():
 
     assert not [h for h in LINEUPS_COLUMN_ORDER if sls.is_retired_sim_header(h)]
     assert all(h in LINEUPS_COLUMN_ORDER for h in sls.SIM_SLOT_HEADERS)
-    i = LINEUPS_COLUMN_ORDER.index("PropPts")  # the scoreboard starts right after the shadow totals
-    assert LINEUPS_COLUMN_ORDER[i + 1 : i + 5] == list(sls.SIM_SLOT_HEADERS)
+    # the shadow totals, then `vs Price` (2026-12-08), then the scoreboard
+    i = LINEUPS_COLUMN_ORDER.index("PropPts")
+    assert LINEUPS_COLUMN_ORDER[i + 1 : i + 6] == ["vs Price", *sls.SIM_SLOT_HEADERS]
 
 
 class _ScoreboardClient(FakeClient):

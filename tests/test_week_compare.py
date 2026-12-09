@@ -19,7 +19,7 @@ def test_every_measure_the_compare_tab_had_is_still_compared():
     wanted = [
         "Team", "Pos", "Salary", "Opp", "Kickoff (ET)", "Status", "Flags",
         "TFFB", "Sleeper", "FantasyPros", "ESPN", "Props", "AggPts", "CalPts",
-        "Hit3x%", "Boom%", "Bust%", "Ceil (model)", "Val", "ValAdj",
+        "Hit3x%", "Boom%", "Bust%", "Ceil (model)", "Val", "ValAdj", "vs Price",
         "Own% (TFFB)", "GppOwn (shadow)", "CashOwn (shadow)", "Leverage",
         "Snap% L5", "Targets L5", "Carries L5", "DK pts L5", "Target share", "xFP / game", "xFP last 3",
         "xFP trend", "Receiving share of xFP",
