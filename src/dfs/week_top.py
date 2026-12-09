@@ -14,7 +14,7 @@ import html
 import json
 import re
 
-from dfs import proof, week_charts, week_explorer, week_plays, week_today
+from dfs import proof, week_charts, week_explorer, week_likes, week_plays, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import add_button, caption, chip_html, how_html
@@ -218,15 +218,6 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str) -> str:
             )
             + "</p>"
         )
-    if panel.likes:
-        parts.append(
-            "<p><b>The data likes, not in your pool:</b> "
-            + ", ".join(
-                f"{pl(r.row)} <span class=dim>({e(', '.join(r.roles))})</span> {add_button(r.id, wb.kind_of(r.roles))}"
-                for r in panel.likes
-            )
-            + "</p>"
-        )
     if live and panel.start:
         names = ", ".join(f"{r.get('Name', '')} ({v})" for r, v in panel.start)
         changes = [{"id": str(r.get("Id", "")), "value": v, "was": ""} for r, v in panel.start]
@@ -246,6 +237,73 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str) -> str:
         )
     parts.append("</div></details></section>")
     return "".join(parts)
+
+
+# -- the data likes, not in your pool ------------------------------------------------------------------------
+
+LIKES_ID = "likes"
+LIKES_HOW = (
+    "The board's players (a Value, Cash core, Chalk core or Upside role) plus the three best by vs Price at "
+    "QB, RB, TE and DST, who are healthy, not a FADE↓ and not in your pool: at most three a position. The "
+    "sheet Board's Model likes is this same list. Nothing here is a pick, and it is not proven better than "
+    "your own pool."
+)
+
+
+def likes_html(likes: list[week_likes.Like], b: wb.Board) -> str:
+    """The one "data likes" list (`week_likes`): open on the Build view, each row one click from the pool (the
+    same `+ Cash` / `+ GPP` / `+ Both` buttons that write EdgeRaw's Pool cell)."""
+    head = "".join(
+        f'<th class="{cls}">{text}</th>'
+        for text, cls in (
+            ("Player", "nm"),
+            ("Salary", "n"),
+            (tip("CalPts", "Proj"), "n"),
+            ("vs Price", "n"),
+            (tip("Per $1K"), "n"),
+            (tip("DU own"), "n"),
+            ("Why", ""),
+            ("Add to your pool", ""),
+        )
+    )
+    body = []
+    for like in likes:
+        row = like.row
+        edge = like.vs_price
+        body.append(
+            f'<tr data-id="{e(like.id)}"><td class="nm">{pl(row)} <span class="dim">{e(like.pos)}</span></td>'
+            f"<td class=n>${week_plays.salary(row):,.0f}</td><td class=n>{num(row.get('CalPts')) or 0:.1f}</td>"
+            f"<td class=n>{'-' if edge is None else f'{edge:+.1f}'}</td>"
+            + value_td(wb.per_k(row), like.pos)
+            + own_td(num(row.get("CashOwn")), b.cash_pending, b.chalk)
+            + f'<td class="why"><b>{e(" · ".join(like.reasons))}</b> {e(like.why)}</td>'
+            + "<td>"
+            + "".join(add_button(like.id, kind) for kind in ("Cash", "GPP", "Both"))
+            + "</td></tr>"
+        )
+    empty = [p for p in POSITIONS if not any(like.pos == p for like in likes)]
+    left = (
+        f'<p class="note">Nothing left to add at {e(", ".join(empty))}: everyone the data likes there is in '
+        "your pool (or listed out).</p>"
+        if empty and likes
+        else ""
+    )
+    if likes:
+        table = (
+            f'<div class="scroll"><table class="board">{"<tr>" + head + "</tr>"}{"".join(body)}</table></div>'
+            + left
+        )
+    else:
+        table = '<p class="empty">Everything the data likes is already in your pool.</p>'
+    count = f"{len(likes)} not in your pool" if likes else "none left"
+    return (
+        f'<section class="card sec pool" id="{LIKES_ID}"><details class="dfold" open>'
+        f'<summary><h2>The data likes, not in your pool</h2><span class="line">{e(count)}</span></summary>'
+        f'<div class="sec-b">{how_html(LIKES_HOW)}{table}'
+        '<p class="note">The model\'s top value and cash plays and the best upside you have not added. '
+        "vs Price is CalPts minus what his salary buys (weak at TE); Per $1K greys at WR and TE.</p>"
+        "</div></details></section>"
+    )
 
 
 # -- the decisions -------------------------------------------------------------------------------------------

@@ -79,6 +79,7 @@ PLACES = {
     "decisions": "build everything",  # Phase A's cash board, the open spots, the other calls
     "digest": "build slate everything",
     "fades": "build everything",
+    "likes": "build everything",
     "pool": "build everything",
     "side-build": "build everything",  # the cash lineup card
     "side": "build lock close everything",  # This week and the drop zone

@@ -357,7 +357,12 @@ def load_edge(data_dir: Path) -> list[dict] | None:
     reads Snap% / Tgt%: a short list here left 50 of its columns blank), or None when nothing is synced.
     `EDGE_COLUMNS_USED` (always present, blank when edge.csv lacks one) is what the rest of the page reads.
     The page shows a TE's Ceiling / CeilVal widened (`derived.shown_ceiling_row`); edge.csv keeps TFFB's."""
-    rows = _read_csv(data_dir / "current" / "edge.csv")
+    return load_edge_file(data_dir / "current" / "edge.csv")
+
+
+def load_edge_file(path: Path) -> list[dict] | None:
+    """`load_edge` for one edge.csv (the sync reads a secondary slate's file the same way)."""
+    rows = _read_csv(path)
     if not rows:
         return None
     return [

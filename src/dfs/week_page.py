@@ -1770,6 +1770,7 @@ def render(
         week_charts,
         week_explorer,
         week_learn,
+        week_likes,
         week_money,
         week_saturday,
         week_shade,
@@ -1886,14 +1887,18 @@ def render(
             else ""
         )
         digest = wrap(week_saturday.digest_html(inp, board, open_=not built_any), "digest")
+        # the one data-likes list, open, right under "Chalk you're not on" (before a build, which has no chalk
+        # card, under the slate and the calls)
+        likes = wrap(week_top.likes_html(week_likes.data_likes(board, inp.edge or [], pool), board), "likes")
         saturday = (
             (
                 wrap(week_saturday.chalk_html(inp, ds=chalk_ds, live=live), "chalk")
+                + likes
                 + wrap(week_top.cash_main_html(inp, core_ds, board, live), "decisions")
                 + calls
                 + digest
                 if built_any
-                else digest + calls  # before a build the slate leads (Sam, 2026-11-17)
+                else digest + calls + likes  # before a build the slate leads (Sam, 2026-11-17)
             )
             + wrap(week_saturday.fades_html(inp, board, open_=False), "fades")
             + wrap(week_top.pool_panel_html(panel, live, source), "pool")

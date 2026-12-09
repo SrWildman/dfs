@@ -27,6 +27,7 @@ from dfs.derived import (
     EDGE_SHEET_ORDER,
     SHOOTOUT_TOTAL_THRESHOLD,
     VAL_ADJ_ROSTERABLE_TOP_N,
+    VS_PRICE,
     edge_sheet_letter,
     edge_vlookup_index,
 )
@@ -225,14 +226,14 @@ BOARD_LIKES_COLHEADER = [BOARD_POOL_HEADER, "Player", "Pos", "Team", "Why", "", 
 BOARD_LIKES_HEADER_ROW = BOARD_CHECK_LAST_ROW + 2
 BOARD_LIKES_COLHEADER_ROW = BOARD_LIKES_HEADER_ROW + 1
 BOARD_LIKES_FIRST_ROW = BOARD_LIKES_COLHEADER_ROW + 1
-BOARD_LIKES_CASH_ROWS = 6
-BOARD_LIKES_GPP_ROWS = 12
-BOARD_LIKES_ROWS = BOARD_LIKES_CASH_ROWS + BOARD_LIKES_GPP_ROWS
+BOARD_LIKES_ROWS = 18  # the block's height; the list (`week_likes.MAX_ROWS`, 15) fits in it
+BOARD_LIKES_CASH_ROWS = BOARD_LIKES_GPP_ROWS = (
+    BOARD_LIKES_ROWS  # each list may fill the block, together they may not
+)
 BOARD_LIKES_LAST_ROW = BOARD_LIKES_FIRST_ROW + BOARD_LIKES_ROWS - 1
 BOARD_LIKES_EMPTY = "Your pool already has every model favourite."
 BOARD_LIKES_FEWER = (
-    "Fewer than {total} qualify: {cash} Cash (of {cash_max}) and {gpp} GPP (of {gpp_max}); "
-    "every other favourite is in your pool."
+    "Fewer than {total} qualify: {cash} Cash and {gpp} GPP; everyone else the data likes is in your pool."
 )
 LIKES_FAVOURITE_ROWS = 200  # how far down the Edge Finder's favourites columns the formulas read
 
@@ -915,7 +916,7 @@ def build_board(
 
     _set(
         BOARD_LIKES_HEADER_ROW,
-        ["MODEL LIKES, NOT IN YOUR POOL  —  Cash and GPP favourites you have not pooled (pick Pool)"],
+        ["MODEL LIKES, NOT IN YOUR POOL  —  the Week page's list: roles and best vs Price (pick Pool)"],
     )
     _set(BOARD_LIKES_COLHEADER_ROW, BOARD_LIKES_COLHEADER)
     _set(BOARD_LIKES_COLHEADER_ROW, [BOARD_ID_HEADER], start_col=BOARD_ID_COL_INDEX)
@@ -923,7 +924,7 @@ def build_board(
     edge_pool = (
         f"{_q(edge_tab)}!${POOL_COLUMN}$2:${POOL_COLUMN}"  # EdgeRaw's typed Pool column (not a frame column)
     )
-    edge_hit, edge_boom = _rng(edge_tab, "Hit3x%"), _rng(edge_tab, "Boom%")
+    edge_cal, edge_vs, edge_boom = _rng(edge_tab, "CalPts"), _rng(edge_tab, VS_PRICE), _rng(edge_tab, "Boom%")
     fav_cash = _favourites_range(eft.FAVOURITE_CASH_COL)
     fav_gpp = _favourites_range(eft.FAVOURITE_GPP_COL)
     first, last = BOARD_LIKES_FIRST_ROW, BOARD_LIKES_LAST_ROW
@@ -941,16 +942,14 @@ def build_board(
     spill = (
         f"=IFERROR(LET(c,{cash},g,{gpp},ids,VSTACK(c,g),"
         f'kinds,VSTACK(ARRAYFORMULA(IF(LEN(c),"Cash","")),ARRAYFORMULA(IF(LEN(g),"GPP",""))),'
-        f'FILTER(HSTACK(ids,kinds),ids<>"")),"")'
+        f'ARRAY_CONSTRAIN(FILTER(HSTACK(ids,kinds),ids<>""),{BOARD_LIKES_ROWS},2)),"")'
     )
     _set(first, [spill], start_col=BOARD_ID_COL_INDEX)
     kinds = f"${kind_col}${first}:${kind_col}${last}"
     fewer = BOARD_LIKES_FEWER.format(
         total=BOARD_LIKES_ROWS,
         cash=f'"&COUNTIF({kinds},"Cash")&"',
-        cash_max=BOARD_LIKES_CASH_ROWS,
         gpp=f'"&COUNTIF({kinds},"GPP")&"',
-        gpp_max=BOARD_LIKES_GPP_ROWS,
     )
     for i in range(BOARD_LIKES_ROWS):
         row = first + i
@@ -968,7 +967,8 @@ def build_board(
         player = f'=IF({id_ref}="",{note},IFERROR({_pick(name)},""))'
         why = (
             f'IF(${kind_col}{row}="Cash",'
-            f'IFERROR("Cash add  ·  "&TEXT({_pick(edge_hit)},"0")&"% to reach 3x salary",""),'
+            f'IFERROR("Cash  ·  "&TEXT({_pick(edge_cal)},"0.0")&" pts, "'
+            f'&TEXT({_pick(edge_vs)},"+0.0;-0.0")&" vs price",""),'
             f'IFERROR("GPP  ·  "&TEXT({_pick(edge_boom)},"0")&"% to reach 4x salary",""))'
         )
         _set(

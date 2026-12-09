@@ -1266,7 +1266,7 @@ def test_top_plays_is_the_first_section_with_one_line_under_the_title_and_a_cash
     first = layout.section_rows[0]
     assert layout.rows[first - 1][0] == "TOP PLAYS"
     what = layout.rows[first][eft.DETAIL_INDEX]
-    assert what == "The model's best plays this week. Pool them here; the detail is below."
+    assert what.startswith("The GPP view:") and "Not proven" in what  # usability audit, fix 3
     subs = [str(layout.rows[r - 1][0]) for r in layout.subheader_rows if r < layout.section_rows[1]]
     assert subs[0].startswith("CASH") and subs[1].startswith("GPP")
     cash_header, gpp_header = [h for h in layout.header_rows if h < layout.section_rows[1]]
@@ -1363,25 +1363,17 @@ def test_top_plays_says_so_when_nobody_qualifies_and_the_empty_state_still_lists
 
 
 @pytest.mark.slow
-def test_the_favourites_are_the_cash_adds_by_hit3x_and_the_gpp_adds_and_leverage_by_boom_best_first():
-    layout = eft.build_layout(_inputs(_cash_and_gpp_edge()))
-    assert layout.favourites_cash and layout.favourites_gpp
-    edge = _cash_and_gpp_edge().set_index("Id")
-    hit = [edge.loc[i, "Hit3x%"] for i in layout.favourites_cash]
-    boom = [edge.loc[i, "Boom%"] for i in layout.favourites_gpp]
-    assert hit == sorted(hit, reverse=True) and boom == sorted(boom, reverse=True)
-    # every Cash add in the Top plays is a favourite
-    top_cash_ids = {
-        layout.rows[r - 1][_col(eft.ID_COL)]
-        for r in _top_rows(layout)
-        if layout.rows[r - 1][_col(eft.DO_COL)] != eft.NEXT_UP_VERB
-    }
-    assert top_cash_ids <= set(layout.favourites_cash) | set(layout.favourites_gpp)
+def test_the_favourites_are_the_page_data_likes_list_the_sync_hands_in():
+    """The sheet Board's Model likes is the page's one list (`week_likes`): the layout writes the ids the sync
+    computed (`Inputs.likes`, Cash then GPP) into the hidden favourites columns, in that order."""
+    layout = eft.build_layout(_inputs(_cash_and_gpp_edge(), likes=(["c1", "c2"], ["g1"])))
+    assert layout.favourites_cash == ["c1", "c2"] and layout.favourites_gpp == ["g1"]
+    assert eft.build_layout(_inputs(_cash_and_gpp_edge())).favourites_cash == []  # nothing computed: empty
 
 
 @pytest.mark.slow
 def test_the_writer_puts_the_favourites_in_two_hidden_columns_with_a_label_in_row_one():
-    layout = eft.build_layout(_inputs(_cash_and_gpp_edge()))
+    layout = eft.build_layout(_inputs(_cash_and_gpp_edge(), likes=(["c1", "c2"], ["g1"])))
     rows = writer.tab_rows(layout, "EdgeRaw")
     cash_col, gpp_col = eft.FAVOURITE_CASH_INDEX, eft.FAVOURITE_GPP_INDEX
     assert rows[0][cash_col] == eft.FAVOURITE_CASH_LABEL and rows[0][gpp_col] == eft.FAVOURITE_GPP_LABEL

@@ -221,9 +221,10 @@ R6_SIGNAL_COLUMNS = ["Read", "CalPts", "ProjPts"]
 
 MEANINGS = {
     "TOP PLAYS": (
-        "The model's best plays this week. Pool them here; the detail is below.  ·  Do: pool the 'Cash add', "
-        "'GPP add' and 'GPP leverage' rows. A grey row is a 'Next up' (filler, not a pick) or thin evidence "
-        "(under 3 games, or a '?' Proj chip)."
+        "The GPP view: the best plays by Hit3x% (cash) and Boom% (GPP), the source of the GPP darts. Not "
+        "proven better than your own pool. The pool list is the Week page's \"data likes\" (the Board's "
+        "Model likes shows it too).  ·  Do: pool the 'GPP add' and 'GPP leverage' rows you want. A grey "
+        "row is a 'Next up' (filler, not a pick) or thin evidence (under 3 games, or a '?' Proj chip)."
     ),
     "CASH CORE": (
         "Players most likely to score 3× their salary, the pace that usually cashes.  ·  Do: pool the "
@@ -307,6 +308,8 @@ class Inputs:
     calibration: calibration.Calibration | None = None
     r6: R6View | None = None
     history: dict[str, tuple[float, int]] = field(default_factory=dict)
+    # The page's "data likes" list as DraftKings ids, Cash (Cash and Both) then GPP (`week_likes.sheet_ids`)
+    likes: tuple[list[str], list[str]] = field(default_factory=lambda: ([], []))
     price_gap_record: str = ""  # Model Check's one-line record of the PRICE GAP signal (blank until saved)
 
 
@@ -458,7 +461,26 @@ def load_inputs(*, scored: pd.DataFrame | None = None, season: int | None = None
         calibration=fitted,
         r6=load_r6(edge, players),
         history=history,
+        likes=_likes_ids(status.get("season"), status.get("week")),
     )
+
+
+def _likes_ids(season, week) -> tuple[list[str], list[str]]:  # noqa: ANN001
+    """The page's one "data likes" list (`week_likes`) as the two id lists the sheet Board reads, from the
+    same edge.csv and the same real cash core the page uses; empty (with a warning) when it cannot be made."""
+    from dfs import week_board, week_inputs, week_likes
+
+    try:
+        rows = week_inputs.load_edge_file(store.current_dir() / "edge.csv") or []
+        built = week_inputs.load_input("cash_core", season, week) if season and week else None
+        core = {str(c.get("name")) for c in (built or {}).get("core") or [] if not c.get("faded")}
+        board = week_board.board_of(rows, {}, core)
+        return week_likes.sheet_ids(week_likes.data_likes(board, rows, {}))
+    except Exception as err:  # noqa: BLE001 - a sync side effect: warn, the tab still writes
+        import warnings
+
+        warnings.warn(f"the Board's model likes list was not written: {err}", stacklevel=2)
+        return [], []
 
 
 def _price_gap_record(season) -> str:  # noqa: ANN001
@@ -1166,7 +1188,7 @@ def build_layout(inputs: Inputs | None, *, edge_tab_name: str = "EdgeRaw") -> La
         b.text_row(line, b.layout.status_rows, label=label, detail=line)
 
     _top_plays_section(b, edge, published)
-    b.layout.favourites_cash, b.layout.favourites_gpp = favourites(b, edge, published)
+    b.layout.favourites_cash, b.layout.favourites_gpp = inputs.likes
     _cash_section(b, edge, inputs)
     _gpp_section(b, edge, published)
     _leverage_section(b, edge, published)
@@ -1371,7 +1393,9 @@ def _top_plays_section(b: _Builder, edge: pd.DataFrame, published: bool) -> None
     """TOP PLAYS: the model's best plays at a glance, above the detail. Cash block (Cash add rows), then GPP
     block (GPP add and GPP leverage rows, with Lev). Each position's run is its own colour block, so a column
     is still compared with the same position's players (`Layout.break_rows`)."""
-    b.begin_section("TOP PLAYS  —  the model's best plays this week")
+    b.begin_section(
+        "TOP PLAYS  —  the GPP view: best Hit3x% and Boom%, not proven (pool from the Board's Model likes)"
+    )
     b.sub("CASH  —  Cash add = the model's pick; greyed Next up = best Hit3x% left, to fill the list")
     b.header(TOP_CASH_COLUMNS)
     cash = top_cash_picks(b, edge)
@@ -1397,26 +1421,6 @@ def _top_plays_section(b: _Builder, edge: pd.DataFrame, published: bool) -> None
             b.layout.break_rows.append(row)
         last_pos = pos
     b.end_section()
-
-
-def favourites(b: _Builder, edge: pd.DataFrame, published: bool) -> tuple[list, list]:
-    """The model's favourites as DraftKings ids in rank order: the Cash adds by `Hit3x%` and the GPP adds and
-    leverage plays by `Boom%`, across positions (no per-position cap). The Board lists the unpooled ones and
-    the "Consider" highlight marks them."""
-    parts, medians = _cash_context(edge)
-    cash = []
-    for pos in POSITIONS:
-        for rank, (_, r) in enumerate(parts[pos].head(MAX_PER_POSITION).iterrows(), start=1):
-            if final_verb(b, _cash_row(b, pos, rank, r, medians)).startswith("Cash add"):
-                cash.append((float(r["Hit3x%"]), r["Id"]))
-    gparts, cuts = _gpp_context(edge)
-    gpp = []
-    for pos in POSITIONS:
-        for _, r in gparts[pos].iterrows():
-            if final_verb(b, _gpp_row(b, pos, r, cuts, published)).startswith(("GPP add", "GPP leverage")):
-                gpp.append((float(r["Boom%"]), r["Id"]))
-    ranked = lambda pairs: [i for _, i in sorted(pairs, key=lambda t: -t[0])]  # noqa: E731
-    return ranked(cash), ranked(gpp)
 
 
 def _leverage_section(b: _Builder, edge: pd.DataFrame, published: bool) -> None:
