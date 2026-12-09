@@ -275,7 +275,12 @@ def _check_edge_header(
                 "edgeraw-header",
                 f"{edge_tab!r} header does not match [Pool, *EDGE_SHEET_ORDER].\n"
                 f"    expected: {expected}\n"
-                f"    actual:   {header[: len(expected)]}",
+                f"    actual:   {header[: len(expected)]}"
+                + (
+                    "\n    (only the trailing column(s) are missing: `dfs setup polish` or a sync adds them)"
+                    if sheet_edge_header.missing_trailing(header, expected)
+                    else ""
+                ),
             )
         ]
     return []
