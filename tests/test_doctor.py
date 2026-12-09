@@ -10,7 +10,7 @@ from dfs.config import Config
 from dfs.derived import ALL_PCT_COLUMNS, EDGE_COLUMNS, EDGE_SHEET_ORDER
 from dfs.doctor import run_doctor
 from dfs.lineups import DK_UPLOAD_HEADER, DK_UPLOAD_SHEET_HEADER
-from dfs.sheet_columns import INTERNAL, LINEUPS_COLUMN_ORDER
+from dfs.sheet_columns import INTERNAL, LINEUPS_COLUMN_ORDER, PLAYER_POOL_RAW_COLUMN_ORDER
 from dfs.sheet_formula_ranges import DKSALCLEAN_TAB, RESULTS_FORMULA_HEADERS, formula_ranges
 from dfs.sheet_instructions import INSTRUCTIONS_LAST_ROW, INSTRUCTIONS_TAB, render_instructions_grid
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
@@ -1143,3 +1143,32 @@ def test_soscomb_is_read_from_its_own_first_formula_row():
     client = FakeDoctorClient(tabs, formulas={(sll.SOS_COMB, "A3:G3"): legacy})
     (issue,) = doctor._check_literal_lookups(client, set(tabs), tabs)
     assert "'SoSComb' QB, RB, WR, TE, DST" in issue.detail
+
+
+def test_run_doctor_flags_a_native_lookup_that_reads_the_wrong_raw_column():
+    """2026-12-09: the code's PlayerPoolRaw order had `vs Price`, the sheet's header did not, so every native
+    lookup after it read one column too far right and nobody saw it. The check compares each lookup's index
+    with the SHEET's own header, never the code's order."""
+    from dfs.sheet_native_links import NATIVE_LOOKUP_COLUMNS, native_lookup_formula
+
+    raw_header = [h for h in PLAYER_POOL_RAW_COLUMN_ORDER if h != "vs Price"]
+    tabs = {**_ALL_GOOD_TABS, PLAYER_POOL_RAW_TAB: raw_header}
+    cfg = _base_config()
+    tab = cfg.lineups.builder_tab
+    header = tabs[tab]
+    first_row = LINEUPS_NAME_BLOCKS[0][0]
+    key = (tab, f"A{first_row}:{column_letter(len(header) - 1)}{first_row}")
+
+    def grid(**kw):
+        cells = ["=X"] * len(header)
+        for name in NATIVE_LOOKUP_COLUMNS:
+            cells[header.index(name)] = native_lookup_formula(first_row, name, **kw)
+        return [cells]
+
+    def issues_for(formulas):
+        client = FakeDoctorClient(tabs=tabs, rows=_lineups_rows(), formulas={key: formulas})
+        return [i for i in run_doctor(client, cfg, title="Week 1") if i.check == "lookup-target-wrong"]
+
+    assert issues_for(grid(header=raw_header)) == []
+    (issue,) = issues_for(grid())  # the code's order: one column to the right of the sheet's
+    assert tab in issue.detail and "native-lookups --all" in issue.detail

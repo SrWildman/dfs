@@ -90,7 +90,9 @@ def test_stale_native_cells_finds_a_formula_that_is_not_todays_and_refresh_rewri
     class Sheet:
         def __init__(self):
             self.cells = {
-                (r, i): native_lookup_formula(r, n, name_col="A")
+                (r, i): native_lookup_formula(
+                    r, n, name_col="A", header=header
+                )  # the fake PlayerPoolRaw has this header
                 for r in (2, 3)
                 for i, n in enumerate(NATIVE_LOOKUP_COLUMNS, start=1)
             }
@@ -124,3 +126,68 @@ def test_stale_native_cells_finds_a_formula_that_is_not_todays_and_refresh_rewri
         assert "1 stale cell(s), first B3" in line and sheet.writes
     finally:
         links.native_lookup_tabs = links_tabs
+
+
+# --- 2026-12-09: the index comes from the sheet's own PlayerPoolRaw header, not the code's order -----------
+
+
+def _header_without_vs_price() -> list[str]:
+    """A sheet synced before `vs Price` existed: the code's order with that one column left out."""
+    return [name for name in PLAYER_POOL_RAW_COLUMN_ORDER if name != "vs Price"]
+
+
+def test_native_lookup_index_follows_the_sheets_header_when_the_code_knows_a_column_it_lacks():
+    assert "vs Price" in PLAYER_POOL_RAW_COLUMN_ORDER  # the situation this guards: code ahead of the sheet
+    raw = _header_without_vs_price()
+    for name in NATIVE_LOOKUP_COLUMNS:
+        formula = native_lookup_formula(5, name, header=raw)
+        index = raw.index(name) + 1
+        assert f"PlayerPoolRaw!$A:${column_letter(index - 1)},{index}," in formula, name
+    # a column after the missing one lands one place left of where the code's order puts it
+    assert native_lookup_formula(5, "Val", header=raw) != native_lookup_formula(5, "Val")
+
+
+def test_native_lookup_formula_raises_for_a_column_the_sheet_lacks():
+    with pytest.raises(ValueError, match="vs Price"):
+        native_lookup_formula(5, "vs Price", header=_header_without_vs_price())
+
+
+class _TwoTabClient:
+    def __init__(self, tab_header, raw_header):
+        self.headers = {"Player Pool": tab_header, "PlayerPoolRaw": raw_header}
+        self.writes = []
+
+    def read_range(self, tab, a1):
+        return [self.headers[tab]]
+
+    def update_range(self, tab, a1, rows):
+        self.writes.append((tab, a1, rows))
+
+    def read_formula(self, tab, a1):
+        return [[]]
+
+
+def test_rewrite_and_stale_check_use_the_sheets_raw_header_not_the_codes_order():
+    from dfs.sheet_native_links import stale_native_cells
+
+    tab_header = ["Name", *NATIVE_LOOKUP_COLUMNS]
+    client = _TwoTabClient(tab_header, _header_without_vs_price())
+    rewrite_native_lookup_columns(client, "Player Pool", [(3, 3)], header_row=1)
+    raw = _header_without_vs_price()
+    written = {}
+    for _tab, a1, rows in client.writes:
+        start = a1.split(":")[0].rstrip("0123456789")
+        start_index = sum((ord(c) - 64) * 26**i for i, c in enumerate(reversed(start))) - 1
+        for offset, formula in enumerate(rows[0]):
+            written[tab_header[start_index + offset]] = formula
+    assert set(written) == set(NATIVE_LOOKUP_COLUMNS)
+    for name, formula in written.items():
+        assert formula == native_lookup_formula(3, name, header=raw), name
+
+    # the stale check agrees: the code-order (shifted) formulas are stale, the header-derived ones are not
+    shifted = [native_lookup_formula(3, n) for n in NATIVE_LOOKUP_COLUMNS]
+    right = [native_lookup_formula(3, n, header=raw) for n in NATIVE_LOOKUP_COLUMNS]
+    client.read_formula = lambda tab, a1: [shifted]
+    assert len(stale_native_cells(client, "Player Pool", [(3, 3)])) > 0
+    client.read_formula = lambda tab, a1: [right]
+    assert stale_native_cells(client, "Player Pool", [(3, 3)]) == []

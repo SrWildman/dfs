@@ -1049,6 +1049,54 @@ def _check_native_lookups_current(
     return issues
 
 
+_LOOKUP_TARGET = re.compile(r"(PlayerPoolRaw|EdgeRaw)!\$A:\$([A-Z]+),(\d+),(?:false|FALSE|0)")
+
+
+def _check_lookup_targets(
+    client: DoctorClient, cfg: Config, tab_titles: set[str], headers_by_tab: dict[str, list[str]]
+) -> list[DoctorIssue]:
+    """The VLOOKUP index is a bare integer Google never shifts, so each lookup on Player Pool and Lineups is
+    checked against the SHEET's real header (not the code's column order, which can know a column the sheet
+    lacks: Week 14, 2026-12-09, read PlayerPoolRaw one column to the right): the column the index lands on
+    must carry the lookup's own header, and the range must end at that column."""
+    from dfs.sheet_native_links import native_lookup_tabs
+
+    issues = []
+    for tab, blocks, _header_row in native_lookup_tabs(cfg):
+        header = headers_by_tab.get(tab)
+        if tab not in tab_titles or not header or not blocks:
+            continue
+        row = blocks[0][0]
+        cells = client.read_formula(tab, f"A{row}:{column_letter(len(header) - 1)}{row}")
+        first = cells[0] if cells else []
+        bad = []
+        for i, formula in enumerate(first[: len(header)]):
+            found = _LOOKUP_TARGET.findall(str(formula))
+            if not found:
+                continue
+            source, letter, index = found[-1]  # the outermost VLOOKUP is the last one in the text
+            target = headers_by_tab.get(source)
+            if not target:
+                continue  # that tab is missing: _check_tabs_exist says so
+            n = int(index)
+            if n > len(target) or target[n - 1] != header[i] or letter != column_letter(n - 1):
+                landed = target[n - 1] if n <= len(target) else "past the end"
+                bad.append(
+                    f"{header[i]} ({column_letter(i)}{row}) reads {source} column {n}, which is {landed!r}"
+                )
+        if bad:
+            issues.append(
+                DoctorIssue(
+                    "lookup-target-wrong",
+                    f"{tab!r}: {len(bad)} lookup(s) read the wrong column of the sheet's own header: "
+                    + "; ".join(bad[:4])
+                    + ". `dfs setup native-lookups --all` rewrites the PlayerPoolRaw ones from the sheet's "
+                    "header; a sync rewrites the EdgeRaw ones.",
+                )
+            )
+    return issues
+
+
 def _stale_id_letter(formula: str) -> bool:
     """True when a Pool cell's formula finds the player on EdgeRaw by an `Id` column that is no longer where
     EdgeRaw's `Id` is (`derived.edge_sheet_letter("Id")`): the letter is baked into the formula when it is
@@ -1131,5 +1179,6 @@ def run_doctor(
     issues += _check_pct_helpers(client, cfg, tab_titles, headers_by_tab)
     issues += _check_pool_cells_hold_the_formula(client, cfg, tab_titles, headers_by_tab)
     issues += _check_native_lookups_current(client, cfg, tab_titles)
+    issues += _check_lookup_targets(client, cfg, tab_titles, headers_by_tab)
     issues += _check_column_visibility(client, cfg, tab_titles, headers_by_tab)
     return issues

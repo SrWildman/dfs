@@ -4,7 +4,8 @@ Lineups use to pull PlayerPoolRaw's native columns (Team, DK Sal, Pts,
 hazard CONTRIBUTING.md's central hazard section warns about. Every
 formula here is `=VLOOKUP($A<row>,PlayerPoolRaw!$A:$<col>,<index>,false)`
 (optionally IFNA-wrapped), with `<col>`/`<index>` both derived from
-`sheet_columns.PLAYER_POOL_RAW_COLUMN_ORDER` -- re-run this (never
+PlayerPoolRaw's own header row on the sheet (`raw_header`; NOT the code's
+`sheet_columns.PLAYER_POOL_RAW_COLUMN_ORDER`, which can know a column the sheet lacks) -- re-run this (never
 hand-edit the formula text) whenever that order changes, the same
 "derive positions, never hardcode them" rule as everywhere else in this
 repo. This is 3.4.d's tool: nothing regenerated these before Phase 3,
@@ -45,8 +46,25 @@ NATIVE_LOOKUP_COLUMNS = [
 _OPTIONAL_NATIVE_COLUMNS = {"O/U", "Spread", "Team Implied"}
 
 
+RAW_TAB = "PlayerPoolRaw"
+
+
+def raw_header(client) -> list[str]:
+    """PlayerPoolRaw's own header row, as the sheet has it TODAY. The lookups' column letter and VLOOKUP
+    index come from this, never from `PLAYER_POOL_RAW_COLUMN_ORDER`: the code's order can know a column the
+    sheet does not have yet (`vs Price`, before PR C), and an index counted in the code's order then reads one
+    column to the right (Week 14, 2026-12-09: Val showed 67.2, Own% showed Q)."""
+    rows = client.read_range(RAW_TAB, "1:1")
+    return [str(h) for h in rows[0]] if rows else []
+
+
 def native_lookup_formula(
-    row: int, column_name: str, edge_tab: str = "EdgeRaw", *, name_col: str = "A"
+    row: int,
+    column_name: str,
+    edge_tab: str = "EdgeRaw",
+    *,
+    name_col: str = "A",
+    header: list[str] | None = None,
 ) -> str:
     """The VLOOKUP-by-Name formula for one cell on Player Pool/Lineups,
     pulling `column_name` off PlayerPoolRaw -- `row`'s player Name (this
@@ -56,7 +74,12 @@ def native_lookup_formula(
     edge_lookup_formula`'s docstring for why (same live-sheet finding,
     same fix, mirrored here for the native half of these two tabs'
     columns)."""
-    index = PLAYER_POOL_RAW_COLUMN_ORDER.index(column_name) + 1  # 1-based, range starts at A
+    # `header` is PlayerPoolRaw's real header row (`raw_header`); only a caller with no sheet to read (a unit
+    # test) leaves it out and gets the code's order.
+    order = header if header is not None else PLAYER_POOL_RAW_COLUMN_ORDER
+    if column_name not in order:
+        raise ValueError(f"PlayerPoolRaw has no {column_name!r} column -- nothing to look up")
+    index = order.index(column_name) + 1  # 1-based, range starts at A
     col = column_letter(index - 1)
     # Round 5 item 6: resolve the typed name to DK's canonical spelling first.
     name_cell = f"${name_col}{row}"
@@ -92,13 +115,17 @@ def rewrite_native_lookup_columns(
     columns = {name: header.index(name) for name in NATIVE_LOOKUP_COLUMNS}
     name_col = column_letter(header.index("Name")) if "Name" in header else "A"
     runs = group_into_contiguous_runs(NATIVE_LOOKUP_COLUMNS, columns)
+    raw = raw_header(client)
+    absent = [name for name in NATIVE_LOOKUP_COLUMNS if name not in raw]
+    if absent:
+        raise ValueError(f"{RAW_TAB!r} header is missing native column(s) {absent} -- nothing to rewrite")
 
     for start, end in name_blocks:
         for run in runs:
             start_col = column_letter(columns[run[0]])
             end_col = column_letter(columns[run[-1]])
             rows = [
-                [native_lookup_formula(row, name, name_col=name_col) for name in run]
+                [native_lookup_formula(row, name, name_col=name_col, header=raw) for name in run]
                 for row in range(start, end + 1)
             ]
             client.update_range(tab, f"{start_col}{start}:{end_col}{end}", rows)
@@ -138,6 +165,9 @@ def stale_native_cells(
     name_col = column_letter(header.index("Name")) if "Name" in header else "A"
     first_index, last_index = min(columns.values()), max(columns.values())
     first_col, last_col = column_letter(first_index), column_letter(last_index)
+    raw = raw_header(client)
+    if any(name not in raw for name in NATIVE_LOOKUP_COLUMNS):
+        return []  # PlayerPoolRaw is missing or has no native columns: the doctor's tab checks say so
     stale = []
     for start, end in name_blocks:
         rows = client.read_formula(tab, f"{first_col}{start}:{last_col}{end}")
@@ -147,7 +177,7 @@ def stale_native_cells(
             for name, index in columns.items():
                 i = index - first_index
                 got = str(cells[i]) if i < len(cells) else ""
-                if got != native_lookup_formula(row, name, name_col=name_col):
+                if got != native_lookup_formula(row, name, name_col=name_col, header=raw):
                     stale.append(f"{column_letter(index)}{row}")
     return stale
 
