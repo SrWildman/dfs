@@ -204,6 +204,34 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str) -> str:
         )
         + f'<table class="counts"><tr><th></th>{head}</tr>{body}</table>',
     ]
+    if panel.salaries:
+        parts.append(
+            '<p class="note"><b>Salaries in your pool:</b> '
+            + " · ".join(
+                f"{p} ${sal.low:,.0f}-${sal.high:,.0f} (avg ${sal.avg:,.0f}; cheapest {e(sal.cheapest)} "
+                f"${sal.cheapest_salary:,.0f})"
+                for p, sal in panel.salaries.items()
+            )
+            + "</p>"
+        )
+    if panel.stacks:
+        parts.append(
+            "<p><b>Your stacks:</b> "
+            + "; ".join(
+                f"{pl(st.qb)} ({e(st.qb.get('Team', ''))}): "
+                + (", ".join(pl(c) for c in st.catchers) or "no pass catcher")
+                + "; bring-back "
+                + (", ".join(pl(c) for c in st.bring_back) or "none")
+                for st in panel.stacks
+            )
+            + "</p>"
+        )
+    if panel.check:
+        parts.append(
+            '<p class="warn"><b>Worth a look in your pool:</b> '
+            + "; ".join(f"{pl(r)} ({e(', '.join(why))})" for r, why in panel.check)
+            + "</p>"
+        )
     if panel.gaps:
         parts.append('<p class="warn"><b>Gaps:</b> ' + e("; ".join(panel.gaps)) + "</p>")
     if panel.out:
