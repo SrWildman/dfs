@@ -139,6 +139,7 @@ command and option.
 | `docs/WEEK_PAGE.md` | You're changing the Week page or its local server: sections, views, routes, the client, tests. |
 | `docs/CODE_MAP.md` | You need the modules, files and tests behind any other area (builds, contests, money, research). |
 | `docs/WORKFLOW.md` | You want the week phase by phase, and how the Week page is used. |
+| `docs/PLAYBOOK.md` | You want the week as Sam goes about it, day by day: where he looks, what he decides, which button or phrase. |
 | `docs/SHEET_REFERENCE.md` | You need what a tab or column means, or a shared tab's canonical column order. |
 | `docs/CALCULATIONS.md` | You want the exact formula or threshold behind a number. The math lives only here. |
 | `docs/SIM.md`, `docs/RESEARCH.md`, `docs/MODEL.md` | You're working on the simulator, Flashback, a study or a measured constant. |

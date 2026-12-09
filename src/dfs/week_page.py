@@ -1772,6 +1772,7 @@ def render(
         week_learn,
         week_likes,
         week_money,
+        week_playbook,
         week_saturday,
         week_shade,
         week_shell,
@@ -1903,6 +1904,22 @@ def render(
             + wrap(week_saturday.fades_html(inp, board, open_=False), "fades")
             + wrap(week_top.pool_panel_html(panel, live, source), "pool")
         )
+        playbook = {
+            view: week_playbook.html(
+                view,
+                week_playbook.checklist(
+                    view,
+                    runs=inp.runs,
+                    now=inp.now,
+                    steps=steps,
+                    pool_total=panel.total,
+                    likes_left=len(week_likes.data_likes(board, inp.edge or [], pool)),
+                    built=built_any,
+                ),
+                week_playbook.TITLES[view],
+            )
+            for view in ("build", "lock", "close")
+        }
         side = (
             wrap(week_top.cash_lineup_side(inp), "side-build")
             + wrap(week_shell.this_week_html(steps, live) + LIVE_CONTEST, "side")
@@ -1919,6 +1936,7 @@ def render(
             f'</head><body data-state="{e(st)}"><main>'
             + week_shell.header_html(inp, st, live, sub, week_shell.stale_html(stale))
             + "".join(wrap(lines[k], f"status-{k}") for k in ("build", "lock", "close"))
+            + "".join(wrap(playbook[k], k) for k in ("build", "lock", "close"))
             + '<div class="layout"><div class="mainc">'
             + saturday
             + wrap(week_sunday.sunday_html(inp, lv, live), "lock")  # the design pass's Sunday

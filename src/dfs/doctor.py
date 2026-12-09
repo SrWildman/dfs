@@ -21,7 +21,7 @@ from dfs import sheet_bankroll_other as bankroll_other
 from dfs import sheet_dk_upload as dk_upload
 from dfs import sheet_edge_header
 from dfs.config import Config
-from dfs.derived import ALL_PCT_COLUMNS, EDGE_SHEET_ORDER, edge_sheet_letter
+from dfs.derived import ALL_PCT_COLUMNS, EDGE_SHEET_ORDER, VS_PRICE, edge_sheet_letter
 from dfs.edge_finder_tab import EDGE_FINDER_TAB
 from dfs.edge_finder_tab import ID_COL as EDGE_FINDER_ID_COL
 from dfs.edge_finder_tab import POOL_COL as EDGE_FINDER_POOL_COL
@@ -83,6 +83,7 @@ _TEMPLATE_TITLE = "Template"
 class DoctorIssue:
     check: str
     detail: str
+    severity: str = "fail"  # "warn" is shown but never stops `dfs week new` or turns `dfs doctor` red
 
 
 class DoctorClient:
@@ -287,6 +288,18 @@ def _check_edge_header(
     return []
 
 
+# Linked columns whose link onto Player Pool, Lineups and PlayerPoolRaw is deferred (Sam, 2026-12-09:
+# `vs Price` goes onto them in the usability build's PR C, after the Week 14 close). A missing one is a
+# warning, not a failure, until then: the Template lacks it, and `dfs week new` stops on any failure.
+# PR C empties this set.
+PENDING_LINKS = frozenset({VS_PRICE})
+
+
+def failures(issues: list[DoctorIssue]) -> list[DoctorIssue]:
+    """The issues that stop a command (everything but a warning)."""
+    return [i for i in issues if i.severity != "warn"]
+
+
 def _check_linked_edge_columns(
     cfg: Config, tab_titles: set[str], headers_by_tab: dict[str, list[str]]
 ) -> list[DoctorIssue]:
@@ -301,7 +314,16 @@ def _check_linked_edge_columns(
         header = headers_by_tab.get(tab, [])
         for name in LINKED_EDGE_COLUMNS:
             count = header.count(name)
-            if count == 0:
+            if count == 0 and name in PENDING_LINKS:
+                issues.append(
+                    DoctorIssue(
+                        "linked-edge-columns",
+                        f"{tab!r}: {name!r} is not linked onto this tab yet (a warning until the usability "
+                        "build's PR C links it, so `dfs week new` is not blocked)",
+                        "warn",
+                    )
+                )
+            elif count == 0:
                 issues.append(DoctorIssue("linked-edge-columns", f"{tab!r}: {name!r} not found in header"))
             elif count > 1:
                 issues.append(

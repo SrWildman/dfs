@@ -18,7 +18,7 @@ typed command with a required argument left off asks for it.
 
 ## How the week is worked today
 
-**The Week page leads; the sheet is where you build.** The Week page (`dfs week serve`, or `dfs week page` for the
+**The Week page leads; the sheet is where you build.** (The week as a day-by-day script is [PLAYBOOK.md](PLAYBOOK.md); each day view opens with its steps.) The Week page (`dfs week serve`, or `dfs week page` for the
 static file) is where each day starts: what to do next, what changed since you last looked, the money, and on Sunday the
 lock screen (section 6). It points you at the sheet when it is time to act. You build on two tabs: **Player Pool** (who
 is in the pool, with the numbers that decide it) and **Lineups** (the lineups you type, with `Issues` and the scoreboard).

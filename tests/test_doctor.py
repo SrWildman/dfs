@@ -1172,3 +1172,24 @@ def test_run_doctor_flags_a_native_lookup_that_reads_the_wrong_raw_column():
     assert issues_for(grid(header=raw_header)) == []
     (issue,) = issues_for(grid())  # the code's order: one column to the right of the sheet's
     assert tab in issue.detail and "native-lookups --all" in issue.detail
+
+
+def test_a_missing_vs_price_link_is_a_warning_not_a_failure_until_pr_c(monkeypatch):
+    """Sam, 2026-12-09: `vs Price` goes onto Player Pool and Lineups in the usability build's PR C, after the
+    Week 14 close. Until then its missing link is a warning, so `dfs week new` (which stops on any failure) is
+    not blocked on a Template without it; any other missing link still fails."""
+    from dfs import doctor
+    from dfs.derived import VS_PRICE
+
+    tabs = dict(_ALL_GOOD_TABS)
+    tabs["Lineups"] = ["Name", "Pos."]
+    client = FakeDoctorClient(tabs=tabs, rows=_lineups_rows())
+    issues = run_doctor(client, _base_config(), title="Week 1")
+    linked = [i for i in issues if i.check == "linked-edge-columns" and "'Lineups'" in i.detail]
+    pending = [i for i in linked if f"'{VS_PRICE}'" in i.detail]
+    assert pending and all(i.severity == "warn" for i in pending)
+    assert any(i.severity == "fail" for i in linked)  # the other linked columns are still failures
+    assert not [i for i in doctor.failures(issues) if f"'{VS_PRICE}'" in i.detail]
+    monkeypatch.setattr(doctor, "PENDING_LINKS", frozenset())  # PR C empties the set: a failure again
+    again = run_doctor(client, _base_config(), title="Week 1")
+    assert all(i.severity == "fail" for i in again if f"'{VS_PRICE}'" in i.detail)
