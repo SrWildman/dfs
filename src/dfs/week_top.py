@@ -216,15 +216,17 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str) -> str:
         )
     if panel.stacks:
         parts.append(
-            "<p><b>Your stacks:</b> "
-            + "; ".join(
-                f"{pl(st.qb)} ({e(st.qb.get('Team', ''))}): "
+            "<p><b>Your stacks</b> (each pooled QB, his pooled pass catchers, the other side's bring-back):</p>"
+            '<ul class="stk">'
+            + "".join(
+                f"<li>{pl(st.qb)} ({e(st.qb.get('Team', ''))}): "
                 + (", ".join(pl(c) for c in st.catchers) or "no pass catcher")
                 + "; bring-back "
                 + (", ".join(pl(c) for c in st.bring_back) or "none")
+                + "</li>"
                 for st in panel.stacks
             )
-            + "</p>"
+            + "</ul>"
         )
     if panel.check:
         parts.append(
@@ -305,7 +307,7 @@ def likes_html(likes: list[week_likes.Like], b: wb.Board) -> str:
             + value_td(wb.per_k(row), like.pos)
             + own_td(num(row.get("CashOwn")), b.cash_pending, b.chalk)
             + f'<td class="why"><b>{e(" · ".join(like.reasons))}</b> {e(like.why)}</td>'
-            + "<td>"
+            + '<td class="add">'
             + "".join(add_button(like.id, kind) for kind in ("Cash", "GPP", "Both"))
             + "</td></tr>"
         )
@@ -318,7 +320,7 @@ def likes_html(likes: list[week_likes.Like], b: wb.Board) -> str:
     )
     if likes:
         table = (
-            f'<div class="scroll"><table class="board">{"<tr>" + head + "</tr>"}{"".join(body)}</table></div>'
+            f'<div class="scroll"><table class="board likes">{"<tr>" + head + "</tr>"}{"".join(body)}</table></div>'
             + left
         )
     else:

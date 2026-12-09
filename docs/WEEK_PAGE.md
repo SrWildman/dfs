@@ -142,7 +142,7 @@ More view and on Everything.
   per-position labels and the greying read one table of the value study's numbers, `proof.VALUE_STUDY` / `GREYED_AT`;
   xFP/$ and PriceGap sit in the Explorer's Usage lens, not its Value lens) beside the value map,
   the leverage map (`week_charts`, inline SVG) and the slate's game cards, then the **Explorer** (`week_explorer`: every
-  priced player and every EdgeRaw column, lenses Value (sorted by `vs Price`, with ValAdj beside it) / Punt (cheapest first: the Edge Finder's Punt plays) / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
+  priced player and every EdgeRaw column, lenses Value (sorted by `vs Price`, with ValAdj beside it) / Punt (the Edge Finder's Punt columns, best vs Price first: set the salary filter to the cheap end) / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
   Signals / All columns, show 3/10/25/all per position or across, filters, sort, a column picker, trust chips on headers, a
   player drawer from any name; a lens naming a column EdgeRaw no longer has fails `tests/test_week_explorer.py`). Below,
   collapsed with a one-line summary each and **ordered by the day** (`week_page.DAY_ORDER`): What changed, Contest plan,

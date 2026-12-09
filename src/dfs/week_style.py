@@ -72,6 +72,9 @@ b,strong,th{font-weight:600}
 box-shadow:var(--elev)}
 table{font-size:13px;font-variant-numeric:tabular-nums}
 th{font-size:12px;font-weight:500;color:var(--ink-3)}
+table.likes td.nm,table.likes td.add{white-space:nowrap}
+@media(max-width:600px){table.likes th:nth-child(2),table.likes td:nth-child(2),table.likes th:nth-child(n+5):nth-child(-n+7),table.likes td:nth-child(n+5):nth-child(-n+7){display:none}table.likes td.add{white-space:normal}table.likes td.add button{display:block;margin:2px 0;white-space:nowrap}}
+ul.stk{margin:2px 0 10px;padding-left:20px}
 td.nov{color:var(--ink-3)!important;background:none!important;font-weight:400!important}
 th,td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
 @media(hover:hover){:is(tbody tr,.prow,.crow,.orow):hover{background-color:var(--row-hover)}

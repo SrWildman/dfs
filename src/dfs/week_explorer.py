@@ -274,11 +274,10 @@ LENSES: tuple[Lens, ...] = (
     Lens(
         "punt",
         "Punt",
-        "The cheap end: cheapest first at each position, with what the price buys (the Edge Finder's Punt "
-        "plays, the best value within $1,000 of the position's cheapest salary, are the top rows).",
+        "The cheap end, with the Edge Finder's Punt columns (Hit3x%, Boom%, Floor): best vs Price first. Set the "
+        "salary filter to the cheap end (about $3,000 to $4,500) to see the punt plays.",
         ("CalPts", VS_PRICE, "ValAdj", "Hit3x%", "Boom%", "Floor", "Avail"),
-        "Salary",
-        desc=False,
+        VS_PRICE,
         chart="punt",
     ),
     Lens(
