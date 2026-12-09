@@ -40,7 +40,7 @@ from dfs.week_board import Board, implied_total, pid
 from dfs.week_plays import num
 
 PROVEN, SHADOW, UNTESTED, DATA = "Proven", "Shadow", "Untested", "Data"
-VALUE_AT_WR_TIP = proof.VALUE_AT_WR[0].upper() + proof.VALUE_AT_WR[1:] + "."
+VALUE_GREY_TIP = proof.VALUE_AT_GREYED[0].upper() + proof.VALUE_AT_GREYED[1:] + "."
 
 # Derived per row here (not EdgeRaw columns): the names the lenses may use beside EdgeRaw's own.
 PER_K, IMPLIED, CHALK, PROPS_GAP, SRC_SPREAD, POOL, ROLES = (
@@ -265,8 +265,8 @@ LENSES: tuple[Lens, ...] = (
     Lens(
         "value",
         "Value",
-        "Who beats his price (vs Price: CalPts minus what his salary buys)? At WR, Per $1K and ValAdj are "
-        "greyed: value doesn't predict at WR.",
+        "Who beats his price (vs Price: CalPts minus what his salary buys)? At WR and TE, Per $1K and ValAdj "
+        f"are greyed: {proof.VALUE_AT_GREYED}.",
         ("CalPts", VS_PRICE, "ValAdj", PER_K, "Avail"),
         VS_PRICE,
         chart="value",
@@ -525,7 +525,7 @@ def payload(
         "ids": ids,
         "ask_player": ASK_PLAYER,
         "value_grey": {k: list(v) for k, v in proof.GREYED_AT.items()},
-        "value_wr_tip": VALUE_AT_WR_TIP,
+        "value_grey_tip": VALUE_GREY_TIP,
         "lenses": [
             {
                 "key": lens.key,
@@ -740,7 +740,7 @@ function render(redrawPicker = true) {
       else if (k === 'Pool') td.append(poolSeg(id, v(r, 'Name'), x));
       else if ((k === 'Team' || k === 'Opp') && x) td.append(gameLink(r, x));
       else { td.textContent = fmt(c, x); if (c.fmt !== 'text') td.className = 'n';
-        if ((D.value_grey[k] || []).includes(v(r, 'Position'))) { td.classList.add('nov'); td.title = D.value_wr_tip; } }
+        if ((D.value_grey[k] || []).includes(v(r, 'Position'))) { td.classList.add('nov'); td.title = D.value_grey_tip; } }
       tr.append(td);
     }
     tb.append(tr);
