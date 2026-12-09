@@ -65,7 +65,7 @@ def test_the_why_line_says_what_the_columns_do_not():
 # -- the pool panel and the starting pool --------------------------------------------------------------------
 
 
-def test_pool_panel_counts_gaps_questionable_and_likes(tmp_path):
+def test_pool_panel_counts_gaps_and_questionable(tmp_path):
     inp = inputs(tmp_path, slate_rows())
     b = week_board.board(inp)
     pool = {"Qb Alpha": "Both", "Wr Star": "Cash", "Wr Value": "GPP"}
@@ -75,7 +75,6 @@ def test_pool_panel_counts_gaps_questionable_and_likes(tmp_path):
     assert panel.counts["Cash"]["WR"] == 1 and panel.counts["GPP"]["WR"] == 1
     assert any("TE" in g for g in panel.gaps)
     assert [r["Name"] for r in panel.questionable] == ["Wr Star"]
-    assert all(r.name not in pool for r in panel.likes) and len(panel.likes) <= week_board.DATA_LIKES
 
 
 def test_starting_pool_never_touches_a_pooled_questionable_or_out_player(tmp_path):

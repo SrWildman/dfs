@@ -2,6 +2,7 @@ import re
 
 import pandas as pd
 
+from dfs import week_likes
 from dfs.derived import (
     EDGE_COLUMNS,
     VAL_ADJ_ROSTERABLE_TOP_N,
@@ -34,6 +35,7 @@ from dfs.sheet_views import (
     BOARD_LIKES_HEADER_ROW,
     BOARD_LIKES_KIND_COL_INDEX,
     BOARD_LIKES_LAST_ROW,
+    BOARD_LIKES_ROWS,
     BOARD_LIST_COLHEADER,
     BOARD_LIST_NAME_COL,
     BOARD_LIST_POOL_COL,
@@ -1317,11 +1319,12 @@ def test_size_slate_shape_hides_the_rows_below_the_last_game_and_shows_a_longer_
     assert "not present" in size_slate_shape(_SlateClient(3, present=False))
 
 
-# --- Week 6, slice 3: "Model likes, not in your pool" (6 Cash, then 12 GPP) --------------------------
+# --- "Model likes, not in your pool": the Week page's one list (usability audit, fix 3) -----------------
 
 
-def test_model_likes_has_six_cash_rows_then_twelve_gpp_rows_and_sits_right_after_the_pool_check():
-    assert (BOARD_LIKES_CASH_ROWS, BOARD_LIKES_GPP_ROWS) == (6, 12)  # Sam's counts
+def test_model_likes_is_eighteen_rows_each_list_may_fill_and_sits_right_after_the_pool_check():
+    assert BOARD_LIKES_ROWS == 18 and BOARD_LIKES_CASH_ROWS == BOARD_LIKES_GPP_ROWS == 18
+    assert week_likes.MAX_ROWS <= BOARD_LIKES_ROWS  # the page's list always fits the block
     assert BOARD_LIKES_HEADER_ROW == BOARD_CHECK_LAST_ROW + 2
     assert BOARD_LIKES_LAST_ROW - BOARD_LIKES_FIRST_ROW + 1 == 18
     assert BOARD_POOL_HEADER_ROW == BOARD_LIKES_LAST_ROW + 2  # everything below moved down with it
@@ -1332,8 +1335,8 @@ def test_model_likes_reads_the_edge_finders_favourites_and_drops_anyone_already_
     client = _build_board()
     first = BOARD_LIKES_FIRST_ROW
     spill = client.rows[first - 1][BOARD_ID_COL_INDEX]
-    assert "'Edge Finder'!$Q$2:$Q$200" in spill and ",6,1)" in spill
-    assert "'Edge Finder'!$R$2:$R$200" in spill and ",12,1)" in spill
+    assert "'Edge Finder'!$Q$2:$Q$200" in spill and ",18,1)" in spill
+    assert "'Edge Finder'!$R$2:$R$200" in spill and spill.count(",18,1)") == 2
     # unpooled: no typed Pool value on EdgeRaw for that id (COUNTIFS against the typed Pool column)
     assert spill.count("COUNTIFS(") == 2 and '"<>"' in spill and spill.startswith("=IFERROR(")
     # one player on both lists shows once: the GPP part skips whoever the Cash part already holds
@@ -1345,7 +1348,7 @@ def test_model_likes_is_one_spill_so_the_rows_never_have_a_gap():
     spill (Cash then GPP, blanks filtered out) fills the rows from the top; the list rides beside the Id."""
     client = _build_board()
     spill = client.rows[BOARD_LIKES_FIRST_ROW - 1][BOARD_ID_COL_INDEX]
-    assert "VSTACK(c,g)" in spill and 'FILTER(HSTACK(ids,kinds),ids<>"")' in spill
+    assert "VSTACK(c,g)" in spill and 'FILTER(HSTACK(ids,kinds),ids<>""),18,2)' in spill
     for r in range(BOARD_LIKES_FIRST_ROW + 1, BOARD_LIKES_LAST_ROW + 1):
         cells = client.rows[r - 1]
         assert BOARD_ID_COL_INDEX >= len(cells) or cells[BOARD_ID_COL_INDEX] in ("", None)  # spilled into
@@ -1355,12 +1358,12 @@ def test_model_likes_is_one_spill_so_the_rows_never_have_a_gap():
 def test_every_model_likes_row_has_the_live_pool_dropdown_formula_and_a_why_that_names_its_list():
     client = _build_board()
     kind = column_letter(BOARD_LIKES_KIND_COL_INDEX)
-    for i in range(BOARD_LIKES_CASH_ROWS + BOARD_LIKES_GPP_ROWS):
+    for i in range(BOARD_LIKES_ROWS):
         row = BOARD_LIKES_FIRST_ROW + i
         cells = client.rows[row - 1]
         assert cells[BOARD_LIKES_COLHEADER.index("Pool")].startswith(f'=IF(${BOARD_ID_COL}{row}="","",')
         why = cells[BOARD_LIST_REASON_INDEX]
-        assert f'IF(${kind}{row}="Cash",' in why and "Cash add" in why and "GPP  ·" in why
+        assert f'IF(${kind}{row}="Cash",' in why and "vs price" in why and "GPP  ·" in why
 
 
 def test_model_likes_says_how_many_qualified_in_the_first_empty_row():

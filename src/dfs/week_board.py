@@ -44,7 +44,6 @@ VALUE_LINE = 3.0  # points per $1K: the value map's reference line and the brief
 CHEAP = {"QB": 5500, "RB": 5000, "WR": 4500, "TE": 4000, "DST": 3000}  # the brief's "cheap"
 PIVOT_RANGE = 800  # a pivot for a Questionable star: same position, within this many dollars
 PIVOTS = 3
-DATA_LIKES = 5
 
 
 def avail(row: dict) -> str:
@@ -219,11 +218,21 @@ def _with_real_core(view, edge: list[dict], core: set[str], pool: dict[str, str]
 
 
 def board(inp: WeekInputs) -> Board:
-    edge = inp.edge or []
-    view = week_plays.plays(edge, inp.pool, per=DEPTH)
-    core = real_core(inp)
+    return board_of(inp.edge or [], inp.pool, real_core(inp), inp.signal_table, inp.scored_weeks)
+
+
+def board_of(
+    edge: list[dict],
+    pool: dict[str, str],
+    core: set[str],
+    signal_table: dict[str, dict] | None = None,
+    scored_weeks: tuple[int, int] | None = None,
+) -> Board:
+    """The board from its parts: the page's `board(inp)`, and the sync's (the sheet Board's "Model likes"
+    reads the same roles, `week_likes`)."""
+    view = week_plays.plays(edge, pool, per=DEPTH)
     if core:
-        _with_real_core(view, edge, core, inp.pool)
+        _with_real_core(view, edge, core, pool)
     by_key = _index(edge)
     ranks = game_rank(edge)
     faded = {(r.get("Name"), r.get("Team")) for r in edge if week_plays.has_token(r, FADE)}
@@ -254,7 +263,7 @@ def board(inp: WeekInputs) -> Board:
             row = by_key.get((p.name, p.team))
             if row is None:
                 continue
-            record = week_plays.record_line(FADE, inp.signal_table, inp.scored_weeks)
+            record = week_plays.record_line(FADE, signal_table, scored_weeks)
             rows.append(BoardRow(row, [FADE_ROLE], i < SHOWN, why_facts(row, ranks), record))
         if rows:
             out[pos] = rows
@@ -296,7 +305,6 @@ class PoolPanel:
     gaps: list[str]
     questionable: list[dict]  # pool rows that are Q / D
     out: list[dict]  # pool rows that are OUT / IR
-    likes: list[BoardRow]  # the board's best who are not in the pool
     start: list[tuple[dict, str]]  # the suggested starting pool: (row, Cash / GPP / Both), not yet pooled
 
 
@@ -320,15 +328,12 @@ def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
     pooled = [rows[n] for n in pool if n in rows]
     questionable = [r for r in pooled if avail(r) in ("Q", "D")]
     out = [r for r in pooled if avail(r) in ("OUT", "IR")]
-    likes = [r for r in b.rows() if r.shown and not r.fade and r.name not in pool]
-    likes.sort(key=lambda r: (r.row.get("Position") == "DST", -min(len(r.roles), 2), -r.calpts))
     return PoolPanel(
         total=len(pool),
         counts=counts,
         gaps=gaps,
         questionable=questionable,
         out=out,
-        likes=likes[:DATA_LIKES],
         start=starting_pool(b, pool),
     )
 
