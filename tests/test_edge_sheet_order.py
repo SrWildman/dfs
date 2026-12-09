@@ -57,8 +57,7 @@ def test_the_designed_order_pool_name_spine_then_zones_then_hidden_helpers():
     assert spine[:6] == ["Name", "Position", "Team", "Opp", "Salary", "ProjPts"]
     assert (
         spine.index("CalPts") == spine.index("AggPts") + 1
-        and spine.index(derived.VS_PRICE) == spine.index("ValAdj") + 1  # value plays (2026-12-08)
-        and spine.index("Hit3x%") == spine.index(derived.VS_PRICE) + 1
+        and spine.index("Hit3x%") == spine.index("ValAdj") + 1
     )
     assert spine[-4:] == ["Own%", "Avail", "Flags", "Edge"][-4:] or spine[-1] == "Edge"
     assert edge_sheet_letter("Name") == "B" and EDGE_DATA_OFFSET == 1  # Pool is column A
@@ -66,12 +65,13 @@ def test_the_designed_order_pool_name_spine_then_zones_then_hidden_helpers():
     zones = [EDGE_SHEET_ORDER.index(label) for label in labels]
     assert zones == sorted(zones) and zones[0] > EDGE_SHEET_ORDER.index("Edge")
     # the regroup (2026-10-22): sources, ownership, game, ceiling, movement, weather, usage, opportunity
-    assert EDGE_SHEET_ORDER[-len(derived.ALL_PCT_COLUMNS) - 3 :] == [
+    assert EDGE_SHEET_ORDER[-len(derived.ALL_PCT_COLUMNS) - 4 :] == [
         "Id",
         "Flag",
         *derived.ALL_PCT_COLUMNS.values(),
         "NameKey",
-    ]  # the hidden helpers are last
+        derived.VS_PRICE,
+    ]  # the hidden helpers, then vs Price, appended last (2026-12-08)
     assert EDGE_SHEET_ORDER.index("Kickoff") == EDGE_SHEET_ORDER.index("GameStart") + 1  # next to its twin
     assert EDGE_SHEET_ORDER.index("DK L5") == EDGE_SHEET_ORDER.index("xFP/G") + 4  # last five beside usage
     assert set(derived.ONE_PLACE_COLUMNS) <= set(EDGE_SHEET_ORDER)
@@ -130,3 +130,112 @@ def test_no_hide_unhide_or_group_call_types_a_column_letter():
             if typed.search(match.group("args")):
                 offenders.append(f"{path.name}: {match.group(0)[:80]}")
     assert not offenders, offenders
+
+
+# EdgeRaw's columns as main had them before value plays (2026-12-08, ddf3f3b): 92 after Pool, last letter CO.
+# Frozen: a column added later goes AFTER these, so no letter, linked VLOOKUP index or baked letter moves.
+EDGE_SHEET_ORDER_BEFORE_VS_PRICE = (
+    "Name",
+    "Position",
+    "Team",
+    "Opp",
+    "Salary",
+    "ProjPts",
+    "AggPts",
+    "CalPts",
+    "Val",
+    "ValAdj",
+    "Hit3x%",
+    "Boom%",
+    "Ceiling",
+    "CeilVal",
+    "Own%",
+    "Avail",
+    "Flags",
+    "Edge",
+    "SRC",
+    "SleeperPts",
+    "FantasyProsPts",
+    "EspnPts",
+    "PropPts",
+    "OWN",
+    "GppOwn",
+    "CashOwn",
+    "OurOwn",
+    "GAME",
+    "OverUnder",
+    "Spread",
+    "GameEnv",
+    "Pace",
+    "PROE",
+    "Expl%",
+    "OppPosRank",
+    "OppEPA",
+    "GameID",
+    "TmRank",
+    "CEIL",
+    "CeilPct",
+    "Leverage",
+    "OwnStatus",
+    "Floor",
+    "CeilM",
+    "Bust%",
+    "MOVE",
+    "ImpliedMove",
+    "TotMove",
+    "SpdMove",
+    "GameStart",
+    "Kickoff",
+    "WX",
+    "Stadium",
+    "Roof",
+    "Wind",
+    "USAGE",
+    "Snap%",
+    "Tgt%",
+    "WOPR",
+    "Rush%",
+    "RZ/G",
+    "HVT/G",
+    "xFP/G",
+    "Snap% L5",
+    "Tgt L5",
+    "Car L5",
+    "DK L5",
+    "OPP$",
+    "PriceGap",
+    "xFP/$",
+    "Tgt/$",
+    "HVT/$",
+    "xFP Szn",
+    "xFP trend",
+    "xFP Rec%",
+    "TPRR~",
+    "TPRR~ L3",
+    "Id",
+    "Flag",
+    "ProjPts%ile",
+    "AggPts%ile",
+    "Ceiling%ile",
+    "Val%ile",
+    "CeilVal%ile",
+    "Tgt%ile",
+    "WOPR%ile",
+    "Rush%ile",
+    "RZ/G%ile",
+    "HVT/G%ile",
+    "CalPts%ile",
+    "xFP/G%ile",
+    "NameKey",
+)
+
+
+def test_every_pre_existing_edgeraw_column_keeps_its_letter():
+    from dfs.sheets import column_letter
+
+    assert len(EDGE_SHEET_ORDER_BEFORE_VS_PRICE) == 92
+    for i, name in enumerate(EDGE_SHEET_ORDER_BEFORE_VS_PRICE):
+        assert edge_sheet_letter(name) == column_letter(i + EDGE_DATA_OFFSET), name
+    assert edge_sheet_letter("NameKey") == "CO" and edge_sheet_letter("Name") == "B"
+    assert EDGE_SHEET_ORDER[: len(EDGE_SHEET_ORDER_BEFORE_VS_PRICE)] == list(EDGE_SHEET_ORDER_BEFORE_VS_PRICE)
+    assert EDGE_SHEET_ORDER[-1] == derived.VS_PRICE and edge_sheet_letter(derived.VS_PRICE) == "CP"

@@ -110,10 +110,13 @@ def test_a_player_with_no_calpts_falls_back_to_projpts_and_no_calpts_at_all_chan
     assert derived.rebase_val_adj(frame.drop(columns="CalPts")).equals(frame.drop(columns="CalPts"))
 
 
-def test_the_base_frame_keeps_valadj_on_projpts_and_vs_price_sits_beside_it_on_the_tab():
-    order = derived.EDGE_SHEET_ORDER
-    assert order.index(derived.VS_PRICE) == order.index("ValAdj") + 1
+def test_vs_price_is_edgeraws_last_column_and_sits_between_calpts_and_valadj_on_player_pool():
+    from dfs.lineup_columns import POOL_VISIBLE
+
+    assert derived.EDGE_SHEET_ORDER[-1] == derived.VS_PRICE  # nothing on EdgeRaw moved (Sam, 2026-12-08)
     assert derived.EDGE_COLUMNS[-1] == derived.VS_PRICE  # appended: nothing in edge.csv's order moved
+    at = POOL_VISIBLE.index("CalPts")
+    assert POOL_VISIBLE[at : at + 3] == ("CalPts", derived.VS_PRICE, "ValAdj")
 
 
 def test_the_switch_is_on_without_a_config(monkeypatch):
