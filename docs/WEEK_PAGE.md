@@ -127,7 +127,7 @@ More view and on Everything.
   `week_plays.plays`, deduped: each player once with his role chips, top 3 per role and position plus Show more; FADE↓
   wins and sits last with its record; columns Salary, Proj, Per $1K, DU own, GPP own, Why, Pool; the Value role is
   the players at `week_plays.VALUE_BAND` ($6,000) or less by `vs Price`, its Why opening "+3.1 pts against his price",
-  value plays 2026-12-08; **at WR, Per $1K (Board and Explorer) and ValAdj (Explorer) are greyed**, vs Price is not; the
+  value plays 2026-12-08; **at WR and TE, Per $1K (Board and Explorer) and ValAdj (Explorer) are greyed** ("value doesn't predict at WR or TE"), vs Price is not; the
   per-position labels and the greying read one table of the value study's numbers, `proof.VALUE_STUDY` / `GREYED_AT`;
   xFP/$ and PriceGap sit in the Explorer's Usage lens, not its Value lens) beside the value map,
   the leverage map (`week_charts`, inline SVG) and the slate's game cards, then the **Explorer** (`week_explorer`: every

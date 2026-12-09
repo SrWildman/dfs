@@ -18,7 +18,6 @@ import re
 from dataclasses import dataclass
 
 PROJECTION_MODEL = "Projection (CalPts vs TFFB)"
-VALUE_AT_WR = "value doesn't predict at WR"  # the tooltip on a greyed number
 
 
 @dataclass(frozen=True)
@@ -76,8 +75,13 @@ VALUE_STUDY: dict[str, dict[str, tuple[float, float]]] = {
 # a position is weak for a measure under this rank correlation, or when its top 3 lost to their price
 WEAK_BELOW = 0.10
 POSITIONS = ("QB", "RB", "WR", "TE", "DST")
-# Where the page greys the number (Sam, 2026-12-09): Per $1K and ValAdj at WR; vs Price shows normally there.
-GREYED_AT: dict[str, tuple[str, ...]] = {"Per $1K": ("WR",), "ValAdj": ("WR",)}
+# Where the page greys the number (Sam, 2026-12-09): Per $1K and ValAdj at WR and TE; vs Price shows normally at
+# WR (it is weak at TE, and labelled so, not greyed).
+GREYED_AT: dict[str, tuple[str, ...]] = {"Per $1K": ("WR", "TE"), "ValAdj": ("WR", "TE")}
+# The tooltip on a greyed number, from the same table: "value doesn't predict at WR or TE".
+VALUE_AT_GREYED = "value doesn't predict at " + " or ".join(
+    p for p in POSITIONS if any(p in at for at in GREYED_AT.values())
+)
 
 
 def weak_at(measure: str) -> tuple[str, ...]:

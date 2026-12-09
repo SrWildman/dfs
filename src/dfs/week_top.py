@@ -837,9 +837,9 @@ def board_head(pos: str) -> str:
 
 
 def value_td(per_k: float | None, pos: str) -> str:
-    """The board's Per $1K cell, greyed at WR (usability audit, fix 7)."""
-    wr = f' nov" title="{e(week_explorer.VALUE_AT_WR_TIP)}' if proof.greyed("Per $1K", pos) else ""
-    return f'<td class="n{wr}">{(per_k or 0):.2f}</td>'
+    """The board's Per $1K cell, greyed at WR and TE (usability audit, fix 7)."""
+    grey = f' nov" title="{e(week_explorer.VALUE_GREY_TIP)}' if proof.greyed("Per $1K", pos) else ""
+    return f'<td class="n{grey}">{(per_k or 0):.2f}</td>'
 
 
 def board_html(

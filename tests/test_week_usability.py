@@ -15,14 +15,16 @@ def test_the_value_lens_leads_with_vs_price_and_opportunity_per_dollar_sits_with
     assert "Per $1K" in lenses["value"].columns and "xFP/$" not in lenses["value"].columns
     assert "PriceGap" not in lenses["value"].columns
     assert {"xFP/$", "PriceGap"} <= set(lenses["usage"].columns)
-    assert "doesn't predict at WR" in lenses["value"].note
+    assert "doesn't predict at WR or TE" in lenses["value"].note
 
 
 def test_the_value_labels_and_the_greying_read_one_table_of_the_studys_numbers():
     assert proof.weak_at("vs Price") == ("TE",)  # +0.072: weak at TE, not at WR (+0.185)
     assert proof.weak_at("ValAdj") == ("WR", "TE") and proof.weak_at("Per $1K") == ("WR", "TE")
     assert proof.greyed("Per $1K", "WR") and proof.greyed("ValAdj", "WR")
-    assert not proof.greyed("vs Price", "WR") and not proof.greyed("Per $1K", "RB")
+    assert proof.greyed("Per $1K", "TE") and proof.greyed("ValAdj", "TE")  # Sam, 2026-12-09: TE too
+    assert not proof.greyed("vs Price", "WR") and not proof.greyed("vs Price", "TE")
+    assert not proof.greyed("Per $1K", "RB") and not proof.greyed("Per $1K", "DST")
     for measure, positions in proof.GREYED_AT.items():  # a grey never contradicts the study
         assert set(positions) <= set(proof.weak_at(measure))
     words = proof.row_words(None)
@@ -31,9 +33,10 @@ def test_the_value_labels_and_the_greying_read_one_table_of_the_studys_numbers()
     assert "+0.185" in words["vs Price"].line  # the numbers are in the note, not hand-typed
 
 
-def test_the_boards_value_cell_is_greyed_at_wr_only():
-    assert 'class="n nov"' in week_top.value_td(3.1, "WR")
-    assert "doesn't predict at WR" in week_top.value_td(3.1, "WR").replace("&#x27;", "'")
+def test_the_boards_value_cell_is_greyed_at_wr_and_te_only():
+    for pos in ("WR", "TE"):
+        assert 'class="n nov"' in week_top.value_td(3.1, pos)
+        assert "doesn't predict at WR or TE" in week_top.value_td(3.1, pos).replace("&#x27;", "'")
     assert week_top.value_td(3.1, "RB") == '<td class="n">3.10</td>'
 
 
