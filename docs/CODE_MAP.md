@@ -348,7 +348,9 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   Results, Season, DkSalClean and PlayerPoolRaw have a formula on every row).
   Player Pool's and Lineups' native lookups are the current formula (`native-lookup-stale`: a baked EdgeRaw
   Name / NameKey letter an EdgeRaw column moved under; `dfs setup native-lookups` rewrites them, and a plain
-  `dfs sync` does too). The hand-built lookups on PlayerPoolRaw, oddsFinal and SoSComb are found by header
+  `dfs sync` does too), and every lookup's column number lands on the header it names in the SHEET's own
+  PlayerPoolRaw / EdgeRaw row (`lookup-target-wrong`; the native indexes come from `sheet_native_links.raw_header`,
+  never the code's column order). The hand-built lookups on PlayerPoolRaw, oddsFinal and SoSComb are found by header
   (`literal-lookups`; `sheet_literal_lookups`: INDEX/MATCH, no typed column number); an old typed-column
   VLOOKUP is named with its fix, `dfs setup header-lookups [--sheet-id <id>]` (`sheet_header_lookups`: rewrites
   only a cell that still holds the old VLOOKUP, re-reads first, one request per tab, reads back and writes a

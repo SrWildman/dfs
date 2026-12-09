@@ -216,6 +216,17 @@ first, then live), and every plain `dfs sync` does too. The colour scales now ig
 
 ---
 
+**Player Pool / Lineups show the wrong numbers in Val, Ceil, Own%, O/U, Spread, Team Implied, OppPosRank or Venue
+(Val 67.2, Own% "Q", O/U -16.5), though Team, DK Sal and Pts are right.**
+Cause: the native lookups' column number was counted in the code's PlayerPoolRaw order, and the code's order knew
+a column (`vs Price`) the sheet's PlayerPoolRaw did not have yet, so every lookup after it read one column too far
+right. A plain `dfs sync` rewrote them that way on Week 14 (2026-12-08 to 12-09). Fixed: the index now comes from
+the sheet's own PlayerPoolRaw header row, so it is right before and after a column is linked.
+Fix: `dfs doctor` names it (`lookup-target-wrong`: which column each lookup reads); `dfs setup native-lookups --all`
+rewrites the cells from the sheet's header (template first, then live).
+
+---
+
 **A bet's Odds look wrong (a long shot shows as a favourite).**
 Cause: the Odds % cell was typed under the old literal-"%" format, so `0.7` read as 70%.
 Fix: type Odds % as a percent (`46%`); a bare number shows "type it as 46%". (The one-time repair of old
