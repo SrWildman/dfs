@@ -31,3 +31,17 @@ registered = 2026-12-08
 testable = "after 3 small slates (n=1 on Dec 8: Thanksgiving)"
 status = "open"             # nothing is switched on until it is read and Sam says yes
 report = "docs/research/small_slates/S1_SLATE_SIZE_OWNERSHIP.md"
+
+[[experiment]]
+id = "V1"
+question = "Does ValAdj built on CalPts (same blend, same scale) point at players who beat their price better than today's ValAdj on TFFB's ProjPts?"
+hypothesis = "CalPts beats TFFB as a projection, so a ValAdj on CalPts ranks who beats his salary better; vs Price (CalPts minus what his salary buys at his position, the pool-scoped line) says it in points."
+metric = "Spearman of the measure with beat-price (DK points minus a pooled within-position line of points on salary), rosterable pool, mean over positions per week; each week's CalPts walk-forward (calibration.calpts_for_week). Top-N: mean beat-price of each position's top 3 per week (and the top 2, the cash view), hit 3x / 4x beside it"
+baseline = "ValAdj as it is today (the same blend on TFFB's ProjPts)"
+bar = "ValAdj on CalPts minus today's ValAdj, rank correlation by week, above 0 by more than 2 SE (weeks as the unit), AND not worse at the top-N: top-3 and top-2 per position beat-price, new minus old by week, not below 0 by more than 1 SE. vs Price ships with it, not on its own"
+weeks = "2026 W2-W13 main slates (W1 has no earlier week for CalPts; W10 has no scored file)"
+variants_tried = 1          # the bar rises with this: 2 SE for 1, 2.5 for 2 to 5, 3 for 6 or more
+registered = 2026-12-08
+testable = "now"
+status = "open"             # nothing ships until it is read and Sam says yes
+report = "docs/research/value/V1_VALUE_PLAYS.md"
