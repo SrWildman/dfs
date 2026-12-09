@@ -72,6 +72,7 @@ b,strong,th{font-weight:600}
 box-shadow:var(--elev)}
 table{font-size:13px;font-variant-numeric:tabular-nums}
 th{font-size:12px;font-weight:500;color:var(--ink-3)}
+td.nov{color:var(--ink-3)!important;background:none!important;font-weight:400!important}
 th,td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
 @media(hover:hover){:is(tbody tr,.prow,.crow,.orow):hover{background-color:var(--row-hover)}
 table.stickyname tbody tr:hover>td:first-child{background-image:linear-gradient(var(--row-hover),var(--row-hover))}}
@@ -135,6 +136,7 @@ flex-wrap:wrap;padding:12px 16px}
 details.dfold>summary::-webkit-details-marker{display:none}
 details.dfold>summary::before{content:"\\25B8";color:var(--ink-3);font-size:12px}
 details.dfold[open]>summary::before{content:"\\25BE"}
+details.avoid>summary{cursor:pointer;padding:8px 16px;font-size:13px;color:var(--ink-2)}
 details.dfold>summary h2{font-size:16px}details.dfold>summary .line{color:var(--ink-2);font-size:13px}
 .tag{display:inline-block;font-size:11px;line-height:18px;padding:0 6px;border-radius:4px;background:var(--sunk);
 color:var(--ink-2);white-space:nowrap;margin:0 2px}

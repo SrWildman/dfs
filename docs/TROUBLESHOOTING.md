@@ -400,10 +400,14 @@ no status, so outs come from DraftKings' `Avail`.
 
 ---
 
-**The Lineups simulator numbers (`Typical`, `Big night`, `Cash %`, `Top 1%`) are blank.**
+**The Lineups `Cash chance` says `no band`.** The page says the same: no word before ownership publishes, with no
+saved double-up calibration (`dfs research refresh` writes it) or on a small slate. A dash under `Top 1%` just means the
+lineup is marked Cash.
+
+**The Lineups simulator numbers (`Typical`, `Big night`, `Cash chance`, `Top 1%`) are blank.**
 A lineup with an empty slot, or a name EdgeRaw does not have (typo, bye week), is left blank on purpose; fill it in and
 `dfs sync` again. If every lineup is blank, check the sync output for `Lineup simulator not written` (a Sheets error) or
-`column(s) [...] not found` (run `dfs setup reorder-columns`). `Cash %` and the last number move with the slate
+`column(s) [...] not found` (run `dfs setup reorder-columns`). The cash chance and the last number move with the slate
 (the field's average score plus a margin, from projected ownership); until ownership publishes, or with `--fixed-lines`,
 the cash line is the median of every typed `Cash Line` in Results this season (with none typed the sync says it used the
 145 placeholder) and the last number is the fixed `[sim] gpp_target`. The sync line says which (`Ownership has not

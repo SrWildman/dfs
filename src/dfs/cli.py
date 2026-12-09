@@ -160,6 +160,7 @@ from dfs.sheet_names import build_name_alias_tab
 from dfs.sheet_pool_control import add_typed_player_to_pool, ensure_pool_control_row, retire_added_list
 from dfs.sheet_pool_formulas import write_pool_formulas
 from dfs.sheet_pool_usage import write_pool_usage_columns
+from dfs.sheet_proof import write_proof_row
 from dfs.sheet_protection import protect_workbook
 from dfs.sheet_reorder import migrate_tab_to_designed_order, rename_header_column
 from dfs.sheet_season_view import SeasonSlateRowError, add_season_chart, build_season_tab
@@ -1115,6 +1116,8 @@ def sheets_add_pool_control(
         title, url = client.describe()
         console.print(f"Adding the pool control row to: [bold]{title}[/bold]\n{url}\n")
         results = [ensure_pool_control_row(client, cfg.lineups.player_pool_tab, edge_tab)]
+        # the control row's reset restyles all of row 1, so the proof words above the columns go back on
+        results.append(write_proof_row(client, cfg.lineups.player_pool_tab))
         results.extend(
             write_pool_formulas(client, player_pool_tab=cfg.lineups.player_pool_tab, edge_tab=edge_tab)
         )
@@ -1349,6 +1352,9 @@ def sheets_polish(
         # rather than relying on someone remembering the standalone
         # `dfs setup instructions` command.
         results.append(build_instructions_tab(client))
+
+        # Player Pool's row 1: how good each column has been (`sheet_proof`), above the column.
+        results.append(write_proof_row(client, cfg.lineups.player_pool_tab))
 
         # Last: widen whatever is still cut off to fit its real content (never narrows), so the clipping
         # audit and the sheet agree. See `sheet_clipping`.
@@ -2380,6 +2386,12 @@ def sync(
             console.print(f"[green]OK[/green] {added}")
         except SheetsError as e:
             console.print(f"[yellow]Could not check the add-a-player box:[/yellow] {e}")
+        # The proof row's CalPts record moves with each close; a failure never fails the sync.
+        try:
+            row = write_proof_row(SheetsClient(cfg.google_sheets), cfg.lineups.player_pool_tab)
+            console.print(f"[green]OK[/green] {row}")
+        except (SheetsError, OSError, ValueError) as e:
+            console.print(f"[yellow]Could not write the proof row:[/yellow] {e}")
         _save_pool_snapshot(
             cfg,
             live_client or SheetsClient(cfg.google_sheets),
@@ -2572,6 +2584,7 @@ def _write_lineup_sim(
             gpp_target=cfg.sim.gpp_target,
             lines_config=cfg.sim.lines,
             fixed_lines=fixed_lines,
+            cash_record=_cash_record(),
         )
     except (SheetsError, OSError, ValueError, KeyError, FileNotFoundError) as e:
         console.print(f"[yellow]Lineup simulator not written:[/yellow] {e}")

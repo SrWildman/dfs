@@ -207,7 +207,21 @@ def saturday_facts(inp: WeekInputs, lv, by_id: dict[str, str]) -> list[Fact]:  #
         )
     else:
         builds = Fact("Builds", "none yet", "say “build me lineups”")
-    return [_lock_fact(lv), pool, builds, news_fact(inp, at), _entered_fact(lv, inp)]
+    # one News count for Build and Lock once there is a build to count from (usability audit, fix 11)
+    news = change_fact(lv) if lv is not None and lv.base.round is not None else news_fact(inp, at)
+    return [_lock_fact(lv), pool, builds, news, _entered_fact(lv, inp)]
+
+
+def change_fact(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
+    """News as both day views count it: what changed since the baseline (the build your lineups came from),
+    with the problems that were already there before it ("earlier") counted apart."""
+    rows = [*lv.changes.act, *lv.changes.none]
+    earlier = sum(1 for r in rows if r.sticky)
+    n = len(rows) - earlier + lv.changes.other
+    note = f"{lv.base.since} ({kickoff.format_et(lv.base.at, suffix=False)})"
+    if earlier:
+        note = f"+ {earlier} earlier · {note}"
+    return Fact("News", f"{n} change{'s' if n != 1 else ''}", note)
 
 
 def news_fact(inp: WeekInputs, since=None) -> Fact:  # noqa: ANN001 - datetime | None
@@ -265,13 +279,7 @@ def _sunday_facts(inp: WeekInputs, lv) -> list[Fact]:  # noqa: ANN001
             _entered_fact(lv, inp),
         ]
     ch = lv.changes
-    n = len(ch.act) + len(ch.none) + ch.other
-    since = lv.base.at
-    news = Fact(
-        "News",
-        f"{n} change{'s' if n != 1 else ''}",
-        f"{lv.base.since} ({kickoff.format_et(since, suffix=False)})",
-    )
+    news = change_fact(lv)
     # players at risk (Sam, 2026-11-18): each OUT / D / Q player in a lineup once, with the lineups he is in
     from dfs import week_sunday
 

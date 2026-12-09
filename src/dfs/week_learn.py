@@ -43,8 +43,8 @@ TRUST: dict[str, tuple[str, str]] = {
     ),
     "exposure": (
         DATA,
-        "Your entries against ownership: the actual %Drafted after the close, our GppOwn estimate (Proven) "
-        "before it.",
+        "Your entries against ownership: the actual %Drafted after the close, our GppOwn estimate (not "
+        "proven better than TFFB) before it.",
     ),
     "numbers": (
         DATA,

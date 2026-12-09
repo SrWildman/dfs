@@ -153,6 +153,11 @@ def _slot_letters():
     return [column_letter(HEADER.index(h)) for h in sls.SIM_SLOT_HEADERS]
 
 
+def _top1(cell: str) -> float:
+    """The number inside the Top 1% cell's formula."""
+    return float(cell.rstrip(")").rsplit(",", 1)[1])
+
+
 def test_each_built_lineup_gets_its_four_numbers_on_its_total_row_and_a_blank_for_an_unbuilt_one():
     client = FakeClient([FULL_A, None])
     report = _run(client)
@@ -161,7 +166,10 @@ def test_each_built_lineup_gets_its_four_numbers_on_its_total_row_and_a_blank_fo
     # the four columns right after the shadow totals: Val, ValAdj, Hit3x%, Boom%
     assert (first, last) == ("K", "N")
     row_a = client.updates[f"{first}11:{last}11"][0]  # block 1's Total row is end + 1
-    assert row_a[0] > 0 and row_a[1] > row_a[0] and 0 <= row_a[3] <= row_a[2] <= 1
+    assert row_a[0] > 0 and row_a[1] > row_a[0]
+    # no ownership and no calibration here, so no word, as on the page; Top 1% dashes on a Cash lineup
+    assert row_a[2] == "no band\nnone scored"
+    assert row_a[3].startswith('=IF($A$11="Cash","–",') and 0 <= _top1(row_a[3]) <= 1
     assert client.updates[f"{first}24:{last}24"] == [["", "", "", ""]]  # the unbuilt block is cleared
 
 
@@ -169,8 +177,8 @@ def test_the_labels_go_on_every_remaining_row_whatever_the_configured_target():
     client = FakeClient([FULL_A, None])
     _run(client, gpp_target=200.0)
     first, _, _, last = _slot_letters()
-    assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash %", "Top 1%"]]
-    assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash %", "Top 1%"]]
+    assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
+    assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
 
 
 def test_the_portfolio_is_in_the_report_for_the_board_not_written_to_lineups():
@@ -179,9 +187,8 @@ def test_the_portfolio_is_in_the_report_for_the_board_not_written_to_lineups():
     first, _, _, last = _slot_letters()
     single = [client.updates[f"{first}{r}:{last}{r}"][0] for r in (11, 24)]
     p = report.portfolio
-    assert p["p_any_cash"] >= max(single[0][2], single[1][2]) - 1e-9
-    assert p["expected_cashes"] == pytest.approx(single[0][2] + single[1][2], abs=0.01)
-    assert p["p_any_gpp"] >= max(single[0][3], single[1][3]) - 1e-9
+    assert 0 <= p["p_any_cash"] <= p["expected_cashes"] <= 2
+    assert p["p_any_gpp"] >= max(_top1(single[0][3]), _top1(single[1][3])) - 1e-4
     assert not any("Portfolio" in str(v) for v in client.updates.values())  # the old far-right line is gone
 
 
@@ -234,12 +241,12 @@ def test_only_one_batched_read_and_one_batched_write_are_needed():
 
 def test_the_top_label_is_fixed_its_fixed_line_note_carries_the_target_and_retired_headers_are_recognised():
     assert sls.TOP1_HEADER == "Top 1%"
-    assert sls.labels() == ["Typical", "Big night", "Cash %", "Top 1%"]
+    assert sls.labels() == ["Typical", "Big night", "Cash chance", "Top 1%"]
     notes = sls.lineup_sim_notes(200.0, "cash line 141.3 (season median, 4 weeks)")
     assert set(notes) == set(sls.labels()) and "200" in notes["Top 1%"] and "fixed" in notes["Top 1%"]
     assert (
-        "typed on Results" in notes["Cash %"]
-        and "cash line 141.3 (season median, 4 weeks)" in notes["Cash %"]
+        "No percentage" in notes["Cash chance"]
+        and "cash line 141.3 (season median, 4 weeks)" in notes["Cash chance"]
     )
     assert all(sls.is_retired_sim_header(h) for h in ("Median", "p90", "P(cash)", "P(190+)", "P(187.5+)"))
     assert not sls.is_retired_sim_header("Edge ↗") and not sls.is_retired_sim_header("P(GPP)")
@@ -279,12 +286,15 @@ def test_the_scoreboard_formats_the_marker_the_greens_and_the_matching_highlight
     ]  # column A of each Total row
     typical, big, cash, top1 = _slot_letters()
     green = {(rng, v[0]) for rng, kind, v in client.rules if kind == "NUMBER_GREATER_THAN_EQ"}
-    assert (f"{cash}11", "0.5") in green and (f"{top1}11", "0.02") in green  # Cash % 50%, Top 1% 2%
+    assert (f"{top1}11", "0.02") in green  # Top 1% 2%
+    words = {(rng, v[0]) for rng, kind, v in client.rules if kind == "TEXT_STARTS_WITH"}
+    assert (f"{cash}11", "lean") in words  # the cash chance is words, green at lean
     highlight = {(rng, v[0]) for rng, kind, v in client.rules if kind == "CUSTOM_FORMULA"}
     assert (f"{cash}11", '=$A$11="Cash"') in highlight and (f"{top1}11", '=$A$11="GPP"') in highlight
     formats = dict(client.formats)
     assert formats[f"{typical}11:{big}11"]["numberFormat"]["pattern"] == "0.0"
-    assert formats[f"{cash}11:{top1}11"]["numberFormat"]["type"] == "PERCENT"
+    assert formats[f"{cash}11"]["wrapStrategy"] == "WRAP"  # the band over the record, two lines
+    assert formats[f"{top1}11"]["numberFormat"]["type"] == "PERCENT"
     # the cells the scoreboard used to sit in (AggPts, CalPts) lose the tiny muted label look
     assert formats["G12"]["textFormat"]["bold"] is False and formats["H12"] == formats["G12"]
     assert "backgroundColor" in formats["A11"]  # the pale-yellow input look
@@ -345,8 +355,8 @@ def test_an_older_wording_on_the_labels_is_replaced_even_when_no_lineup_has_play
     message = _run(client)
     assert isinstance(message, str) and "labels updated" in message
     first, _, _, last = _slot_letters()
-    assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash %", "Top 1%"]]
-    assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash %", "Top 1%"]]
+    assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
+    assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
     assert client.updates["G12"] == [[""]] and client.updates["H25"] == [[""]]  # the old homes are blanked
     assert client.notes  # and their notes
 
@@ -358,7 +368,7 @@ def test_write_labels_puts_the_current_wording_on_every_remaining_row_and_nothin
     first, _, _, last = _slot_letters()
     assert client.updates == {
         **{
-            f"{first}{end + 2}:{last}{end + 2}": [["Typical", "Big night", "Cash %", "Top 1%"]]
+            f"{first}{end + 2}:{last}{end + 2}": [["Typical", "Big night", "Cash chance", "Top 1%"]]
             for _start, end in BLOCKS
         },
         # AggPts and CalPts held the labels before the scoreboard moved right: blanked, by header name
@@ -408,3 +418,19 @@ def test_polish_draws_the_scoreboard_after_the_totals_rows_wipe_column_a():
 
     source = inspect.getsource(dfs.cli.sheets_polish)
     assert source.index("polish_lineups_totals_rows(") < source.index("format_sim_columns(")
+
+
+def test_the_cash_chance_is_the_pages_band_and_record_never_a_percentage():
+    from types import SimpleNamespace
+
+    stats = SimpleNamespace(quantiles={0.5: 131.44, 0.9: 162.0}, p_cash=0.61, p_gpp=0.01234)
+    calibrated = SimpleNamespace(display_field=object(), small=False)
+    row = sls._values_for(stats, (19, 33), calibrated, 11, "A")
+    assert row == [131.4, 162.0, "lean\n19 of 33", '=IF($A$11="Cash","–",0.0123)']
+    stats.p_cash = 0.30
+    assert sls._values_for(stats, None, calibrated, 11, "A")[2] == "under\nnone scored"
+    # the page gives no word without the calibrated line, or on a small slate
+    for lines in (None, SimpleNamespace(display_field=None, small=False)):
+        assert sls._values_for(stats, (19, 33), lines, 11, "A")[2] == "no band\n19 of 33"
+    small = SimpleNamespace(display_field=object(), small=True)
+    assert sls._values_for(stats, (19, 33), small, 11, "A")[2] == "no band\n19 of 33"

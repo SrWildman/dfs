@@ -35,7 +35,8 @@ More view and on Everything.
   remembers it open (`week_live`, the `chat-open` / `chat-closed` body classes).
 - **A status line per day** (`week_shell.status_lines`; Sam, 2026-11-17), grey, amber or green only for an outlier:
   - Saturday (`saturday_facts`): Lock · Pool (by position) · Builds · News (the last day of the change log before a
-    build, `NEWS_WINDOW`; since the build after) · Entered;
+    build, `NEWS_WINDOW`; after a build, **the same count as Sunday's**, `week_shell.change_fact`: changes since the
+    baseline, with live problems that were already there counted apart as "earlier") · Entered;
   - Sunday (`sunday_facts`): Lock · News since the baseline (`lock_state.Baseline.since`: "since your build",
     or "since Wed night" with no build) · Lineups: players at risk (each OUT / D / Q player
     really in a lineup, the Default when none is on file, counted once and with the lineups that hold him; news that
@@ -107,7 +108,8 @@ More view and on Everything.
   Always use, adds him to the pool as Cash, and only after the write succeeds remembers him as the spot's answer
   (the `decisions` input, key `other:spot:<SLOT>`, `week_board.OTHER`); Undo takes it back.
 - **Fades** (`fades_html`, `#fades`, folded under the day's cards): FADE↓ with its Model Check record and the plays
-  model's AVOID in cash (Shadow, with its backtest and live record), one list; and **Your pool**, folded.
+  model's AVOID in cash (Shadow, with its backtest and live record), folded to one counted line ("N avoid-in-cash calls
+  (Shadow, X% live)", the rows on click); and **Your pool**, folded.
 - The cash board's Play / Fade column is no longer clipped at 1440 px.
 
 ## The page and its sections
@@ -120,11 +122,14 @@ More view and on Everything.
   to do from the real state, `week_board.progress`; the same steps are This week's checklist), the **pool panel** (folded
   under Saturday's cards) (Cash / GPP counts by position, gaps, Questionable
   in the pool, the top 5 the data likes that are not pooled), the **decisions** (30%+ CashOwn Play / Fade, a Questionable
-  star's pivot or wait, the GPP stack between the top two QBs; `week_board.decisions`), **one board** (Plan I's plays,
+  star's pivot or wait; `week_board.decisions`. The two top GPP stacks, untested, are **not** one of them: they sit in
+  the GPP fold as information with the same optional buttons, `week_top.stack_html`), **one board** (Plan I's plays,
   `week_plays.plays`, deduped: each player once with his role chips, top 3 per role and position plus Show more; FADE↓
   wins and sits last with its record; columns Salary, Proj, Per $1K, DU own, GPP own, Why, Pool; the Value role is
   the players at `week_plays.VALUE_BAND` ($6,000) or less by `vs Price`, its Why opening "+3.1 pts against his price",
-  value plays 2026-12-08) beside the value map,
+  value plays 2026-12-08; **at WR, Per $1K (Board and Explorer) and ValAdj (Explorer) are greyed**, vs Price is not; the
+  per-position labels and the greying read one table of the value study's numbers, `proof.VALUE_STUDY` / `GREYED_AT`;
+  xFP/$ and PriceGap sit in the Explorer's Usage lens, not its Value lens) beside the value map,
   the leverage map (`week_charts`, inline SVG) and the slate's game cards, then the **Explorer** (`week_explorer`: every
   priced player and every EdgeRaw column, lenses Value (sorted by `vs Price`, with ValAdj beside it) / Cash / GPP-Leverage / Usage / Matchup / Projections / Ownership /
   Signals / All columns, show 3/10/25/all per position or across, filters, sort, a column picker, trust chips on headers, a

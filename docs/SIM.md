@@ -721,9 +721,9 @@ P(top 1% line), not P(>= 190), except with the fixed lines, where the hover note
 
 **Column notes.**
 
-- **`Cash %`**: the chance the lineup beats the double-up cash line. That line moves with the slate: it sits about 0.6
-  points above the field's average score, which the simulator works out in every draw from projected ownership.
-  Green at 50% or more. (Before: "beats a typical cash line, the median of your typed Cash Lines".)
+- **`Cash chance`** (it was `Cash %`): the Week page's band (`under` / `coin flip` / `lean`) over how many scored cash
+  builds cashed, never a percentage (`docs/CALCULATIONS.md`). The line it is read against moves with the slate: about the
+  field's average score plus the calibrated offset, worked out in every draw from projected ownership. Green at `lean`.
 - **`Top 1%`**: the chance the lineup finishes in the top 1% of a large-field GPP, the field's average score plus
   63.2 points (the line moves with the slate). An average entry has about 1%; the more above that, the better a GPP
   build. (Before: P(score >= 190), "a typical tournament-winning pace".) Green at 2% or more (twice that).
@@ -817,7 +817,7 @@ so) and the GPP target is `[sim] gpp_target` in `config.toml`, default 190 (the 
 
 **Lineups tab.** `dfs sync` (the full sync and `--live`) simulates every complete lineup together (20,000 draws, seed 0; with relative lines, the top-owned players of the whole
 slate join the run, so EdgeRaw's specs are built for every team, not only the lineups')
-and writes `Typical`, `Big night`, `Cash %` and `Top 1%` onto each lineup's Total row (under `Val`..`Boom%` since 2026-10-17, found by header name: `sheet_lineup_sim.SIM_SLOT_HEADERS`; labels on the Remaining row), plus the portfolio line (now on the Board) from the first
+and writes `Typical`, `Big night`, `Cash chance` and `Top 1%` onto each lineup's Total row (under `Val`..`Boom%` since 2026-10-17, found by header name: `sheet_lineup_sim.SIM_SLOT_HEADERS`; labels on the Remaining row), plus the portfolio line (now on the Board) from the first
 lineup's `Remaining` row (`Portfolio`, expected cashes under `p90`, P(at least one cashes) under `P(cash)`, P(at least one
 reaches the target) under the GPP column). A half-built lineup or an unknown name is left blank. The numbers are not
 conditioned on games already played. Changing `gpp_target` no longer renames anything: the label is always `Top 1%`.

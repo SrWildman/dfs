@@ -475,7 +475,8 @@ NOT_WEEK_SPECIFIC: dict[str, str] = {
     "Slate Grid": "formulas off GamesRaw and oddsraw: it recomputes when they sync",
     "Movement": "formulas off oddsraw (`dfs setup build-views`); nothing typed",
     "Board (all but the Queue and the Portfolio line)": "formulas off EdgeRaw and Lineups",
-    "Player Pool (all but the add-a-player box)": "formulas off EdgeRaw's Pool",
+    "Player Pool (all but the add-a-player box)": "formulas off EdgeRaw's Pool; the proof words on row 1 are "
+    "rewritten by every sync from the latest close (`sheet_proof`)",
     "Lineups (all but the names and markers)": "formulas off the Name cells",
     "Exposure (all but Target)": "formulas off EdgeRaw and Lineups (H1 counts the lineups built)",
     "Bankroll balances and budget cells": "carried from the closed week (`week.BANKROLL_CARRYOVER_CELLS`), "

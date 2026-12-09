@@ -1457,30 +1457,30 @@ def test_polish_guardrails_writes_slot_and_totals_formulas_against_the_real_avai
     header_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}8")
     assert header_call[1] == [["Issues"]]
 
-    block_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}9:{guardrails_col}18")
+    block_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}9:{guardrails_col}19")
     rows = block_call[1]
-    assert len(rows) == 10  # 9 slots + 1 totals row
+    assert len(rows) == 11  # 9 slots + the totals row + the notes row under it
 
     # Slot row 9: duplicate check over the block's own name range, then
     # falls back to that row's own Avail cell.
     assert rows[0] == [
         f'=IF($A9="","",IF(COUNTIF($A$9:$A$17,$A9)>1,"DUPLICATE",IF(${avail_col}9<>"",${avail_col}9,"")))'
     ]
-    # Totals row (18): cap / completeness / OK against DK Sal's column, then the overuse check and the GPP
-    # ownership meter (the fixture has an Own% column).
-    totals = rows[-1][0]
-    assert totals.startswith(
-        '=IF((IF(COUNTA($A$9:$A$17)=0,"",'
+    # Totals row (18): cap / completeness / OK against DK Sal's column, only what is broken. The row under it
+    # (19): the overuse check and the GPP ownership meter, as notes (the fixture has an Own% column).
+    totals, notes = rows[-2][0], rows[-1][0]
+    assert totals == (
+        '=IF(COUNTA($A$9:$A$17)=0,"",'
         f'IF({salary_col}18>50000,"OVER "&TEXT({salary_col}18-50000,"$#,##0"),'
-        'IF(COUNTA($A$9:$A$17)<9,"INCOMPLETE "&COUNTA($A$9:$A$17)&"/9","OK"))))="",""'
+        'IF(COUNTA($A$9:$A$17)<9,"INCOMPLETE "&COUNTA($A$9:$A$17)&"/9","OK")))'
     )
-    assert "Overused: " in totals and "Own sum" in totals
+    assert "Overused: " not in totals and "Own sum" not in totals
+    assert "notes: " in notes and "Overused: " in notes and "Own sum" in notes
 
 
 def test_polish_guardrails_puts_the_full_warnings_in_a_note_on_every_issues_cell():
     # The cell clips at 110 px; the note carries every warning of its kind (static text).
     from dfs.sheet_column_notes import ISSUES_FLEX_NOTE, ISSUES_SLOT_NOTE, ISSUES_TOTAL_NOTE
-    from dfs.sheet_lineup_sim import CASH_WEAK_BELOW
 
     client = FakeGuardrailsClient(_HEADER_FOR_GUARDRAILS)
     col = column_letter(_HEADER_FOR_GUARDRAILS.index("Issues"))
@@ -1492,9 +1492,8 @@ def test_polish_guardrails_puts_the_full_warnings_in_a_note_on_every_issues_cell
     assert client.cell_notes[f"{col}9"] == ISSUES_SLOT_NOTE
     for word in ("DUPLICATE", "OUT", "IR", "Q"):
         assert word in ISSUES_SLOT_NOTE
-    for word in ("OVER", "INCOMPLETE", "DST/QB", "RB/GAME", "Weak for cash", "OK"):
+    for word in ("OVER", "INCOMPLETE", "DST/QB", "RB/GAME", "Weak for cash", "OK", "NOTES", "under"):
         assert word in ISSUES_TOTAL_NOTE
-    assert f"{CASH_WEAK_BELOW:.0%}" in ISSUES_TOTAL_NOTE  # the threshold the formula uses
     assert "Move NAME to FLEX" in ISSUES_FLEX_NOTE and ISSUES_FLEX_NOTE.startswith(ISSUES_SLOT_NOTE)
 
 
@@ -1627,8 +1626,8 @@ def test_polish_guardrails_adds_stack_checks_when_position_team_opp_gameid_all_l
 
     polish_guardrails(client, "Lineups", header_row=8, name_blocks=[(9, 17)])
 
-    block_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}9:{guardrails_col}18")
-    totals_formula = block_call[1][-1][0]
+    block_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}9:{guardrails_col}19")
+    totals_formula = block_call[1][-2][0]
     assert "DST/QB" in totals_formula
     assert "RB/GAME" in totals_formula
 
@@ -1641,8 +1640,8 @@ def test_polish_guardrails_omits_stack_checks_when_gameid_not_yet_linked():
 
     polish_guardrails(client, "Lineups", header_row=8, name_blocks=[(9, 17)])
 
-    block_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}9:{guardrails_col}18")
-    totals_formula = block_call[1][-1][0]
+    block_call = next(c for c in client.update_calls if c[0] == f"{guardrails_col}9:{guardrails_col}19")
+    totals_formula = block_call[1][-2][0]
     assert "DST/QB" not in totals_formula
     assert "RB/GAME" not in totals_formula
 
@@ -2063,10 +2062,12 @@ def test_polish_guardrails_chips_cover_every_documented_state():
     assert by_value["Q"] == ("TEXT_EQ", _chip(WARN_BG, WARN_FG))
     assert by_value["INCOMPLETE"] == ("TEXT_CONTAINS", _chip(WARN_BG, WARN_FG))
     assert by_value["OK"] == ("TEXT_EQ", _chip(OK_BG, OK_FG))
-    # Every rule targets the Issues column only, across the full block
-    # range given PLUS its totals row (19 = end + 1, Fix 2.4).
+    # Every rule targets the Issues column only, across the full block range given PLUS its totals row and
+    # the notes row under it (20 = end + 2).
     for a1_range, *_ in client.boolean_rule_calls:
-        assert a1_range == f"{guardrails_col}2:{guardrails_col}19"
+        assert a1_range == f"{guardrails_col}2:{guardrails_col}20"
+    # the notes' grey rule is added last, so it wins over the chips (a note may contain a chip's word)
+    assert client.boolean_rule_calls[-1][2] == ["notes:"]
 
 
 class FakeTier23Client:
@@ -2687,34 +2688,34 @@ _SIM_SLOTS_HEADER = [h for h in _HEADER_FOR_GUARDRAILS if h != "Val"] + [
 ]
 
 
-def test_weak_cash_formula_reads_the_marker_and_the_cash_percent_on_the_total_row():
+def test_weak_cash_formula_reads_the_marker_and_the_cash_band_on_the_total_row():
     from dfs.sheet_style import _weak_cash_formula
 
     formula = _weak_cash_formula(18, "K")
-    assert '$A18="Cash"' in formula and "ISNUMBER(K18)" in formula and "K18<0.4" in formula
-    assert 'TEXT(K18,"0%")' in formula and "Weak for cash: Cash % " in formula
+    assert '$A18="Cash"' in formula and 'LEFT(K18,5)="under"' in formula
+    assert '"Weak for cash: under"' in formula and "%" not in formula  # the page's word, never a percentage
 
 
-def test_totals_check_appends_weak_cash_after_a_stack_violation_and_never_masks_one():
-    from dfs.sheet_style import _totals_check_formula
+def test_the_notes_row_joins_only_the_nudges_that_fire_and_is_blank_without_one():
+    from dfs.sheet_style import _notes_formula, _totals_check_formula
 
-    weak = '"Weak for cash: Cash % 31%"'
-    only_weak = _totals_check_formula(9, 17, 18, "K", weak_cash=weak)
-    assert weak in only_weak and "IF((" in only_weak
-    both = _totals_check_formula(9, 17, 18, "K", stack_check='"DST/QB"', weak_cash=weak)
-    assert 'TEXTJOIN(" ",TRUE,"DST/QB",' in both  # both appear, the stack violation first
-    assert _totals_check_formula(9, 17, 18, "K", weak_cash=None) == _totals_check_formula(9, 17, 18, "K")
+    formula = _notes_formula(['"Weak for cash: under"', '"Own sum 150%"'])
+    assert 'TEXTJOIN(" · ",TRUE,"Weak for cash: under","Own sum 150%")' in formula
+    assert '"notes: "' in formula
+    assert _notes_formula([]) == ""
+    totals = _totals_check_formula(9, 17, 18, "K", stack_check='"DST/QB"')
+    assert "DST/QB" in totals and "Weak" not in totals and "notes" not in totals
 
 
-def test_polish_guardrails_adds_the_weak_cash_check_only_when_the_sim_columns_exist():
+def test_polish_guardrails_adds_the_weak_cash_note_only_when_the_sim_columns_exist():
     with_sim = FakeGuardrailsClient(_SIM_SLOTS_HEADER)
     polish_guardrails(with_sim, "Lineups", header_row=8, name_blocks=[(9, 17)])
-    totals = next(c for c in with_sim.update_calls if c[0].endswith("18") and len(c[1]) == 10)
-    assert "Weak for cash" in totals[1][-1][0]
+    block = next(c for c in with_sim.update_calls if c[0].endswith("19") and len(c[1]) == 11)
+    assert "Weak for cash" in block[1][-1][0] and "Weak for cash" not in block[1][-2][0]
     without = FakeGuardrailsClient(_HEADER_FOR_GUARDRAILS)
     polish_guardrails(without, "Lineups", header_row=8, name_blocks=[(9, 17)])
-    totals = next(c for c in without.update_calls if c[0].endswith("18") and len(c[1]) == 10)
-    assert "Weak for cash" not in totals[1][-1][0]
+    block = next(c for c in without.update_calls if c[0].endswith("19") and len(c[1]) == 11)
+    assert "Weak for cash" not in block[1][-1][0]
 
 
 # Week 6, Slice 1: "Move X to FLEX (plays SNF)" on the FLEX row (the formula was checked on the template).
@@ -2744,9 +2745,9 @@ def test_polish_guardrails_puts_the_flex_check_on_the_flex_row_only():
     assert not any("Move " in r for i, r in enumerate(rows) if i != 7)  # no other row carries it
 
 
-def test_chalk_formula_reads_edgeraws_columns_and_the_lineups_marker_and_rides_after_the_other_checks():
+def test_chalk_formula_reads_edgeraws_columns_and_the_lineups_marker_and_is_a_note():
     from dfs.derived import edge_sheet_letter
-    from dfs.sheet_style import _chalk_formula, _totals_check_formula
+    from dfs.sheet_style import _chalk_formula, _notes_formula
 
     f = _chalk_formula(2, 10, 11, "EdgeRaw")
     for name in ("Name", "Own%", "Avail"):
@@ -2754,9 +2755,7 @@ def test_chalk_formula_reads_edgeraws_columns_and_the_lineups_marker_and_rides_a
     assert '$A11="GPP"' in f and "0.25" in f and "0.161" in f  # the GPP bar is higher than the cash one
     assert 'COUNTA($A$2:$A$10)<9,""' in f  # only a complete lineup is judged
     assert '"OUT"' in f and '"IR"' in f
-    both = _totals_check_formula(2, 10, 11, "K", stack_check='"DST/QB"', chalk=f)
-    assert both.count(f) >= 2 and "DST/QB" in both  # never masks another warning
-    assert _totals_check_formula(2, 10, 11, "K", chalk=None) == _totals_check_formula(2, 10, 11, "K")
+    assert f in _notes_formula([f])
 
 
 def test_the_stacks_tab_sits_right_after_suggested_in_the_build_family():
@@ -2812,8 +2811,8 @@ def test_polish_guardrails_gates_the_stack_rules_only_when_given_the_small_slate
     def totals(**kw):
         client = FakeGuardrailsClient([*_HEADER_FOR_GUARDRAILS, "GameID"])  # the stack rules need GameID
         polish_guardrails(client, "Lineups", header_row=8, name_blocks=[(9, 17)], **kw)
-        block = next(c for c in client.update_calls if c[0].endswith("18") and ":" in c[0])
-        return block[1][-1][0]
+        block = next(c for c in client.update_calls if c[0].endswith("19") and ":" in c[0])
+        return block[1][-2][0]
 
     assert "COUNTUNIQUE" not in totals()  # [small_slate] hard_rules = true: both rules on everywhere
     gated = totals(small_slate_max_games=4)

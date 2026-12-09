@@ -137,8 +137,12 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   than `cheap_pair_margin`; the week input's
   `cheap_pair` feeds the cash board's flag (`week_top.pair_flag_html`) and the Sunday check (`lock_state.pair_check`); the rule is
   `LeafRules.cheap_salary` to the exact solvers (`tests/test_cash_pairs.py` holds all three to an exhaustive answer). The entries hint (`entries.suggest_pick`) for a cash
-  contest is the Default. `dfs week close` refits the line (`du_line_retro.refresh_summary`, before the review). The Lineups tab's
-  Cash % column and late swap's Cash % stay this season.
+  contest is the Default. `dfs week close` refits the line (`du_line_retro.refresh_summary`, before the review). The Lineups tab's cash
+  chance is the same band and record, never a percentage; late swap's Cash % stays this season.
+- **How good each number is, on the sheet** (usability audit): `proof.py` (pure: the one place the words live; CalPts'
+  from the latest close's scorecard) and `sheet_proof.py` (Player Pool's row 1, found by header; its cells carry a
+  `PROOF · ` note, and a typed cell is left alone). `dfs setup polish`, `dfs setup add-pool-control` and every `dfs sync`
+  write it; `sheet_column_notes.player_tab_notes` opens each header note with the same line. Tests: `test_proof.py`.
 - **Rules box scope** (`suggest_state.scoped_item`): an Always use / Never use item may start `cash:` or `gpp:` and then
   applies to that kind of build only (`Rules.always_for(kind)` / `never_for(kind)`; unscoped items read as before, and a
   scoped conflict says Never wins for that kind).

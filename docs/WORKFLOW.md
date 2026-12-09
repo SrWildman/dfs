@@ -179,9 +179,18 @@ status` means real, incomplete data, not a warning to ignore.
 
 ## 3. Build the pool
 
-**Tabs:** EdgeRaw, Player Pool.
+**Where:** the Week page first (Tuesday to Friday). **Tabs:** Player Pool shows the result.
 
-Three ways to add a player, use any mix:
+**Build the pool on the Week page** (`dfs week serve`): the Build view's digest, then **More › Board** and
+**Explorer**. Every player has a pool square (Cash / GPP / Both / none), and "Your pool" has a starting-pool
+button that adds a first batch to edit. A click writes the same `Pool` cell the sheet's dropdowns write, so
+Player Pool follows. Lineups are built on Saturday (section 4).
+
+**How good each number is** is on the tab: Player Pool's top row says it above each column (CalPts proven, with
+its running record from the last close; vs Price proven, weak at TE; ValAdj proven, weak at WR and TE; Ceil not proven; Own%
+is TFFB's and light on chalk), and every header's note on Player Pool, Lineups and EdgeRaw opens the same way.
+
+In the sheet or the terminal there are three other ways to add a player, use any mix:
 
 ```
 Set the Pool dropdown in EdgeRaw to Cash/GPP/Both (use its header arrow
@@ -198,8 +207,8 @@ pool remove "name"` and `dfs pool clear` (asks to confirm) take players
 back out.
 
 **What Player Pool shows.** The tab is folded to the columns you build from (`dfs setup pool-columns`): Pool, Name,
-Pos., Team, Opp., DK Sal, CalPts, ValAdj, Ceil, Own%, GppOwn and CashOwn (once linked onto the tab), Flags, Edge, Used and
-In. Everything else sits in collapsed column groups, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the
+Pos., Team, Opp., DK Sal, CalPts, vs Price, ValAdj, Ceil, Own% (TFFB's), Flags, Edge, Used and In. `GppOwn` and `CashOwn` are **not
+on this tab**: they are on EdgeRaw behind the OWN group, and on the Week page. Everything else sits in collapsed column groups, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the
 single **+** on its label, and the columns between zones open with the + above them. Nothing is deleted; the folds are display only.
 
 **Done looks like:** Player Pool's blocks show the players you meant to
@@ -215,15 +224,17 @@ their Pool dropdown back to blank).
 
 ## 4. Build lineups
 
-**Tabs:** Lineups.
+**When:** Saturday. **Tabs:** Lineups, beside Player Pool.
 
-No commands -- this is done in the sheet. Type names into column A
+No commands needed -- this is done in the sheet (`dfs lineups suggest` gives builds to copy). Type names into column A
 starting at row 2, one 9-player block per lineup (QB, RB, RB, WR, WR,
 WR, TE, FLEX, DST) -- the dropdown there is a typo guard, not just a
 search box.
-The `Issues` column shows per-lineup guardrails (duplicate player,
-OUT/IR/Q, over cap, incomplete; on a Total row also DST/QB and RB/GAME,
-except on a small slate, where those two rules are off).
+The `Issues` column says what is broken (duplicate player,
+OUT/IR/Q, FLEX order, over cap, incomplete; on a Total row also DST/QB and
+RB/GAME, except on a small slate, where those two rules are off). The grey
+`notes:` on the row under each Total are things to weigh, not faults (weak
+for cash, missing chalk, overused, GPP ownership sum).
 The tab is folded to the 17 columns you build from (`dfs setup lineup-columns`); every zone opens with one **+** on its
 label, like Player Pool.
 
@@ -404,7 +415,8 @@ slate and the day after the last game on a secondary slate). On the slate's game
 
 Every late-swap run is also kept in `data/cockpit/late_swaps.jsonl` (the folder keeps the retired tab's name).
 
-After `dfs sync`, the **Lineups** tab also shows `Typical`, `Big night`, `Cash %` and `Top 1%` (the chance of the top-1% line;
+After `dfs sync`, the **Lineups** tab also shows `Typical`, `Big night`, `Cash chance` (the Week page's band and record,
+never a percentage) and `Top 1%` (a dash on a lineup marked Cash; the chance of the top-1% line;
 green at 2% or more) on every built lineup's Total row (set its Cash/GPP marker in column A) and a
 portfolio line (first lineup's `Remaining` row): the chance at least one lineup cashes, the expected number that cash and
 the chance at least one reaches the target.

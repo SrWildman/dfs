@@ -333,6 +333,15 @@ def digest_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
 # -- fades ----------------------------------------------------------------------------------------------------
 
 
+def _live_rate(inp: WeekInputs) -> str:
+    """ "28% live" from the plays model's own record of its cash AVOID calls, or "no live record yet"."""
+    record = getattr(inp, "calls_record", None) or {}
+    live = ((record.get("live") or {}).get("cash") or {}).get("AVOID")
+    if not live or not live[1]:
+        return "no live record yet"
+    return f"{live[0] / live[1] * 100:.0f}% live"
+
+
 def fades_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
     """FADE↓ (the signal, with its record) and the plays model's AVOID in cash (Shadow, held back where
     `plays.held_back` says), one row per player."""
@@ -344,18 +353,18 @@ def fades_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
     ]
     avoid.sort(key=lambda c: POSITIONS.index(c["position"]) if c.get("position") in POSITIONS else 9)
     by_name = {(str(r.get("Name")), str(r.get("Team", ""))): r for r in inp.edge or []}
-    rows = []
+    rows, avoid_rows = [], []
     for r in fade_rows:
         rows.append(
             f'<tr data-id="{e(r.id)}"><td class="who">{player(r.row, game_meta(r.row))}'
             f'<div class="meta">{e(r.why)}</div></td><td><span class="tag">FADE↓</span></td>'
             f"<td class=n>{_money(r.row.get('Salary'))}</td><td class=n>{r.calpts:.1f}</td></tr>"
         )
-    for c in avoid[:12]:
+    for c in avoid:
         row = by_name.get((str(c["name"]), str(c.get("team", ""))))
         if row is None:
             continue
-        rows.append(
+        avoid_rows.append(
             f'<tr data-id="{e(wb.pid(row))}"><td class="who">{player(row, game_meta(row))}'
             f'<div class="meta">{e(c.get("cash_reason") or c.get("reason") or "")}</div></td>'
             f'<td><span class="tag">avoid in cash</span></td>'
@@ -367,11 +376,19 @@ def fades_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
     if any(week_views.held(c, "cash") for c in week_views.calls_of(inp) if c.get("cash") == "AVOID"):
         foot += f". Some avoid calls are held back ({e(plays.HOLD_TEXT)})"
     head = '<tr><th>Player</th><th>Call</th><th class="n">Salary</th><th class="n">Proj</th></tr>'
-    body = (
-        f'<div class="sec-b flush"><table class="t">{head}{"".join(rows)}</table></div>'
-        if rows
-        else '<p class="empty">No fades this week.</p>'
-    )
+
+    def table_of(trs: list[str]) -> str:
+        return f'<div class="sec-b flush"><table class="t">{head}{"".join(trs)}</table></div>'
+
+    body = table_of(rows) if rows else ""
+    if avoid_rows:
+        n = len(avoid_rows)
+        body += (
+            f'<details class="avoid"><summary>{n} avoid-in-cash call{"s" if n != 1 else ""} (Shadow, '
+            f"{e(_live_rate(inp))})</summary>{table_of(avoid_rows)}</details>"
+        )
+    if not body:
+        body = '<p class="empty">No fades this week.</p>'
     line = f"{len(fade_rows)} FADE↓, {len(avoid)} avoid in cash"
     if open_:
         return card(FADES_ID, "Fades", body, sub=e(line), foot=foot, how=FADES_HOW)
