@@ -48,7 +48,7 @@ def test_a_clean_week_passes_every_check_and_hints_the_best_build():
     hints = {c.name: c.hint for c in plan.contests}
     assert hints["NFL $5 Double Up [Single Entry]"].startswith("build 2: the Default")  # the top cash build
     assert hints["NFL $3 Mini [3 Entry Max]"].startswith("build 4:")  # best Top 1%
-    assert set(plan.tiers) == {"A", "B", "C"}
+    assert set(plan.spent) == {"A", "B", "C", "Avoid"}
 
 
 def test_a_cash_build_in_a_gpp_is_named():
@@ -99,7 +99,7 @@ def test_spend_by_tier_is_shown_never_checked_or_called_over():
     tier = over.contests[0].tier
     assert over.spent[tier] == 75.0  # the tier is contest_tiers' call; the spend is three $25 entries
     none = ep.make(budget=None, builds=BUILDS, record=record)
-    assert none.tiers is None
+    assert none.spent == over.spent
 
 
 def test_before_entering_only_the_plan_and_where_builds_go():

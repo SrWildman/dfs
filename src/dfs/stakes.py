@@ -195,6 +195,42 @@ def default_split(stats: dict[str, Stat]) -> list[SplitDetail]:
     return details
 
 
+# ---- the week's dollars, for every place that shows them ------------------------------------------
+
+
+@dataclass(frozen=True)
+class WeekMoney:
+    """This week's planned dollars: the Bankroll tab's Weekly Budget (B6) and its STAKES block's split of it
+    (`split` False before a sync has read the block: then only the budget is known)."""
+
+    budget: float
+    cash: float | None = None
+    gpp: float | None = None
+    betting: float | None = None
+
+    @property
+    def split(self) -> bool:
+        return self.cash is not None
+
+
+def week_money(bankroll: dict | None) -> WeekMoney | None:
+    """The one source of a planned dollar figure (expert review, item 9), from the week input `bankroll`
+    (`bankroll_health.payload`). B6 decides: when the STAKES block was built on another budget (he changed B6
+    and has not rebuilt it), its shares are applied to B6. None without a budget."""
+    budget = (bankroll or {}).get("budget")
+    if not budget:
+        return None
+    block = (bankroll or {}).get("stakes") or {}
+    amounts = {b: block.get(b) for b in PLAN_BUCKETS}
+    if amounts[CASH] is None or amounts[GPP] is None:
+        return WeekMoney(float(budget))
+    built_on = block.get("budget") or budget
+    scale = float(budget) / float(built_on)
+    return WeekMoney(
+        float(budget), **{b: None if v is None else round(v * scale, 2) for b, v in amounts.items()}
+    )
+
+
 # ---- this week's plan -----------------------------------------------------------------------------
 
 

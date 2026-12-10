@@ -1,9 +1,9 @@
 """The entry plan: which lineup goes into which contest (Plan K item 4).
 
-One view joining three things the tool already has: this week's plan by tier (`contest_tiers.plan_dollars` on
-the Weekly Budget), the Suggested builds (`data/suggest_state/<week>.json`), and, once Sam has entered, what
-he entered (`data/entered/<season>-wk<NN>.json`, from DraftKings' entries file at lock: every lineup with its
-contests and entry ids, and the entries the file held with no lineup yet).
+One view joining three things the tool already has: this week's money (`stakes.week_money`: the Bankroll
+tab's Weekly Budget and its STAKES split), the Suggested builds (`data/suggest_state/<week>.json`), and, once
+Sam has entered, what he entered (`data/entered/<season>-wk<NN>.json`, from DraftKings' entries file at lock:
+every lineup with its contests and entry ids, and the entries the file held with no lineup yet).
 
 **Checks**, each a plain line (`ok` or the problem):
 
@@ -11,7 +11,7 @@ contests and entry ids, and the entries the file held with no lineup yet).
    his own (not a build) has no kind, so it is not judged.
 2. *Entry limits*: no contest holds more of his entries than it allows (`[Single Entry]`, `[3 Entry Max]`, the
    `(2/5)` counter; SE GPPs and H2Hs count as one).
-3. *Spend by tier*: the entries' fees by tier (`contest_tiers.classify_entered`) against the plan's dollars.
+3. *Spend by tier*: the entries' fees by tier (`contest_tiers.classify_entered`), shown and never judged.
 4. *Every contest has a lineup*: an entry the entries file held empty is named.
 
 **The hint** per contest is `entries.suggest_pick`, the same rule `dfs entries fill` greys in as Suggested:
@@ -130,9 +130,7 @@ def hint_for(row: ContestRow, builds: Sequence[entries.SheetLineup]) -> str:
 @dataclass
 class Plan:
     budget: float | None
-    tiers: dict[str, float] | None  # A / B / C dollars
     spent: dict[str, float]
-    over: list[str]
     contests: list[ContestRow]
     checks: list[tuple[str, bool]]  # (line, ok)
     builds: list[dict]  # cash / GPP builds with where they belong
@@ -147,19 +145,7 @@ def make(
     record: dict | None,
     history: dict[str, dict[str, float]] | None = None,
     avoid: Iterable[str] = (),
-    showdown_max: float = contest_tiers.DEFAULT_SHOWDOWN_MAX,
-    big_multi_max: float = contest_tiers.DEFAULT_BIG_MULTI_MAX,
 ) -> Plan:
-    tier_plan = (
-        contest_tiers.plan_dollars(budget, showdown_max=showdown_max, big_multi_max=big_multi_max)
-        if budget
-        else None
-    )
-    tiers = (
-        None
-        if tier_plan is None
-        else {t: tier_plan.dollars(t) for t in (contest_tiers.A, contest_tiers.B, contest_tiers.C)}
-    )
     build_rows = [
         {
             "number": b.get("number"),
@@ -171,7 +157,7 @@ def make(
         for b in builds
     ]
     if not record:
-        return Plan(budget, tiers, {}, [], [], [], build_rows, False)
+        return Plan(budget, {}, [], [], build_rows, False)
     contests = contests_from_entered(record)
     lineups = build_lineups(builds)
     tiered = contest_tiers.classify_entered(
@@ -202,10 +188,6 @@ def make(
     spent = dict.fromkeys(contest_tiers.TIERS, 0.0)
     for verdict, fee in spend_pairs:
         spent[verdict.tier] += fee
-    over: list[str] = []
-    if tier_plan is not None:
-        spend = contest_tiers.spend_by_tier(spend_pairs, tier_plan)
-        spent, over = dict(spend.spent), list(spend.over)
     checks.append(("Cash builds only in cash contests, GPP builds only in GPPs", not kind_bad))
     checks += [(m, False) for m in kind_bad]
     checks.append(("Single-entry and entry limits respected", not limit_bad))
@@ -215,4 +197,4 @@ def make(
     checks.append(("Every contest has a lineup", not blank_bad))
     checks += [(m, False) for m in blank_bad]
     problems = kind_bad + limit_bad + blank_bad
-    return Plan(budget, tiers, spent, over, contests, checks, build_rows, True, problems)
+    return Plan(budget, spent, contests, checks, build_rows, True, problems)

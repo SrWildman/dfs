@@ -2176,8 +2176,8 @@ over the format's paid entries.
 tie pays something up to the fee, else a loss. Games with no opponent in the contest name are counted
 apart. Counts only: the payload holds no name.
 
-**Plan and entered, by group**: Cash = tier A and Small GPP = tier B of `contest_plan.tier_plan` (the
-Weekly Budget's tier split); Fun = `[ledger] fun_per_week` (unset: "no number set"). Entered = fee x
+**Plan and entered, by group**: Cash and Small GPP = the Bankroll tab's Weekly Budget, split by its STAKES block
+("The week's planned dollars" below); Fun = `[ledger] fun_per_week` (unset: "no number set"). Entered = fee x
 entries of each contest in `data/entered` (lineups and the entries with no lineup yet), plus
 `skipped_fees` (a Showdown or another slate's entries the file held). At lock the ledger covers the log
 through the week before; at the close, through the closed week.
@@ -2278,8 +2278,8 @@ Read from the sheet by header and label, never by position: the Season tab's `We
   **over the guide** is one sentence when the Weekly Budget is above it (with the multiple when it is 2x or more).
   Without them (Sam, 2026-11-06) the guide is the **Weekly Budget** on the Bankroll tab itself, shown with
   `Weekly Budget / Starting Bankroll` as a percent; there is then no over sentence and `stakes.propose` is not used.
-  `largest entry = max_entry_fee_pct% x Starting Bankroll` when that rule is set. The week splits by tier with
-  `contest_tiers.plan_dollars` (about 60 / 30 / at most 10%). No new rule.
+  `largest entry = max_entry_fee_pct% x Starting Bankroll` when that rule is set. The week splits into cash, GPPs and
+  betting as the STAKES block does ("The week's planned dollars" below). No new rule.
 - **Budget left this week**: `Weekly Budget - Weekly Cost`; the season's `% Budget Remaining` is shown beside it.
 
 ## Sunday inactives and pivots (`inactives.py`; Week page; Plan K item 2)
@@ -2299,6 +2299,14 @@ pivot shows his `GppOwn` beside it, the lower first on a tie. Three each.
 The median, over the live draws, of the lineup's score minus the line. Cash: the cash line. GPP: the score at the share its
 contests pay (the median `Places_Paid / Contest_Entries` of the same series this season, else of his GPPs this season, else
 22%), from a live export's places, else the top-1% line less the measured offset (47.7 points at 22%), marked "about".
+
+## The week's planned dollars (`stakes.week_money`)
+
+One source for every planned dollar figure on the Week page (the ledger, the contest plan, the entry plan, bankroll health):
+the Bankroll tab's `Weekly Budget` (B6) and its STAKES block's split of it (`Cash amount`, `GPP amount`, `Betting amount`, read
+by label at a sync, `bankroll_health.read_stakes`). If the block was built on another budget, its shares are applied to B6:
+`cash = B6 x block cash / block budget`. Before a sync has read the block, only B6 is shown. The tiers (A / B / C) say what to
+look for in the lobby and add up what was spent; they carry no planned dollars.
 
 ## The GPP section (`week_gpp.py`; Week page; expert review, item 3)
 
@@ -2416,8 +2424,8 @@ paid double-up / GPP field this season. Cash is never flagged; a GPP lineup at `
 
 From the entered record: (1) a build's kind against the contest format (`series.CASH_FORMATS` = cash; a lineup of his own is
 not judged); (2) entries per contest (with the ones the file held empty) against `contest_tiers.entry_max_from_name`, an SE
-GPP or H2H counting as 1; (3) fees by tier (`contest_tiers.classify_entered`) against `plan_dollars(Weekly Budget)`
-(`spend_by_tier`'s over list); (4) entries with no lineup. Hint: `entries.suggest_pick` on the latest Suggested round (Cash %
+GPP or H2H counting as 1; (3) fees by tier (`contest_tiers.classify_entered`) , shown and not judged;
+(4) entries with no lineup. Hint: `entries.suggest_pick` on the latest Suggested round (Cash %
 for cash formats, Top 1% for GPPs), Untested.
 
 ## Practice trends (`practice.py`; Plan K item 5)

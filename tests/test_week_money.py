@@ -101,6 +101,30 @@ def test_without_rules_the_guide_is_the_weekly_budget_by_tier(tmp_path):
     assert "is above what" not in text and "proposed" not in text
 
 
+def test_every_planned_dollar_is_the_bankroll_tabs(tmp_path):
+    """Expert review, item 9: B6 and its STAKES split, the same number in every place that shows one."""
+    split = {"budget": 250.0, "cash": 65.6, "gpp": 134.4, "betting": 50.0}
+    payload = bh.payload(
+        [], {"Starting Bankroll": 282.52, "Weekly Budget": 250.0}, StakesConfig(), stakes_block=split
+    )
+    stale = {"budget": 100.0}  # what an older contest plan saved: B6 wins
+    inp = inputs(tmp_path / "data", rows=slate_rows(), bankroll=payload, contest_plan=stale)
+    text = "Weekly Budget $250.00: cash $65.60, GPPs $134.40, betting $50.00"
+    assert week_money.plan_text(inp) == text
+    page = render(inp)
+    for sid in ("contest-plan", "entry-plan"):
+        assert text in page_text(section(page, sid)), sid
+    bank = page_text(section(page, "bankroll"))
+    assert "$65.60" in bank and "$134.40" in bank and "Tier A" not in bank
+    for old in ("$156.67", "156.67", "No Weekly Budget yet"):
+        assert old not in page
+    # before a sync has read the block: the budget, and no invented split
+    bare = inputs(tmp_path / "b", rows=slate_rows(), bankroll={"budget": 250.0})
+    assert week_money.plan_text(bare) == "Weekly Budget $250.00"
+    assert "The next sync" not in week_money.plan_html(inp)
+    assert "at the next sync" in week_money.plan_html(bare)
+
+
 def test_inactives_lists_the_q_player_with_pivots_and_his_practice(tmp_path):
     star = practice.Trend(steps=[("Wed", "DNP"), ("Thu", "Limited")], report="Questionable")
     week = practice.WeekPractice({practice.player_key("Wr Star", "DAL"): star}, 2, [])

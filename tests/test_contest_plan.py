@@ -188,13 +188,15 @@ def test_report_lines_add_the_tier_view_after_the_format_view():
         cp.report_lines(_tier_log(), None, season=2026, week=8, cfg=CFG, budget=100.0, budget_source="x")
     )
     assert text.index("ROI BY FORMAT") < text.index("THIS WEEK'S PLAN, BY TIER")
-    assert "Tier A $60.00  |  Tier B $30.00  |  Tier C $10.00" in text
-    assert "Last week by tier (Week 8): A $13 of $60, B $15 of $30, C $12 of $10; Avoid $8" in text
+    # one plan for the week's dollars, the Bankroll tab's: no second split by tier beside it
+    assert "Weekly Budget $100.00; the Bankroll tab's STAKES block splits it." in text
+    assert "Last week by tier (Week 8): A $13, B $15, C $12; Avoid $8" in text
+    assert "Tier A $" not in text
     assert "B: Single-entry or 3-max Classic GPPs, under ~2,500 entrants" in text
     no_budget = "\n".join(
         cp.report_lines(_tier_log(), None, season=2026, week=8, cfg=CFG, budget=None, budget_source="x")
     )
-    assert "No budget, so no dollars by tier" in no_budget
+    assert "No Weekly Budget on the Bankroll tab" in no_budget
 
 
 def test_the_page_payload_carries_the_tiers():

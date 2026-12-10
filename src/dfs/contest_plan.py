@@ -172,13 +172,9 @@ def tier_lines(
     """The tier view `dfs contests plan` adds after its format view."""
     out = ["THIS WEEK'S PLAN, BY TIER  (docs/CONTESTS.md has the rules and the evidence)"]
     if plan is None:
-        out.append("  No budget, so no dollars by tier. What to look for:")
+        out.append("  No Weekly Budget on the Bankroll tab. What to look for:")
     else:
-        out.append(
-            f"  Tier A ${plan.a:,.2f}  |  Tier B ${plan.b:,.2f}  |  Tier C ${plan.c:,.2f} "
-            f"(Showdown at most ${plan.c_showdown:,.2f}, "
-            f"big-field multi-entry at most ${plan.c_big_multi:,.2f})"
-        )
+        out.append(f"  Weekly Budget ${plan.budget:,.2f}; the Bankroll tab's STAKES block splits it.")
     for tier in (contest_tiers.A, contest_tiers.B, contest_tiers.C):
         out.append(f"  {tier}: {contest_tiers.LOOK_FOR[tier]}")
     out.append(f"  Avoid: {contest_tiers.AVOID_LOOK_FOR}")

@@ -46,11 +46,10 @@ def test_block_values_are_read_by_label():
     }
 
 
-def test_your_rules_win_over_the_weekly_budget_and_split_by_tier():
+def test_your_rules_win_over_the_weekly_budget():
     guide = bh.stake_guide(StakesConfig(max_pct_bankroll_per_week=10, max_entry_fee_pct=2), 200.0, 80.0)
     assert guide.source == "your rules"
     assert guide.week == 20.0 and guide.entry == 4.0
-    assert abs(sum(guide.tiers.values()) - 20.0) < 0.05
     assert bh.over_sentence(80.0, 200.0, guide) == (
         "Your Weekly Budget $80.00 is above what a $200.00 bankroll supports under your 10%-a-week rule "
         "($20.00): 4 times the guide."
@@ -63,7 +62,7 @@ def test_without_rules_the_guide_is_the_weekly_budget_and_never_over():
     assert g["source"] == "Weekly Budget"
     assert g["week"] == 50.0
     assert g["pct_week"] == round(50 / 175 * 100, 1)
-    assert abs(sum(g["tiers"].values()) - 50.0) < 0.05
+    assert "tiers" not in g  # the cash and GPP dollars are the STAKES block's (`stakes.week_money`)
     assert out["over"] == "" and out["budget_left"] == 38.0
 
 
@@ -90,3 +89,55 @@ def test_an_empty_sheet_reads_as_nothing():
     assert bh.season_rows([["Not the header"]]) == []
     assert bh.curve([]) == []
     assert bh.block_values([]) == {}
+
+
+# the Bankroll tab's STAKES block as `sheet_stakes.build_layout` writes it: label, value, how
+STAKES_GRID = [
+    ["STAKES  -  your own history and your own rules"],
+    [],
+    ["Cash", 285, -0.257],  # the by-format table's own Cash row is not the plan's
+    ["THIS WEEK'S PLAN  -  your rules, as arithmetic"],
+    ["Weekly budget (B6)", 250, "typed on this tab"],
+    ["Split", "Cash 26% / GPP 54%"],
+    ["Cash amount", 65.6],
+    ["GPP amount", "$134.40"],
+    ["Betting amount", 50],
+    ["Largest single entry", "no limit set"],
+]
+
+
+def test_the_stakes_blocks_split_is_read_by_label_and_is_the_one_plan():
+    from dfs import stakes
+
+    block = bh.stakes_values(STAKES_GRID)
+    assert block == {"budget": 250.0, "cash": 65.6, "gpp": 134.4, "betting": 50.0}
+    assert bh.stakes_values([[], ["Cash"]]) == {}
+    out = bh.payload([], {"Weekly Budget": 250.0}, StakesConfig(), stakes_block=block)
+    assert stakes.week_money(out) == stakes.WeekMoney(250.0, 65.6, 134.4, 50.0)
+
+
+def test_b6_decides_when_the_stakes_block_was_built_on_another_budget():
+    from dfs import stakes
+
+    old = {"budget": 250.0, "cash": 65.6, "gpp": 134.4, "betting": 50.0}
+    out = bh.payload([], {"Weekly Budget": 100.0}, StakesConfig(), stakes_block=old)
+    assert stakes.week_money(out) == stakes.WeekMoney(100.0, 26.24, 53.76, 20.0)
+
+
+def test_without_the_block_only_the_budget_is_known():
+    from dfs import stakes
+
+    plan = stakes.week_money(bh.payload([], {"Weekly Budget": 250.0}, StakesConfig()))
+    assert plan.budget == 250.0 and not plan.split
+    assert stakes.week_money(None) is None and stakes.week_money({"budget": None}) is None
+
+
+def test_the_labels_read_are_the_ones_the_block_writes():
+    from dfs import stakes
+    from dfs.sheet_stakes import build_layout
+
+    stats = {b: stakes.Stat(200, 100.0, 10.0, 0.1, 0.5, None, 5) for b in stakes.BUCKETS}
+    cfg = StakesConfig()
+    plan = stakes.make_plan(cfg, budget=250.0, bankroll=282.52, stats=stats)
+    grid = build_layout([], plan, cfg, season=2026, first_season=2021, last_season=2026, log_entries=1).rows
+    assert bh.stakes_values(grid) == {"budget": 250.0, "cash": 100.0, "gpp": 100.0, "betting": 50.0}

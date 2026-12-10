@@ -194,7 +194,6 @@ def guide_of(b: dict) -> dict:
         "pct_entry": None,
         "week": guide.week,
         "entry": None,
-        "tiers": guide.tiers,
         "lines": guide.lines,
     }
 
@@ -241,48 +240,32 @@ def bankroll_section(inp: WeekInputs) -> Section:
             note(" ".join(g.get("lines") or ["No guide: the Weekly Budget is not on the Bankroll tab."]))
         )
     else:
-        from dfs import contest_tiers as ct
+        from dfs import stakes
 
         budget = b.get("budget")
         share = f" ({g['pct_week']:g}% of the bankroll)" if g.get("pct_week") is not None else ""
+        plan = stakes.week_money(b)
+        rows = []
+        if plan is not None and plan.split:
+            rows += [
+                [f"<b>{e(label)}</b>", e(cents(v))]
+                for label, v in (("Cash", plan.cash), ("GPPs", plan.gpp), ("Betting", plan.betting))
+                if v is not None
+            ]
         if source == "your rules":
-            plan = ct.plan_dollars(budget) if budget else None
-            rows = []
-            for tier in (ct.A, ct.B, ct.C):
-                guide = (g.get("tiers") or {}).get(tier)
-                mine = plan.dollars(tier) if plan else None
-                over = mine is not None and guide is not None and mine > guide + 1e-9
-                rows.append(
-                    [
-                        f"<b>Tier {e(tier)}</b>",
-                        e(cents(guide)) if guide is not None else "-",
-                        (
-                            f'<span class="{"bad" if over else ""}">{e(cents(mine))}</span>'
-                            if mine is not None
-                            else "-"
-                        ),
-                    ]
-                )
-            rows.append(
-                [
-                    "<b>The week</b>",
-                    f"<b>{e(cents(g['week']))}</b>{e(share)}",
-                    f"<b>{e(cents(budget))}</b>" if budget is not None else "-",
-                ]
-            )
-            heads = ["", "Your rules allow", "Your Weekly Budget's plan"]
+            rows.append(["<b>Your rules allow</b>", f"<b>{e(cents(g['week']))}</b>{e(share)}"])
+            if budget is not None:
+                rows.append(["<b>Weekly Budget</b>", f"<b>{e(cents(budget))}</b>"])
         else:
-            rows = [[f"<b>Tier {e(t)}</b>", e(cents(v))] for t, v in (g.get("tiers") or {}).items()]
             rows.append(["<b>The week</b>", f"<b>{e(cents(g['week']))}</b>{e(share)}"])
-            heads = ["", "Your Weekly Budget, by tier"]
         if g.get("entry") is not None:
             rows.append(["Largest entry", f"{e(cents(g['entry']))} ({g['pct_entry']:g}% of the bankroll)"])
         body.append(
             table(
-                heads,
+                ["", "This week"],
                 rows,
-                how="Arithmetic on your own settings: the Weekly Budget (or your [stakes] rules when set) "
-                "split by tier the way the contest plan splits it.",
+                how="Arithmetic on your own settings: the Weekly Budget on the Bankroll tab (or your "
+                "[stakes] rules when set), split the way that tab's STAKES block splits it.",
             )
         )
         body.append(note(" ".join(g.get("lines") or [])))
@@ -734,14 +717,11 @@ def plan_of(inp: WeekInputs) -> ep.Plan:
 
     typed = _typed() if inp.entered else None
     sizes = contest_tiers.history_by_series(typed) if typed is not None and len(typed) else {}
-    settings = inp.config.get("contest_plan") or {}
     return ep.make(
         budget=weekly_budget(inp),
         builds=(inp.suggest or {}).get("builds") or [],
         record=inp.entered,
         history=sizes,
-        showdown_max=float(settings.get("showdown_max", contest_tiers.DEFAULT_SHOWDOWN_MAX)),
-        big_multi_max=float(settings.get("big_nmax_max", contest_tiers.DEFAULT_BIG_MULTI_MAX)),
     )
 
 
@@ -750,17 +730,7 @@ def entry_plan_section(inp: WeekInputs) -> Section:
     title = "Entry plan"
     p = plan_of(inp)
     body = []
-    if p.tiers:
-        body.append(
-            "<p>This week's money by tier: "
-            + ", ".join(f"<b>Tier {t}</b> {e(dollars(v))}" for t, v in p.tiers.items())
-            + f" (Weekly Budget {e(dollars(p.budget))}).</p>"
-        )
-    else:
-        body.append(
-            '<p class="notrun">No Weekly Budget yet, so there is no plan by tier (say <code '
-            'class="say">"contest plan"</code>).</p>'
-        )
+    body.append(plan_html(inp))
     cash = [b["number"] for b in p.builds if b["kind"] == "cash"]
     gpp = [b["number"] for b in p.builds if b["kind"] == "gpp"]
     if p.builds:
@@ -794,7 +764,7 @@ def entry_plan_section(inp: WeekInputs) -> Section:
                 command="dfs entries record",
             )
         )
-        return Section("entry-plan", title, "".join(body), trust, ran=bool(p.tiers or p.builds))
+        return Section("entry-plan", title, "".join(body), trust, ran=bool(p.budget or p.builds))
     body.append(
         "<h4>Checks</h4>"
         + bullets(
@@ -875,11 +845,66 @@ LEDGER_TRUST = (
 LEDGER_HOW = (
     "Your contest log through the week shown: ROI = net / fees by format; the bar is ROI plus and minus 2 "
     "standard errors, resampling whole season-weeks (entries in one week share a lineup); rake = the median "
-    "of 1 - prize pool / (entries x fee). Plan $ is per group, from the Weekly Budget's tier split (Cash = "
-    "tier A, Small GPP = tier B); Fun is the number you set in [ledger] fun_per_week. Information only: "
+    "of 1 - prize pool / (entries x fee). Plan $ is the Bankroll tab's: its Weekly Budget, split into cash "
+    "and GPPs by its STAKES block; Fun is the number you set in [ledger] fun_per_week. Information only: "
     "nothing here caps or warns."
 )
 LEDGER_SRC = ("contest_log.csv", "data/entered", "Weekly Budget")
+
+
+def week_money(inp: WeekInputs):  # noqa: ANN201 - stakes.WeekMoney | None
+    """This week's planned dollars (`stakes.week_money`): the Bankroll tab's Weekly Budget and its STAKES
+    block's split. Before that tab has been read, a budget saved or typed for the week, without a split."""
+    from dfs import stakes
+    from dfs.week_page import weekly_budget
+
+    budget = weekly_budget(inp)
+    return stakes.week_money(inp.bankroll) or (stakes.WeekMoney(budget) if budget else None)
+
+
+def plan_text(inp: WeekInputs) -> str:
+    """`Weekly Budget $250.00: cash $65.60, GPPs $134.40, betting $50.00`; "" without a budget."""
+    plan = week_money(inp)
+    if plan is None:
+        return ""
+    head = f"Weekly Budget {cents(plan.budget)}"
+    if not plan.split:
+        return head
+    parts = [f"cash {cents(plan.cash)}", f"GPPs {cents(plan.gpp)}"]
+    if plan.betting:
+        parts.append(f"betting {cents(plan.betting)}")
+    return f"{head}: {', '.join(parts)}"
+
+
+def plan_html(inp: WeekInputs) -> str:
+    """The week's money in one line, and where it comes from."""
+    text = plan_text(inp)
+    if not text:
+        return (
+            '<p class="notrun"><b>No Weekly Budget yet.</b> Type it on the Bankroll tab (B6), then sync.</p>'
+        )
+    head, _, split = text.partition(": ")
+    if not split:
+        return (
+            f"<p><b>{e(head)}</b>. Its cash and GPP split is read from the Bankroll tab at the next sync.</p>"
+        )
+    return (
+        f'<p><b>{e(head)}</b>: {e(split)}. <span class="dim">The Bankroll tab\'s number, split by its STAKES '
+        "block.</span></p>"
+    )
+
+
+def planned_groups(inp: WeekInputs) -> dict:
+    """The ledger's groups with this week's planned dollars from `week_money` (never the saved ones: an input
+    saved before this plan holds the old tier split)."""
+    plan = week_money(inp)
+    out = {k: dict(g) for k, g in ((inp.ledger or {}).get("groups") or {}).items()}
+    for key, value in (("cash", plan.cash if plan else None), ("small_gpp", plan.gpp if plan else None)):
+        if key in out:
+            out[key]["planned"] = value
+    return out
+
+
 GROUP_TIP = {
     "cash": "Tier A in the contest plan",
     "small_gpp": "Tier B in the contest plan",
@@ -933,11 +958,11 @@ def _group_money(groups: dict, key: str, field: str, size: int) -> str:
     return e(cents(value)) if size == 1 else f'in {e(cents(value))} <span class="faint">shared</span>'
 
 
-def ledger_rows_html(ld: dict) -> list[list[str]]:
+def ledger_rows_html(ld: dict, groups: dict | None = None) -> list[list[str]]:
     from dfs import ledger
 
     season = (ld.get("through") or {}).get("season")
-    groups = ld.get("groups") or {}
+    groups = groups if groups is not None else ld.get("groups") or {}
     rows_by_group: dict[str, list[dict]] = {}
     for r in ld.get("rows") or []:
         rows_by_group.setdefault(r["group"], []).append(r)
@@ -1039,7 +1064,7 @@ def ledger_section(inp: WeekInputs) -> Section:
     body = [
         table(
             ["Format", "Rake", f"ROI {span} (±2 SE)", "ROI · n", str(season), "Plan $", "Entered $"],
-            ledger_rows_html(ld),
+            ledger_rows_html(ld, planned_groups(inp)),
             how=LEDGER_HOW,
             cls="stickyname ledger",
             src=LEDGER_SRC,
@@ -1073,9 +1098,9 @@ def ledger_line(inp: WeekInputs) -> tuple[str, bool]:
     ld = inp.ledger
     if not ld:
         return "not run yet", False
-    groups = ld.get("groups") or {}
+    groups = planned_groups(inp)
     bits = []
-    for key, label in (("cash", "Cash"), ("small_gpp", "Small GPP"), ("fun", "Fun")):
+    for key, label in (("cash", "Cash"), ("small_gpp", "GPPs"), ("fun", "Fun")):
         g = groups.get(key) or {}
         planned = cents(g["planned"]) if g.get("planned") is not None else "no plan"
         entered = cents(g["entered"]) if g.get("entered") is not None and ld.get("recorded") else "-"

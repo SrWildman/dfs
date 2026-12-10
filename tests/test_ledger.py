@@ -327,11 +327,17 @@ def test_the_ledger_fold_comes_first_on_saturday_and_monday():
 
 
 def test_the_ledger_fold_line_is_plan_and_entered_by_group(tmp_path):
+    bankroll = {"budget": 250.0, "stakes": {"budget": 250.0, "cash": 65.6, "gpp": 134.4, "betting": 50.0}}
     inp = inputs(
-        tmp_path / "data", rows=slate_rows(), ledger=ledger_payload(entered=record(), fun_per_week=10.0)
+        tmp_path / "data",
+        rows=slate_rows(),
+        ledger=ledger_payload(entered=record(), fun_per_week=10.0),
+        bankroll=bankroll,
     )
     line, urgent = week_money.ledger_line(inp)
-    assert line.startswith("Cash $12.00 of $") and "Fun $10.00 of $10.00" in line and not urgent
+    # the Bankroll tab's split, not the tier split an older input saved
+    assert line.startswith("Cash $12.00 of $65.60; GPPs $8.00 of $134.40; Fun $10.00 of $10.00")
+    assert not urgent
     assert week_money.fun_line(inp.ledger).endswith("your number $10.00 a week.")
 
 
