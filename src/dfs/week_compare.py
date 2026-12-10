@@ -1,15 +1,11 @@
 """The Week page's compare rows: which EdgeRaw measures the compare tray shows, and which way is better.
 
-Pure: no I/O. Two readers, so the page cannot disagree with itself:
+Pure: no I/O. Its reader is the **compare tray** (`week_views.compare_spec` / `compare_json`): 2-4 players side
+by side, the best value per row in bold when the row has a stated direction.
 
-- the **compare tray** (`week_views.compare_spec` / `compare_json`): 2-4 players side by side, the best value
-  per row shaded green when the row has a stated direction;
-- the **colour by position** of every page table (`week_shade.kinds`): a column with a direction is green
-  when good and red when bad.
-
-`HIGH` / `LOW` say which end of a row is better; `None` = no clear direction, never shaded. LOW rows are the
+`HIGH` / `LOW` say which end of a row is better; `None` = no clear direction, never bold. LOW rows are the
 ones where "better" is not "bigger": Bust% and OppPosRank (1 = softest matchup). Salary and the ownership rows
-are NOT shaded (Sam, 2026-10-22): which way is better depends on cash vs GPP. Spread, wind and text have no
+are never bold (Sam, 2026-10-22): which way is better depends on cash vs GPP. Spread, wind and text have no
 clear direction either.
 
 Until removal F9 (2026-11-17) these rows also drove the sheet's Compare tab (`compare_card.py`), built on the
@@ -139,10 +135,10 @@ SAME_POSITION_NOTE = (
     "TE's)."
 )
 HIGHLIGHT_NOTE = (
-    "Green = the best of the picked players, when two or more have a number and they differ. Lowest is best "
+    "Bold = the best of the picked players, when two or more have a number and they differ. Lowest is best "
     "for Bust% and OppPosRank (1 = softest); highest for the projections, Val, Leverage, usage and "
     "opportunity rows. Salary, ownership (the better side depends on cash vs GPP), spread, wind, team, "
-    "status and flags are never shaded."
+    "status and flags are never bold."
 )
 NOTES = {
     "PROJECTIONS": (

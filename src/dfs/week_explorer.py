@@ -101,8 +101,8 @@ HEADER = {  # a shorter header where EdgeRaw's own is long or cryptic
     "EspnPts": "ESPN",
     "PropPts": "Props",
     "Own%": "TFFB Own%",
-    "CashOwn": "DU own",
-    "GppOwn": "GPP own",
+    "CashOwn": "CashOwn",
+    "GppOwn": "GppOwn",
     "OurOwn": "Our own",
     "OverUnder": "Total",
     "OppPosRank": "Opp rank",
@@ -115,8 +115,8 @@ TIPS = {  # plain words, the header's tooltip
     "Hit3x%": "Hit 3x: the chance he scores 3x his salary in thousands (the cash bar).",
     "Boom%": "Boom: the chance he scores 4x his salary in thousands (the GPP bar).",
     "Bust%": "Bust: the chance he scores under 2x his salary in thousands.",
-    "CashOwn": "DU own: predicted ownership in double-ups, where the chalk is far heavier than in GPPs.",
-    "GppOwn": "GPP own: TFFB's projected ownership, sharpened for your GPPs.",
+    "CashOwn": "CashOwn: predicted ownership in double-ups, where the chalk is far heavier than in GPPs.",
+    "GppOwn": "GppOwn: TFFB's projected ownership, sharpened for your GPPs.",
     "OurOwn": "What GPPs would own if the field used CalPts.",
     "Leverage": "Leverage: ceiling rank against ownership rank (the sheet's Leverage): high = upside the field "
     "is not on.",
@@ -419,7 +419,7 @@ LENS_CHARTS: dict[str, LensChart] = {
         "CashOwn",
         "GppOwn",
         "GppOwn",
-        "DU own = predicted double-up ownership; GPP own = TFFB's ownership sharpened for GPPs; above the line = "
+        "CashOwn = predicted double-up ownership; GppOwn = TFFB's ownership sharpened for GPPs; above the line = "
         "chalkier in GPPs than in double-ups.",
         guide="diag",
     ),
@@ -733,7 +733,7 @@ function render(redrawPicker = true) {
     const tr = el('tr'); tr.dataset.id = id; tr.dataset.pos = v(r, 'Position') || '';
     for (const k of cols) {
       const c = COL[k]; const td = el('td'); const x = v(r, k);
-      if (k === 'Name') { if (window.dfsSel) td.append(window.dfsSel.box(id)); const a = el('a', 'pl', x); a.dataset.id = id; a.href = '#'; td.append(a); const st = v(r, 'Avail'); if (st) { const q = el('span', 'chip q', st); const pr = (D.practice || {})[id]; if (pr && (st === 'Q' || st === 'D')) { q.title = 'Practice: ' + pr; td.append(q, el('span', 'prac', pr)); } else td.append(q); } for (const role of v(r, 'Roles').split(', ').filter(Boolean)) td.append(el('span', 'chip ' + role.split(' ')[0].toLowerCase(), role)); }
+      if (k === 'Name') { if (window.dfsSel) td.append(window.dfsSel.box(id)); const a = el('a', 'pl', x); a.dataset.id = id; a.href = '#'; td.append(a); const st = v(r, 'Avail'); if (st) { const q = el('span', 'chip ' + (st === 'Q' ? 'q' : 'out'), st); const pr = (D.practice || {})[id]; if (pr && (st === 'Q' || st === 'D')) { q.title = 'Practice: ' + pr; td.append(q, el('span', 'prac', pr)); } else td.append(q); } for (const role of v(r, 'Roles').split(', ').filter(Boolean)) td.append(el('span', 'chip ' + role.split(' ')[0].toLowerCase(), role)); }
       else if (k === 'Pool') td.append(poolSeg(id, v(r, 'Name'), x));
       else if ((k === 'Team' || k === 'Opp') && x) td.append(gameLink(r, x));
       else { td.textContent = fmt(c, x); if (c.fmt !== 'text') td.className = 'n';
