@@ -90,12 +90,12 @@ def test_every_step_of_the_week_names_a_day_and_the_commands_sam_runs():
         "dfs week close",
     ):
         assert command in text, command
-    for day in ("Tue / Wed", "Thu - Sat", "Saturday: lineups", "Sunday", "Mon / Tue"):
+    for day in ("Tuesday: close", "Wed to Fri", "Saturday: build once", "Sunday: news", "Monday"):
         assert day in text, day
 
 
 def test_the_close_the_week_line_tells_him_to_run_the_studies_with_research():
-    (text,) = [b for kind, a, b in _LAYOUT if kind == "row" and a == "Mon / Tue: close the week"]
+    (text,) = [b for kind, a, b in _LAYOUT if kind == "row" and a == "Tuesday: close the old week"]
     assert "dfs week close --research" in text
     assert "every study" in text and "summary to paste to planning" in text
     assert "plain dfs week close skips" in text
@@ -260,3 +260,18 @@ def test_december_batch_small_slates_late_swap_record_and_the_cash_pair_rule():
     pair = grid["Cheap pairs (cash)"]
     assert f"${cash_pairs.CHEAP_SALARY:,}" in pair and f"{cash_pairs.PAIR_MARGIN:g} points" in pair
     assert "Cockpit" not in _text()  # removal F10
+
+
+def test_the_text_says_the_new_columns_the_mark_and_one_chalk_line():
+    from dfs.lineup_columns import POOL_VISIBLE, VISIBLE
+
+    text, grid = _text(), {a: b for a, b in render_instructions_grid().values()}
+    assert ", ".join(POOL_VISIBLE) in grid["Player Pool"] and ", ".join(VISIBLE) in grid["Lineups"]
+    assert text.count("A lineup with no mark counts as cash only while none is marked Cash.") == 2
+    assert "Mark every lineup Cash or GPP" in grid["What you type"]
+    assert "CashOwn of 30% or more" in grid["Ownership"]
+    assert "not proven to help you pick" in grid["Hit3x%"]
+    weeks = [a for kind, a, _b in _LAYOUT if kind == "row"]
+    order = ["Tuesday: close the old week", "Wed to Fri: fill the pool", "Saturday: build once"]
+    order += ["Sunday: news, enter, record", "Monday: the Showdown"]
+    assert [a for a in weeks if a in order] == order
