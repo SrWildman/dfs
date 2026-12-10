@@ -11,8 +11,8 @@ out) draws the table:
   kickoff window, Questionable, the pool, role chip, signal chip and a name search; **sort** by any column; a
   **column picker** inside any lens. The last lens, columns and filters are remembered per browser
   (localStorage, every access wrapped in try/catch: a convenience, never state).
-- **Trust labels on every column header** (`COLUMN_TRUST`: Proven, Shadow, Untested or Data), so the depth
-  never looks more trusted than it is.
+- **Trust labels on every column header** (`COLUMN_TRUST`: Proven, Not proven, or none for a fact), so the
+  depth never looks more trusted than it is.
 - **The Pool column** on every row (the same Cash / GPP / Both / none control the board has; the served page
   writes the sheet's Pool cell, `week_writes`).
 - **The player drawer**: a click on any name anywhere on the page opens everything about him (projections by

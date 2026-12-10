@@ -455,10 +455,8 @@ def inactives_section(inp: WeekInputs) -> Section:
     body.append(
         note(
             "A pivot fits his slot (FLEX takes RB / WR / TE), costs at most his salary plus what the lineup "
-            "leaves, "
-            "is healthy and has not kicked off. Cash lineups rank by CalPts, GPP lineups by Leverage. Making "
-            "the "
-            "swap is yours, in DraftKings."
+            "leaves, is healthy and has not kicked off; best CalPts first, and in a GPP a tie goes to the "
+            "lower GppOwn. The swap is yours to make, in DraftKings."
         )
     )
     if inp.practice is not None:
