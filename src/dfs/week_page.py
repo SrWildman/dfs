@@ -1833,6 +1833,7 @@ def render(
             late_swap_at=parse_time((inp.late_swap or {}).get("saved_at")),
             season_at=parse_time((inp.season_long or {}).get("saved_at")),
             day=day,
+            played=week_playbook.phase(inp) in (week_playbook.CLOSE, week_playbook.REST, week_playbook.OVER),
         )
         sub = (
             f"{len(sources) - len(failed) - len(pending)} of {len(sources)} sources synced"

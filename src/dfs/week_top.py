@@ -146,6 +146,11 @@ def _players(n: int) -> str:
     return f"{n} player{'' if n == 1 else 's'}"
 
 
+def _nw(html: str) -> str:
+    """Kept on one line, so a player's pool square never ends a line without his name."""
+    return f'<span class="nw">{html}</span>'
+
+
 def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str, *, early: bool = False) -> str:
     """Your pool. Before the slate's build day (`early`) it leads Build, open and short: the counts, who is
     Questionable or OUT, the widest gaps from TFFB, the stacks and the starting pool. On the build day it is
@@ -161,13 +166,15 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str, *, early: bool
         else ["<p>Nothing picked yet: add from the players below, or the suggested starting pool.</p>"]
     )
     if panel.out:
-        names = ", ".join(f"<b>{pl(r)}</b>" for r in panel.out)
+        names = ", ".join(f"<b>{_nw(pl(r))}</b>" for r in panel.out)
         parts.append(f'<p class="bad"><b>OUT ({len(panel.out)}):</b> {names}</p>')
     if panel.questionable:
-        names = ", ".join(pl(r) + (" (Doubtful)" if wb.avail(r) == "D" else "") for r in panel.questionable)
+        names = ", ".join(
+            _nw(pl(r)) + (" (Doubtful)" if wb.avail(r) == "D" else "") for r in panel.questionable
+        )
         parts.append(f"<p><b>Questionable ({len(panel.questionable)}):</b> {names}</p>")
     if panel.wide:
-        names = ", ".join(f"{pl(r)} {gap:+.1f}" for r, gap in panel.wide)
+        names = ", ".join(_nw(f"{pl(r)} {gap:+.1f}") for r, gap in panel.wide)
         parts.append(f'<p title="CalPts minus TFFB\'s points"><b>Widest gap from TFFB:</b> {names}</p>')
     if panel.gaps:
         parts.append(f"<p><b>Gaps:</b> {e('; '.join(panel.gaps))}</p>")
@@ -445,7 +452,9 @@ table.spt tr.one .line{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 
 table.spt .other{margin:0}table.spt tr.one .other[open]{flex-basis:100%}
 table.spt tr.else td{padding-top:2px}
 @media (max-width:700px){
-  table.spt td.who .meta{display:block;margin-left:0}table.spt .u{display:none}}
+  table.spt td.who .meta{display:block;margin-left:0}table.spt .u,table.spt .inword{display:none}
+  table.spt th,table.spt td{padding-left:6px;padding-right:6px}table.spt th.n{white-space:normal}}
+tbody.spot+tbody.spot>tr.one>td{border-top:1px solid var(--line)}
 .slotrow{display:grid;grid-template-columns:44px minmax(0,1fr) 64px 22px;gap:8px;padding:6px 10px;
   border-top:1px solid var(--line)}.slotrow .sl{font-size:11px;font-weight:600;color:var(--ink-2)}
 .slotrow .tm{font-size:12px;color:var(--ink-2)}.slotrow .open{color:var(--ink-2);font-style:italic}
@@ -490,7 +499,7 @@ def near_html(c: dict, core: dict) -> str:
         if near
         else ""
     )
-    return f'<span class="near">in {n} of {near}{"+" if truncated else ""}</span>{bar}'
+    return f'<span class="near"><span class="inword">in </span>{n} of {near}{"+" if truncated else ""}</span>{bar}'
 
 
 def core_body(
@@ -519,7 +528,7 @@ def core_body(
         cash_own = own.get(c["name"], num(c.get("cash_own")))
         rows.append(
             f'<tr data-id="{e(c.get("id", ""))}"><td class="who" title="{e(why.get(c["name"], ""))}"><span class="posl">{e(c.get("position", ""))}</span>'
-            f'{name}{status}<span class="meta"> {e(game)}{e(late)}</span></td>'
+            f'{name}{status}<span class="meta nw"> {e(game)}{e(late)}</span></td>'
             f'<td class="n hm">{_money(c.get("salary"))}</td>'
             f'<td class="n">{num(c.get("projection")) or 0:.1f}</td>'
             f'<td class="n{own_class(cash_own)}">{pct(cash_own)}</td>'
@@ -624,8 +633,8 @@ def _cand_row(
     return (
         f'<tr class="{cls}">'
         f'<td class="who" title="{e(c.get("name", ""))} · {e(meta)}">'
-        f"{pl({'Name': c.get('name', ''), 'Id': c.get('id', ''), 'Team': c.get('team', '')})}"
-        f'<span class="meta">{e(meta)}</span>{flags}</td>'
+        + _nw(pl({"Name": c.get("name", ""), "Id": c.get("id", ""), "Team": c.get("team", "")}))
+        + f'<span class="meta">{e(meta)}</span>{flags}</td>'
         f'<td class="n hm">{_money(c.get("salary"))}{freed}</td>'
         f'<td class="n">{num(c.get("projection")) or 0:.1f}</td><td class="n gap">{gap}</td>'
         f'<td class="n hm{own_class(own)}">{pct(own)}</td><td class="n">{near_html(c, core)}</td>'

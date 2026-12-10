@@ -132,7 +132,10 @@ border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:0 0 16p
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .side{position:sticky;top:64px;display:flex;flex-direction:column;gap:0}
 .side>.vw>section,.side>section{margin-bottom:16px}
-@media(max-width:1100px){.layout{grid-template-columns:minmax(0,1fr)}.side{position:static}}
+@media(max-width:1100px){.layout{display:flex;flex-direction:column;gap:0;align-items:stretch}.mainc,.side{display:contents}
+/* one column: the cash card comes first on the build day, after the pool midweek and after Lock's own cards */
+.layout .vw:has(>#cash-lineup){order:-1}
+.layout .vw:has(>#your-lineups),.layout .vw:has(>#pool>.sec-h){order:-2}}
 @media(max-width:700px){.sline{display:grid;grid-template-columns:1fr 1fr}.sfact{min-width:0;border-right:0;border-bottom:1px solid var(--line)}
 .sfact:nth-child(odd){border-right:1px solid var(--line)}.sfact .v,.sfact .n{white-space:normal;overflow-wrap:anywhere}}
 .sec,.card.fold{padding:0;overflow:hidden}
@@ -140,7 +143,7 @@ border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:0 0 16p
 .sec-h h2{font-size:16px}.sec-h .sub{color:var(--ink-3);font-size:12px;margin:0}
 .sec-h .end{margin-left:auto;display:flex;gap:8px;align-items:center}
 .sec-b{padding:0 16px 12px}.sec-b.flush{padding:0 0 4px;overflow-x:auto}
-.t td.acts .opts{flex-wrap:nowrap;justify-content:flex-end}
+.t td.acts .opts{flex-wrap:nowrap;justify-content:flex-end;margin:0;padding:0}
 .sec-f{padding:8px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)}
 details.dfold>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:4px 12px;
 flex-wrap:wrap;padding:12px 16px}
@@ -158,13 +161,14 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 white-space:nowrap;background:var(--surface)}
 .t td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 .t tr:last-child td{border-bottom:0}
+@media(min-width:701px){.sec-b.flush>.t>*>tr>:first-child{padding-left:16px}.sec-b.flush>.t>*>tr>:last-child{padding-right:16px}}
 .t th.n,.t td.n{text-align:right;width:1%;white-space:nowrap;font-variant-numeric:tabular-nums}
 .t td.who{min-width:180px}.t td.acts{width:1%;white-space:nowrap;text-align:right}
-.t td.who .newsrow{display:block}.t td.who .newsrow .news:first-child{margin-left:0}
+.t th .chip{display:block;width:fit-content;margin:2px 0 0 auto}.t td.who .newsrow{display:block}.t td.who .newsrow .news:first-child{margin-left:0}
 .t .meta,.meta{font-size:12px;color:var(--ink-3)}
 .t tr.grp td{background:var(--sunk);font-size:12px;font-weight:600;color:var(--ink-2);padding:4px 8px}
 .t tr.grp td span{font-weight:400;color:var(--ink-3)}
-@media(max-width:700px){.t .hm{display:none}.t td.who{min-width:0}.t th .chip{display:none}
+@media(max-width:700px){.t .hm{display:none}.t td.who{min-width:0}.t td.who .meta.nw{display:block}.t th .chip{display:none}
 .t td.acts .opts{flex-direction:column;gap:4px}.sec-h .sub{flex-basis:100%}}
 .pw{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .digest{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0}
@@ -202,7 +206,7 @@ padding:2px 0}
 font-size:11px;font-weight:600;line-height:20px;text-align:center;color:var(--ink-3);background:none;vertical-align:middle}
 .pchip.psq:not(.in){color:transparent;font-size:0}
 :is(p,.prose,h1,h2,h3,h4,.meta,small) .pchip.psq{width:16px;height:16px;line-height:14px;
-font-size:9px;margin-right:3px;vertical-align:-3px}
+font-size:9px;margin-right:3px;vertical-align:1px}.nw{white-space:nowrap}
 .pchip.psq:not(.in)::after{content:"+";color:var(--ink-3);font-size:14px;font-weight:400;opacity:0}
 :is(tr,li,.prow,.who):hover>.pchip.psq:not(.in),:is(tr,li,.prow,.who):hover .pchip.psq:not(.in),
 .pchip.psq:focus-visible{border-color:var(--line-2)}

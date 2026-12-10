@@ -174,3 +174,8 @@ def test_his_edits_are_his_double_ups_against_the_default_and_never_hand_typed(t
 def test_no_record_no_line(tmp_path):
     assert week_cash.own_edits(tmp_path, 2026, 9) == {} and week_cash.edits_text({}) == ""
     assert week_cash.doubles_text(None) == "" and week_cash.doubles_text({"rows": []}) == ""
+
+
+def test_a_player_of_his_the_slate_file_does_not_have_is_still_on_the_card(tmp_path):
+    html = week_cash.card_html(page(tmp_path), [lineup("L1", "Cash", ["Gone Guy", *NINE[1:]])])
+    assert "Guy" in html

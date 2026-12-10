@@ -120,7 +120,7 @@ def test_a_player_out_in_the_pool_or_no_ownership_yet_holds_the_line_open(tmp_pa
     line = week_playbook.day_line(inp, {"Wr Out": "Cash"}, [])
     assert not line.finished and items(line)["sync"].done
     assert items(line)["pool"].label == "In your pool: Out OUT"
-    assert not items(line)["own"].done and items(line)["own"].note == "usually Thursday to Friday"
+    assert not items(line)["own"].done and items(line)["own"].note == "usually Wednesday or Thursday"
     assert "all" not in re.search(r'class="(ready[^"]*)"', week_playbook.html(line)).group(1).split()
 
 
