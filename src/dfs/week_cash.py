@@ -303,7 +303,7 @@ CSS = """
 .cashcard p b{color:var(--ink);font-weight:600}.cashcard p.tot{font-size:14px;color:var(--ink)}
 .cashcard .card-head{flex-wrap:wrap;gap:0 8px}.cashcard .dim{font-size:13px}
 .cashcard .slotrow{grid-template-columns:40px minmax(0,1fr) auto;padding:5px 0}
-.cashcard .slotrow .num{font-variant-numeric:tabular-nums}
+.cashcard .runbtn{margin-left:0}.cashcard .slotrow .num{font-variant-numeric:tabular-nums}
 table.vs{width:100%;border-collapse:collapse;font-size:14px}
 table.vs th{font-weight:500;font-size:12px;color:var(--ink-3);text-align:left;padding:4px 6px}
 table.vs td{padding:5px 6px;vertical-align:baseline}

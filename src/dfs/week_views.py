@@ -983,7 +983,7 @@ def compare_spec() -> list[dict]:
     return out
 
 
-NEWS_AT = "#board, #decisions, #cash-board, #chalk-off, #digest, #fades, #overview-card table.ov, #model-card table.calls, #injury-card"
+NEWS_AT = "#board, #decisions, #likes, #open-spots, #cash-board, #chalk-off, #digest, #overview-card table.ov, #model-card table.calls, #injury-card"
 NEWS_NOTE = (
     "Team news (facts, not a model): the QB each pass catcher catches from when the starter is out, a pass "
     "catcher or lead back who is out (his share of the team's targets or snaps over his last five games), and "
@@ -1152,6 +1152,14 @@ function paintNews(root) {
   for (const scope of $$(NEWS.at, root || document)) for (const a of $$('a.pl', scope)) {
     if (a.closest('#drawer, #pool-pop, svg')) continue;
     const id = idOf(a); if (!id || !newsOf(id).length) continue;
+    const who = a.closest('td.who');   // a player cell: the chips get a line of their own, under his name
+    if (who) {
+      if ([...who.querySelectorAll('.newsrow')].some((x) => x.dataset.for === id)) continue;
+      const chips = newsChips(id, false); chips.dataset.for = id;
+      const line = [...who.children].find((x) => x.tagName === 'DIV' && x.classList.contains('meta'));
+      if (line) line.before(chips); else who.append(chips);
+      continue;
+    }
     const after = a.nextElementSibling && a.nextElementSibling.classList.contains('pchip') ? a.nextElementSibling : a;
     if (after.nextElementSibling && after.nextElementSibling.classList.contains('newsrow')) continue;
     const chips = newsChips(id, false); chips.dataset.for = id; after.after(chips);

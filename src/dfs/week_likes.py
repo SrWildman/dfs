@@ -4,15 +4,16 @@ Four lists used to answer "who does the model like?" and disagreed (Edge Finder'
 Board's Model likes, the page's board roles, the page's one-line gap list). This is the one list, and both
 places draw it:
 
-- the page's Build view (open, under "Chalk you're not on"), each row one click from the pool;
+- the page's Build view (open before the slate's build day, folded to its count on it), each row one click
+  from the pool;
 - the sheet Board's "Model likes, not in your pool" (the sync writes this list's ids into Edge Finder's two
   hidden favourites columns, `sheet_edge_finder.tab_rows`, and the Board filters out whoever is pooled live).
 
 What is on it: the board's players (a Value, Cash core, Chalk core or Upside role, `week_board.board_of`)
 plus the top `VS_PRICE_TOP` by `vs Price` at QB / RB / TE / DST (CalPts minus what his salary buys), healthy,
-not a FADE↓, not in the pool, at most `PER_POSITION` per position. Nothing here is a pick: it says who the
-numbers like that Sam has not looked at, and Sam decides. It is not proven better than his own pool (his
-pooled players beat CalPts 42% of the time against 41% for the board's left-out favourites, Weeks 6-13).
+not a FADE↓, not in the pool, at most `PER_POSITION` per position; then only those at `MIN_CALPTS` or more
+(every defense stays), most owned first, defenses last. Nothing here is a pick: it is a check for someone he
+forgot, no better than his own picks so far.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from dfs.week_plays import POSITIONS, STATUS_WORD, num
 PER_POSITION = 3  # the most one position adds to the list
 VS_PRICE_TOP = 3  # the top by vs Price at each of VS_PRICE_POSITIONS
 VS_PRICE_POSITIONS = ("QB", "RB", "TE", "DST")  # not WR: value does not predict there (`proof.GREYED_AT`)
+MIN_CALPTS = 8.0  # under this a name is a cheap backup, not someone he forgot (a defense is kept at any)
 MAX_ROWS = PER_POSITION * len(POSITIONS)  # what the sheet Board's block holds
 
 
@@ -52,6 +54,14 @@ class Like:
         return str(self.row.get("Position", ""))
 
     @property
+    def calpts(self) -> float:
+        return num(self.row.get("CalPts")) or 0.0
+
+    @property
+    def own(self) -> float | None:
+        return num(self.row.get("CashOwn"))
+
+    @property
     def kind(self) -> str:
         """The pool kind the roles point to (`week_board.kind_of`); a vs Price only player is a Cash."""
         return kind_of(self.roles) if self.roles else "Cash"
@@ -72,13 +82,13 @@ def _rank(like: Like) -> tuple:
     return (
         -len(like.reasons),
         -(like.vs_price if like.vs_price is not None else -1e9),
-        -(num(like.row.get("CalPts")) or 0.0),
+        -like.calpts,
     )
 
 
 def data_likes(b: Board, edge: list[dict], pool: dict[str, str]) -> list[Like]:
-    """The list, positions in order (QB, RB, WR, TE, DST), the strongest first within each. `pool` is by name
-    (`week_board.pool_by_name`); the sheet passes `{}` and its Board drops whoever is pooled."""
+    """The list, most owned first, defenses last. `pool` is by name (`week_board.pool_by_name`); the sheet
+    passes `{}` and its Board drops whoever is pooled."""
     found: dict[str, Like] = {}
     for r in b.rows():
         if not r.shown or r.fade or r.name in pool or not _healthy(r.row):
@@ -105,8 +115,8 @@ def data_likes(b: Board, edge: list[dict], pool: dict[str, str]) -> list[Like]:
     out: list[Like] = []
     for pos in POSITIONS:
         at = sorted((like for like in found.values() if like.pos == pos), key=_rank)
-        out.extend(at[:PER_POSITION])
-    return out
+        out.extend(like for like in at[:PER_POSITION] if pos == "DST" or like.calpts >= MIN_CALPTS)
+    return sorted(out, key=lambda like: (like.pos == "DST", -(like.own or 0.0), -like.calpts))
 
 
 def sheet_ids(likes: list[Like]) -> tuple[list[str], list[str]]:
