@@ -291,3 +291,15 @@ def test_with_no_lineup_on_file_only_the_defaults_own_nine_are_at_risk():
     facts = {f.label: f for f in week_shell.sunday_facts(_inp_stub(), lv)}
     assert facts["Lineups"].value == "1 player at risk"
     assert week_sunday.at_risk(replace(lv, default_names=())) == []
+
+
+def test_a_late_swap_from_another_week_is_not_this_weeks(tmp_path):
+    """Expert review U9: Week 14's Lock view said "late swap ran Sun 3:44 pm ET (10 d ago)", Week 12's run."""
+    d = tmp_path / "data"
+    (d / "cockpit").mkdir(parents=True)
+    saved = d / "cockpit" / "late_swap.json"
+    now = datetime(2026, 12, 13, 21, tzinfo=UTC)
+    saved.write_text(json.dumps({"saved_at": "2026-11-29T20:44:42+00:00", "lineups": []}))
+    assert week_inputs.gather(2026, 14, now, d).late_swap is None
+    saved.write_text(json.dumps({"saved_at": "2026-12-13T20:44:42+00:00", "lineups": []}))
+    assert week_inputs.gather(2026, 14, now, d).late_swap is not None
