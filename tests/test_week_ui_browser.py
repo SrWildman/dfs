@@ -552,38 +552,23 @@ def test_a_slow_refresh_never_puts_an_old_pool_value_back_and_an_add_merges_with
 SHADE_PROBE = """(() => {
   const t = document.querySelector('#board table');
   const heads = [...t.querySelectorAll('tbody.posgrp')[0].rows[0].cells].map(c => c.textContent.trim());
-  const col = (h) => heads.findIndex(x => x.endsWith(h));
-  const has = (td, c) => td.classList.contains(c);
-  const out = {};
-  for (const g of t.querySelectorAll('tbody.posgrp')) {
-    const rows = [...g.rows].filter(r => r.cells.length === heads.length && r.dataset.id);
-    const per = rows.map(r => [parseFloat(r.cells[col('Per $1K')].textContent), r.cells[col('Per $1K')]]);
-    if (per.length < 3) continue;
-    per.sort((a, b) => b[0] - a[0]);
-    const own = rows.flatMap(r => [...r.cells[col('DU own')].classList]);
-    out[g.dataset.pos] = {
-      topGood: has(per[0][1], 'sh-good'),
-      bottomBad: has(per[per.length - 1][1], 'sh-bad'),
-      salary: rows.some(r => has(r.cells[col('Salary')], 'sh')),
-      ownSides: [...new Set(own.filter(c => c.startsWith('sh-') && c !== 'sh-tail'))],
-    };
+  const own = heads.findIndex(x => x.startsWith('CashOwn'));
+  const out = [];
+  for (const r of t.rows) {
+    if (r.cells.length !== heads.length || !r.dataset.id) continue;
+    const td = r.cells[own], x = parseFloat(td.textContent);
+    if (!isNaN(x)) out.push([x, td.classList.contains('own20')]);
   }
   return out;
 })()"""
 
 
-def test_numbers_are_coloured_within_their_position_with_a_legend(page):
-    """Plan O item 3: a z-score within the position in the sheet's palette; ownership orange; the top and
-    bottom 10% bold; Salary never coloured; a legend above the table."""
-    until(page, "document.querySelectorAll('#board td.sh').length > 0")
+def test_only_ownership_of_20_percent_or_more_is_coloured_on_the_board(page):
+    """Item 17: ownership is orange from 20% up, and no other number on the board has a colour."""
     got = page.evaluate(SHADE_PROBE)
-    assert got
-    for pos, g in got.items():
-        assert g["topGood"] and g["bottomBad"], pos
-        assert not g["salary"], pos
-        assert set(g["ownSides"]) <= {"sh-own"}, pos
-    assert page.locator("#board .shade-key").count() == 1
-    assert page.locator("#board td.sh-tail").count() > 0
+    assert got and any(x >= 20 for x, _ in got)
+    assert all(orange == (x >= 20) for x, orange in got)
+    assert page.locator("#board td.sh, #board .shade-key").count() == 0
 
 
 # -- Plan O2: the view bar, the new views, search and compare ----------------------------------------------

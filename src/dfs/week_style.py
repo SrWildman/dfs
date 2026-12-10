@@ -164,7 +164,6 @@ white-space:nowrap;background:var(--surface)}
 .t .meta,.meta{font-size:12px;color:var(--ink-3)}
 .t tr.grp td{background:var(--sunk);font-size:12px;font-weight:600;color:var(--ink-2);padding:4px 8px}
 .t tr.grp td span{font-weight:400;color:var(--ink-3)}
-td.own20{color:var(--warn)}td.up{color:var(--good)}td.down{color:var(--bad)}
 @media(max-width:700px){.t .hm{display:none}.t td.who{min-width:0}.t th .chip{display:none}
 .t td.acts .opts{flex-direction:column;gap:4px}.sec-h .sub{flex-basis:100%}}
 .pw{display:inline-flex;align-items:center;gap:6px;min-width:0}
@@ -224,7 +223,6 @@ background:var(--surface);color:var(--ink);font:inherit}
 padding:5px 0;border-top:1px solid var(--line);font-size:13px}
 .other .orow .d{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .other .orow .d i{font-style:normal;color:var(--ink-3);font-size:11px;margin-right:3px}
-.other .orow .g{color:var(--good)}.other .orow .rd{color:var(--bad)}
 @media(max-width:700px){.other .orow{grid-template-columns:minmax(0,1fr) auto auto}.other .orow .own{display:none}}
 """
 
@@ -299,6 +297,13 @@ def card(
         + (f'<div class="sec-f">{foot}</div>' if foot else "")
         + "</section>"
     )
+
+
+def status_tag(status: str) -> str:
+    """A status: Q amber; D, OUT and IR red; anything else (a late game) plain."""
+    word = str(status)
+    cls = " q" if word in ("Q", "Questionable") else " out" if word in ("D", "Doubtful", "OUT", "IR") else ""
+    return f'<span class="tag{cls}">{e(word)}</span>'
 
 
 def fold(

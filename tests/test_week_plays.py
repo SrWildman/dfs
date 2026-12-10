@@ -180,11 +180,10 @@ def test_published_cash_ownership_marks_30_percent_chalk(tmp_path):
             r["CashOwn"], r["GppOwn"] = "0.12", "0.05"
     page = render(inputs(tmp_path, rows))
     assert "publishes ~Fri/Sat" not in section(page, "board")
-    assert '<td class="n hot">34%</td>' in board_row(page, "Qb Alpha")
-    assert '<td class="n hot">' not in board_row(page, "Qb Beta")
-    dec = " ".join(page_text(section(page, "decisions")).split())
-    assert "Qb Alpha will be in about 34% of double-up lineups" in dec
-    assert "Wr Value will be in about 31%" in dec and "Wr Star will be in about" not in dec
+    assert '<td class="n own20">34%</td>' in board_row(page, "Qb Alpha")
+    assert "own20" not in board_row(page, "Qb Beta")
+    chalk = " ".join(page_text(section(page, "chalk-off")).split())  # midweek: the early chalk guess
+    assert "Alpha 34% · Value 31%" in chalk and "Star" not in chalk
     view = week_plays.plays(rows)
     assert next(p for p in view.cash["QB"] if p.name == "Qb Alpha").chalk is True
     assert next(p for p in view.value["QB"] if p.name == "Qb Beta").chalk is False
@@ -671,7 +670,7 @@ def test_chalk_core_shows_on_the_board_as_its_own_chip_never_behind_show_more(tm
     assert week_board.CHALK_CORE in chalk.roles and week_board.CASH not in chalk.roles and chalk.shown
     page = render(inp)
     assert 'class="chip chalk"' in board_row(page, "WR 11")
-    assert week_plays.CASH_CORE_RULE in html.unescape(section(page, "board"))
+    assert week_plays.CASH_CORE_RULE.removeprefix("Cash core: ") in html.unescape(section(page, "board"))
     assert "narrows during the week only as the news and the ownership move" in week_plays.CASH_CORE_RULE
     assert week_top.ROLE_CLASS[week_board.CHALK_CORE] == "chalk"
 

@@ -1257,14 +1257,12 @@ table.board tr.ph th{position:sticky;top:0;z-index:2;background:var(--bg);paddin
 white-space:nowrap}
 table.board tr.ph th.nm{z-index:3}table.board .posname{font-weight:700;color:var(--ink);font-size:13px}
 table.board .why{color:var(--dim);font-size:13px;min-width:190px}
-table.board tr.fade-row td{background:var(--bad-soft)}
 .tags{margin-top:2px}
 .chip{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:0 7px;
 margin:2px 3px 0 0;
 white-space:nowrap}
-.chip.value{background:var(--proven-soft);color:var(--proven)}.chip.cash{background:var(--accent-soft);
-color:var(--accent)}.chip.upside{background:var(--shadow-soft);color:var(--shadow)}
-.chip.fade,.chip.q{background:var(--bad-soft);color:var(--bad)}
+.chip.value,.chip.cash,.chip.chalk,.chip.upside,.chip.fade{background:var(--sunk);color:var(--ink-2)}
+.chip.q{background:var(--warn-soft);color:var(--warn)}.chip.out{background:var(--bad-soft);color:var(--bad)}
 .chip.proven,.chip.shadow,.chip.untested,.chip.data{background:transparent;border:1px solid currentColor;
 font-size:11.5px;padding:0 8px}
 .chip.proven{color:var(--proven)}.chip.shadow{color:var(--shadow)}
@@ -1274,7 +1272,7 @@ a.chip{text-decoration:none;cursor:pointer}a.chip:hover{text-decoration:underlin
 currentColor;line-height:1.3}
 .tchip.proven{color:var(--proven)}.tchip.shadow{color:var(--shadow)}
 .tchip.untested,.tchip.data{color:var(--untested)}
-.record{font-size:12px;color:var(--proven)}
+.record{font-size:12px;color:var(--ink-2)}
 .seg{display:inline-flex;white-space:nowrap}.seg button{margin:0;border-radius:0;padding:2px 5px;
 font-size:12px;
 margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}
@@ -1308,7 +1306,7 @@ margin:0 0 4px}
 white-space:nowrap}
 .tag.stack{background:var(--shadow-soft);color:var(--shadow);font-weight:600}
 .tag.wx{background:var(--accent-soft);
-color:var(--accent)}.tag.moved{background:var(--bad-soft);color:var(--bad)}
+color:var(--accent)}
 .lenses{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .lenses button.on,.ex-bar button.on{background:var(--accent);
 color:var(--on-fill);border-color:var(--accent)}
@@ -1386,7 +1384,6 @@ table.stickyname td:first-child,table.stickyname th:first-child{position:sticky;
 background:var(--card)}
 table.stickyname thead th:first-child,table.stickyname tr.ph th:first-child{z-index:3}
 table.board tr.ph th:first-child{background:var(--bg)}
-table.board tr.fade-row td:first-child{background:var(--bad-soft)}
 table.ex tr.pos td:first-child{background:var(--bg)}
 body.live.chat-open .grid,body.live.chat-open .charts-row{grid-template-columns:minmax(0,1fr)}
 .drawer{z-index:28}

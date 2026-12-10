@@ -205,7 +205,7 @@ def test_open_spots_are_one_line_per_candidate_with_the_default_first_in_bold(tm
     assert "Rb Swap: on Always use for cash builds" in rb and "Undo" in rb
     assert 'class="picked"' in rb and "Picked" in rb and ">Pick<" not in rb
     wr = re.search(r'<tbody class="spot" data-slot="WR3">(.*?)</tbody>', spots, re.S).group(1)
-    assert 'class="tag">OUT<' in wr and 'class="rd"' not in wr
+    assert 'class="tag out">OUT<' in wr and 'class="rd"' not in wr
     assert "A 16 usually lands 10 to 22. A point or less is a tie." in spots
 
 
