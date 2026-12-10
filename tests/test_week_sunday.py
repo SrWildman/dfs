@@ -291,6 +291,10 @@ def test_with_no_lineup_on_file_only_the_defaults_own_nine_are_at_risk():
     facts = {f.label: f for f in week_shell.sunday_facts(_inp_stub(), lv)}
     assert facts["Lineups"].value == "1 player at risk"
     assert week_sunday.at_risk(replace(lv, default_names=())) == []
+    # and his row says the Default tag is a teammate's
+    out = week_sunday.changed_html(_inp_stub(), lv, live=False)
+    waller, smith = (next(x for x in out.split('class="chg')[1:] if n in x) for n in ("Waller", "Smith"))
+    assert "through his teammates" in waller and "through his teammates" not in smith
 
 
 def test_a_late_swap_from_another_week_is_not_this_weeks(tmp_path):

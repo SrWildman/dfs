@@ -233,7 +233,7 @@ def _row(r: ls.Row, lv: ls.LockView, live: bool, mine: set[str]) -> str:
     started = " · <b>game started</b>" if r.started else ""
     via = (
         '<span class="meta">through his teammates: </span>'
-        if r.touches and ls.DEFAULT_LABEL not in r.touches and normalize_name(r.name) not in mine
+        if r.touches and normalize_name(r.name) not in mine
         else ""
     )
     who = wv._who(r, "; ")
@@ -281,7 +281,7 @@ def changed_html(inp: WeekInputs, lv: ls.LockView | None, live: bool) -> str:
         last = f"last sync {ls.when(lv.synced)}" if lv.synced else "no sync on file"
         parts.append(f'<p class="empty">No change logged this week yet ({e(last)}).</p>')
     if lead:
-        mine = holders(lv)
+        mine = holders(lv) | {normalize_name(n) for n in lv.default_names}
         parts.append('<div class="chgs">' + "".join(_row(r, lv, live, mine) for r in lead) + "</div>")
     elif lv.has_log:
         parts.append('<p class="empty">No inactive player in your lineups, the Default or your pool, and nothing '
