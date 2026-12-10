@@ -559,8 +559,8 @@ def apply_field_formats(
 EDGE_UNSCALED_PLAYER_METRICS: frozenset[str] = frozenset()
 
 # Colour only what decides something (Sam, usability build item 17, 2026-12-10): on Player Pool and Lineups
-# no column has a heat scale but `vs Price` (green over 0, red under); `CashOwn` and `GppOwn` turn orange from 20%
-# (`apply_ownership_orange`). Every other tab keeps its scales.
+# no column has a heat scale but `vs Price` (green over 0, red under); `CashOwn` and `GppOwn` turn orange from
+# 20% (`apply_ownership_orange`). Every other tab keeps its scales.
 GROUPED_TAB_SCALED_COLUMNS = frozenset({"vs Price"})
 GROUPED_TAB_UNSCALED_COLUMNS: frozenset[str] = frozenset(FIELD_COLOR_SCALES) - GROUPED_TAB_SCALED_COLUMNS
 OWNERSHIP_ORANGE_COLUMNS = ("CashOwn", "GppOwn")
