@@ -378,9 +378,10 @@ _NUMBER_ROWS: list[tuple[str, str]] = [
     (
         "Ownership",
         "CashOwn is the share of your double-ups' lineups we expect to have him, GppOwn your GPPs'; both sit "
-        "beside CalPts on Player Pool and Lineups. CashOwn has beaten TFFB in double-ups; GppOwn has not beaten it. "
-        f"CHALK in Flags and on the Board is CashOwn of {CHALK_CASH_OWN:.0%} or more. Own% (folded) is TFFB's "
-        "guess; it runs light on the chalk, far light in double-ups.",
+        "beside CalPts on Player Pool and Lineups. CashOwn has beaten TFFB in double-ups; GppOwn has not "
+        f"beaten it. CHALK in Flags and on the Board is CashOwn of {CHALK_CASH_OWN:.0%} or more. "
+        "Own% (folded) "
+        "is TFFB's guess; it runs light on the chalk, far light in double-ups.",
     ),
     (
         "The proof row",

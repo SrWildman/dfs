@@ -187,12 +187,20 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   `sheet_pool_formulas.write_pool_formulas` (a full block drops its tag separators rather than cut a player; both
   caps from `block_cap`), and Overflow cells at rows no block starts on are cleared. Doctor's `pool-blocks` check is
   `pool_block_problems`.
-- `dfs setup lineup-columns` / `dfs setup pool-columns [--sheet-id <id>]` -- fold Lineups down to its 17 build columns
-  (`lineup_columns.LINEUPS`) and Player Pool to its 16 (`lineup_columns.POOL`; `GppOwn` / `CashOwn` optional until linked)
+- `dfs setup lineup-columns` / `dfs setup pool-columns [--sheet-id <id>]` -- fold Lineups down to its 11 build columns
+  (`lineup_columns.LINEUPS`) and Player Pool to its 12 (`lineup_columns.POOL`; a sheet without the build columns keeps the older fold)
   with collapsed column groups found by header, one level deep: the zone label columns stay visible and carry each
   zone's + (`lineup_columns`, pure; `sheet_lineup_columns.fold`, I/O: idempotent, flattens an older nested fold, reads
   back). `setup link-edge` and `setup reorder-columns` re-apply both (`cli._refold_lineup_columns`, fails soft). Template
   first, then each live sheet (`--slate thu` for a secondary slate's).
+- `dfs setup build-columns [--sheet-id <id>] [--write] [--undo]` -- `vs Price`, `CashOwn`, `GppOwn` inserted right after `CalPts`
+  on Player Pool and Lineups (`sheet_columns.BUILD_COLUMNS`; `sheet_build_columns`: `make_plan` from the sheet's real headers,
+  `apply` re-reads, sends one all-or-nothing batch and reads back against EdgeRaw by name; `plan_undo` deletes exactly those
+  three). Dry run by default. Formulas: `sheet_links.build_lookup_formula` (by player and header). Doctor: `build-columns`.
+- `dfs setup pool-rows [--sheet-id <id>] [--write] [--undo]` -- folds Player Pool's spare empty rows (`sheet_pool_rows`: row
+  groups only, nothing deleted); a sync calls `refresh` (nothing on a sheet never set up; keeps a fold Sam opened).
+- `sources/nflverse_pbp._prior_pbp` -- last season's play-by-play, kept under `data/model_cache/` once `complete_season` says it
+  is whole; this season's is downloaded every sync. Tests: `tests/test_nflverse_pbp.py`.
 - `dfs setup stacks [--sheet-id <id>]` -- creates (or rebuilds) the Stacks tab right after Suggested. Template first, then live, `dfs doctor` after
   (check `stacks-tab`). Needs `dfs stacks --refit` once.
 
