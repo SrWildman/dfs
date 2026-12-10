@@ -696,54 +696,9 @@ def open_spots_html(
     )
 
 
-def cash_lineup_html(core: dict, calibration: dict | None = None) -> str:
-    """The Default's nine in DK's slots (E / L), salary used and left, projection, its band and the
-    late-swap order. No percentage: the band is a word and the base rate."""
-    from dfs import cash_core as cc
-
-    d = core.get("default") or {}
-    rows = []
-    for slot, p in zip(d.get("slots") or cc.SLOT_LABELS, d.get("players") or [], strict=False):
-        rows.append(
-            f'<div class="slotrow"><span class="sl">{e(slot)}</span><span><b>{e(p.get("name", ""))}</b> '
-            f'<span class="tm">{e(p.get("team", ""))}</span></span><span class="num">{_money(p.get("salary"))}</span>'
-            f'<span class="tm">{"L" if p.get("late") else "E"}</span></div>'
-        )
-    band = d.get("band") or {}
-    tie = (
-        f" (tied with {d['tied'] - 1} other{'s' if d['tied'] > 2 else ''} at {num(d.get('projection')) or 0:.1f})"
-        if (d.get("tied") or 1) > 1
-        else ""
-    )
-    cut = (
-        ""
-        if core.get("complete", True)
-        else '<p class="warn">The search was cut short: a better build may exist.</p>'
-    )
-    gap = ""
-    a = (calibration or {}).get("all") if calibration else None
-    if a and a.get("shown") is not None and a.get("cashed") is not None:
-        diff = (a["shown"] - a["cashed"]) * 100
-        gap = f"shown ran {abs(diff):.0f} pts {'high' if diff > 0 else 'low'} (n={a['n']}); no % is shown"
-    why = gap or "No % is shown: the band is a word and the record of every cash build."
-    if not core.get("complete", True):
-        why += "; search cut short"
-    chip = chip_html("Untested", why)
-    flex = d.get("flex_order") or ""
-    return (
-        '<section class="card" id="cash-lineup"><div class="card-head"><h2>Cash lineup</h2>'
-        f'<span class="dim"> round {e(core.get("round", ""))}</span></div>{"".join(rows)}'
-        f"<p><b>{_money(d.get('salary'))}</b> used, {_money(d.get('left'))} left · "
-        f"<b>{num(d.get('projection')) or 0:.1f}</b> pts{e(tie)}</p>"
-        f"<p><b>Cash chance:</b> {e(band.get('text', ''))} {chip}</p>"
-        + (f"<p><b>Late-swap order:</b> {e(flex)}</p>" if flex else "")
-        + f"{cut}</section>"
-    )
-
-
 def cash_main_html(inp: WeekInputs, ds: list[wb.Decision], board: wb.Board, live: bool) -> str:
     """The Saturday view's cash board and open spots (the lineup card sits in the side column:
-    `cash_lineup_side`). Empty before the first run that saved a Default."""
+    `week_cash.card_html`). Empty before the first run that saved a Default."""
     from dfs import week_saturday
 
     core = inp.cash_core
@@ -760,35 +715,6 @@ def cash_main_html(inp: WeekInputs, ds: list[wb.Decision], board: wb.Board, live
         str(sp.get("slot", "")): week_saturday.spot_options(inp, sp, default) for sp in core.get("open") or []
     }
     return cash_board_html(core, cash, why, live) + open_spots_html(core, cash, live, options)
-
-
-def cash_lineup_side(inp: WeekInputs) -> str:
-    core = inp.cash_core
-    if not core or not (core.get("default") or {}).get("names"):
-        return ""
-    return cash_lineup_html(core, (inp.numbers or {}).get("cash"))
-
-
-def cash_block_html(inp: WeekInputs, ds: list[wb.Decision], board: wb.Board, live: bool) -> str:
-    """The Build state's cash half: the board and the open spots beside the Default's lineup card. Empty
-    before the first build (the decisions and the board's guess stand in)."""
-    core = inp.cash_core
-    if not core or not (core.get("default") or {}).get("names"):
-        return ""
-    why = {r.name: r.why for r in board.rows()}
-    edge_rows = {str(r.get("Name")): r for r in inp.edge or []}
-    for c in core.get("core") or []:  # the board shows only its top rows; the core needs every why
-        if c.get("name") not in why and c.get("name") in edge_rows:
-            why[c["name"]] = wb.why_facts(edge_rows[c["name"]], wb.game_rank(inp.edge or []))
-    cash = [d for d in ds if d.kind in ("core", "spot")]
-    return (
-        '<div class="cashgrid"><div>'
-        + cash_board_html(core, cash, why, live)
-        + open_spots_html(core, cash, live)
-        + "</div><div>"
-        + cash_lineup_html(core, (inp.numbers or {}).get("cash"))
-        + "</div></div>"
-    )
 
 
 # -- the board -----------------------------------------------------------------------------------------------

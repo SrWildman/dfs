@@ -82,7 +82,7 @@ PLACES = {
     "fades": "build everything",
     "likes": "build everything",
     "pool": "build everything",
-    "side-build": "build everything",  # the cash lineup card
+    "side-build": "build lock everything",  # the cash card: yours beside the Default
     "side": "build lock close everything",  # the drop zone
     "board": "players everything",
     "charts": "players everything",

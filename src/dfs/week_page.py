@@ -537,9 +537,8 @@ def cash_close(inp: WeekInputs) -> list[dict]:
 
 
 def default_html(inp: WeekInputs, cash: list[dict]) -> str:
-    """The Default cash lineup (blueprint Phase A): its nine in DK's slots, its band (a word and the record,
-    never a percentage), the core and the open spots in one line each. Before a run that saved one, the
-    round's cash builds by projection."""
+    """The Default cash lineup (blueprint Phase A): its nine in DK's slots, the core and the open spots in one
+    line each. Before a run that saved one, the round's cash builds by CalPts."""
     core = inp.cash_core or {}
     d = core.get("default") or {}
     if not d.get("names"):
@@ -555,9 +554,9 @@ def default_html(inp: WeekInputs, cash: list[dict]) -> str:
             for b in sorted(cash, key=lambda b: -(num((b.get("metrics") or {}).get("projection")) or 0))
         ]
         return table(
-            ["Build", "Players", "Salary", "Proj"],
+            ["Build", "Players", "Salary", "CalPts"],
             rows,
-            how="The last dfs lineups suggest round's cash builds by projection (this round saved no "
+            how="The last dfs lineups suggest round's cash builds by CalPts (this round saved no "
             "Default: "
             "build again to see it).",
         )
@@ -572,7 +571,6 @@ def default_html(inp: WeekInputs, cash: list[dict]) -> str:
         ]
         for slot, p in zip(d.get("slots") or [], players, strict=False)
     ]
-    band = (d.get("band") or {}).get("text", "")
     open_ = core.get("open") or []
     spots = "; ".join(
         f"{s.get('slot')}: {(s.get('default') or {}).get('name', '')}"
@@ -585,19 +583,16 @@ def default_html(inp: WeekInputs, cash: list[dict]) -> str:
     )
     of = f"{core.get('near', 0)}+" if core.get("near_truncated") else str(core.get("near", 0))
     out = [
-        f"<p><b>Default cash lineup: {num(d.get('projection')) or 0:.1f} pts</b>, "
+        f"<p><b>Default cash lineup: {num(d.get('projection')) or 0:.0f} points</b>, "
         f"${int(d.get('salary') or 0):,} "
-        f"used, ${int(d.get('left') or 0):,} left (round {e(core.get('round', ''))}). "
-        f"<b>Cash chance:</b> {e(band)}.</p>",
+        f"used, ${int(d.get('left') or 0):,} left (round {e(core.get('round', ''))}).</p>",
         table(
-            ["Slot", "Player", "Salary", "Proj", "E / L"],
+            ["Slot", "Player", "Salary", "CalPts", "E / L"],
             rows,
-            how="The top cash lineup by projection your pool and rules allow (ties: the cheaper, then by "
-            "name). Its cash chance is a band (under, coin flip, lean) against the measured double-up line, "
-            "with the record of every cash build scored so far; no percentage is shown.",
+            how="The top cash lineup by CalPts your pool and rules allow (ties: the cheaper, then by name).",
         ),
         f"<p>Core: {len(core.get('core') or [])} players in 70%+ of the {e(of)} lineups within "
-        f"{num(core.get('near_points')) or 1.5:g} pts. "
+        f"{num(core.get('near_points')) or 1.5:g} points. "
         + (f"Open spots ({len(open_)}): {e(spots)}." if open_ else "No open spot: every near lineup agrees.")
         + "</p>",
     ]
@@ -1571,7 +1566,7 @@ def fold_line(sid: str, inp: WeekInputs, built: dict[str, Section]) -> tuple[str
             if d.get("names"):
                 k = len((inp.cash_core or {}).get("open") or [])
                 return (
-                    f"Default {num(d.get('projection')) or 0:.1f} pts, {k} open spot{'' if k == 1 else 's'}",
+                    f"Default {num(d.get('projection')) or 0:.0f} points, {k} open spot{'' if k == 1 else 's'}",
                     False,
                 )
             return (f"{len(bs)} cash builds" if bs else "no cash builds yet"), False
@@ -1760,6 +1755,7 @@ def render(
     `sheet` is what the server read from it (`week_writes.LiveSheet`), `answers` the decisions file."""
     from dfs import week_board as wb
     from dfs import (
+        week_cash,
         week_charts,
         week_explorer,
         week_learn,
@@ -1914,7 +1910,7 @@ def render(
             counts.append((f"the data likes {len(likes_list)}", "likes"))
         day_html = week_playbook.html(today, counts)
         side = (
-            wrap(week_top.cash_lineup_side(inp), "side-build")
+            wrap(week_cash.card_html(inp, typed), "side-build")
             + wrap(LIVE_CONTEST, "side")
             + wrap(week_tuesday.next_html(inp), "close")
         )
@@ -1924,7 +1920,7 @@ def render(
             f'<meta name="dfs-week" content="{inp.season}-{inp.week:02d}">'
             f"<title>Week {inp.week}{_slate_title()}, {inp.season}</title>"
             f"<style>{CSS}{week_ui.CSS}{week_shade.CSS}{week_views.CSS}"
-            f"{week_top.CASH_CSS}{week_money.LEDGER_CSS}{week_top.STRIP_CSS}{week_learn.CLOSE_CSS}"
+            f"{week_top.CASH_CSS}{week_cash.CSS}{week_money.LEDGER_CSS}{week_top.STRIP_CSS}{week_learn.CLOSE_CSS}"
             f"{week_style.CSS}{week_sunday.CSS}{week_tuesday.CSS}</style>"
             f'</head><body data-state="{e(st)}"><main>'
             + week_shell.header_html(inp, st, live, sub, week_shell.stale_html(stale))

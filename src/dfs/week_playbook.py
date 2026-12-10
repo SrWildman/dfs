@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from html import escape as e
 
-from dfs import kickoff, lineup_state, nfl_calendar, week_board, week_cash, week_plays, week_today
+from dfs import kickoff, lineup_state, nfl_calendar, week_board, week_plays, week_today
 from dfs.week_inputs import WeekInputs, parse_time
 
 CLOSE, POOL, BUILD, LOCK, REST, OVER = "close", "pool", "build", "lock", "rest", "over"
@@ -226,6 +226,8 @@ def _build_item(inp: WeekInputs) -> Item:
     synced = last_sync(inp)
     if synced is not None and built < synced:
         return Item("build", "Build after the sync", False, f"built {clock_or_day(built, inp.now)}")
+    from dfs import week_cash
+
     same = week_cash.same_nine(inp)
     return Item(
         "build", "Built after the sync", True, "same cash nine" if same.rounds > 1 and same.same else ""
