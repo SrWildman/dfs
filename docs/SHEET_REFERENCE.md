@@ -178,7 +178,7 @@ actually matches.
 | `AggPts` | Part C, C5 (2026-09-24): equal-weight mean of every DK-scored source with a real projection for this player -- `ProjPts`, Sleeper, FantasyPros (`sources/sleeper_projections.py`/`fantasypros_projections.py`, re-scored to exact DK rules -- see `docs/CALCULATIONS.md`). A missing source (not synced, or a genuine "no projection this week") is excluded from that player's own average, never treated as 0. With only TFFB available, equals `ProjPts` exactly. Feeds nothing else -- a second opinion to read, not an input to `ValAdj`/anything downstream. |
 | `Val` | `ProjPts / (Salary / 1000)` -- points per $1k salary. Highlighted as a gradient over the whole column ("Highlighting", below). No longer EdgeRaw's sort key (see `ValAdj`) -- kept for its `>= 3.0` cash-line threshold. |
 | `ValAdj` | **EdgeRaw's default sort**, 0-100 within position: half the percentile of his `CalPts`, half the percentile of `vs Price`, both against the position's rosterable pool (on `ProjPts` until the Edge Finder fills `CalPts`, or with `[projection] val_adj_on_calpts = false`; on CalPts since 2026-12-08, V1). Not biased toward cheap players or QBs the way `Val` is. See `docs/CALCULATIONS.md` for the regression and what V1 measured. Banded on its own value (already a 0-100, position-comparable score by construction), not through a percentile helper -- see "Highlighting", below. |
-| `vs Price` | **Value plays (2026-12-08)**: `CalPts` minus what his salary buys at his position on this slate (a line of CalPts on salary over the position's rosterable pool), in points, e.g. `+3.1`. "Who is good at his salary" in one number; the input behind ValAdj's price half. EdgeRaw's LAST column (APPENDED to `EDGE_COLUMNS` and `EDGE_SHEET_ORDER`, after the hidden helpers, so no existing EdgeRaw letter or VLOOKUP index moved; Sam, 2026-12-08); on `PlayerPoolRaw`, `Player Pool` and `Lineups` linked right before `Val` (so Lineups' scoreboard run `Val`..`Boom%` stays whole; on Player Pool's fold it reads CalPts, vs Price, ValAdj). Red / white / green around 0. |
+| `vs Price` | **Value plays (2026-12-08)**: `CalPts` minus what his salary buys at his position on this slate (a line of CalPts on salary over the position's rosterable pool), in points, e.g. `+3.1`. "Who is good at his salary" in one number; the input behind ValAdj's price half. EdgeRaw's LAST column (APPENDED to `EDGE_COLUMNS` and `EDGE_SHEET_ORDER`, after the hidden helpers, so no existing EdgeRaw letter or VLOOKUP index moved; Sam, 2026-12-08); on `Player Pool` and `Lineups` right after `CalPts` (`dfs setup build-columns`), never on `PlayerPoolRaw`. Red / white / green around 0. |
 | `CeilVal` | `Ceiling / (Salary / 1000)` -- blank wherever `Ceiling` is blank. Highlighted as a gradient over the whole column ("Highlighting", below). |
 | `CalPts`, `Hit3x%`, `Boom%`, `Bust%`, `Floor`, `CeilM`, `xFP/G`, `Edge`, `CalPts%ile`, `xFP/G%ile` | **Edge Finder (2026-10-07)**, APPENDED after `NameKey` (`EDGE_COLUMNS` is append-only; `derived.EDGE_FINDER_COLUMNS`), filled by `edge_finder.enrich` after the base build. `CalPts` = the bias-corrected ensemble projection; `Hit3x%`/`Boom%`/`Bust%` = P(actual >= 3x / >= 4x / < 2x salary per $1,000), 0-100; `Floor`/`CeilM` = the 20th/85th percentile; `xFP/G` = expected DK points per game over his last 3 games; `Edge` = the context tokens `INJ+ BUY↑ FADE↓ USAGE↑ USAGE↓` (not part of `Flags`), plus `Props ▲ +x.x` / `Props ▼ -x.x` when `PropPts` is 3.0 or more from `CalPts` (2026-10-17, `signals.props_token`; context only, grey; nothing but Model Check reads it); the two `*%ile` columns are hidden within-position helpers for `CalPts` and `xFP/G`. QBs under 10 projected points are blank on the five model columns; low-projected DSTs are muted. Definitions and every constant: `docs/CALCULATIONS.md` ("Edge Finder"). On `PlayerPoolRaw`, `Player Pool` and `Lineups` they are linked in and placed by `sheet_columns`: `CalPts` right after `AggPts`, `Hit3x%`, `Boom%` and `Bust%` right after `ValAdj` (`Bust%` moved there from the Ceiling detail group on 2026-10-17), `Edge` right after `Flags`, `Floor`/`CeilM` in the Ceiling detail group, `xFP/G` in the USAGE group. |
 | `CeilPct` | This player's `Ceiling` percentile rank **within their position** (0-100). The "how often could this player realistically be optimal" proxy. |
@@ -223,7 +223,7 @@ each row through any sort or filter. Every column with no position (game/team nu
 white at its median and full colour at its 5th/95th percentile; the signed columns (`ImpliedMove`,
 `TotMove`, `SpdMove`, `Leverage`) are white at zero; low-is-good columns are reversed; the ownership columns
 (`Own%`, `GppOwn`, `CashOwn`, `OurOwn`) are white -> orange, the Chalk map's colour, light orange at the 20% chalk line. Zeros and blanks are never part of any scale (a zero gets a flat
-grey chip). `Salary` is never highlighted anywhere on this sheet. The exact rules and the reason for
+grey chip). `Salary` is never highlighted anywhere on this sheet. **Player Pool and Lineups (2026-12-10) keep only what decides something**: `vs Price` (red / white / green around 0) and ownership of 20%+ in orange; every other scale is off there (`sheet_style.GROUPED_TAB_SCALED_COLUMNS`). The exact rules and the reason for
 each choice are in `docs/CALCULATIONS.md`, "Highlighting: within-position steps and smooth
 gradients".
 
@@ -247,7 +247,7 @@ disagree:
 | Zone | Columns |
 |---|---|
 | IDENTITY (spine) | `Name` `Pos.` `Team` `Opp.` |
-| DECISION (spine) | `DK Sal` `Pts` `AggPts` `CalPts` `EspnPts` `PropPts` `vs Price` `Val` `ValAdj` `Hit3x%` `Boom%` `Bust%` `Ceil` `CeilVal` `Own%` `Avail` `Flags` `Edge` |
+| DECISION (spine) | `DK Sal` `Pts` `AggPts` `CalPts` `EspnPts` `PropPts` `vs Price` `CashOwn` `GppOwn` `Val` `ValAdj` `Hit3x%` `Boom%` `Bust%` `Ceil` `CeilVal` `Own%` `Avail` `Flags` `Edge` |
 | — label `GAME` — | (always visible, not part of any group) |
 | GAME (collapsed) | `O/U` `Spread` `Team Implied` `GameEnv` `Pace` `PROE` `Expl%` `OppPosRank` `OppEPA` `GameID` `TmRank` |
 | — label `CEIL` — | (always visible, not part of any group) |
@@ -388,13 +388,16 @@ USAGE label columns). Which columns are numbers comes from `sheet_style.FIELD_FO
 column that is blank today aligns correctly when it fills (`sheet_style.column_alignment`).
 `Issues` is text with chips and is left like any other text. Applies to PlayerPoolRaw too.
 
-**Lineups and Player Pool in one window (audit item 1, Thanksgiving 2026; December batch items 1-2):** `Lineups`
-shows 17 columns: `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `Pts`, `CalPts`, `Val`, `ValAdj`, `Hit3x%`, `Boom%`,
-`Ceil`, `Own%`, `Flags`, `Edge`, `Issues`, `Leverage` (the audit's 13, plus the four scoreboard columns `Val`..`Boom%`
-that hold Typical / Big night / Cash chance / Top 1% on each Total row, and `Issues`; Sam, Nov 23). `Player Pool` shows
-`Pool`, `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `CalPts`, `vs Price`, `ValAdj`, `Ceil`, `Own%`, `GppOwn`, `CashOwn`, `Flags`,
-`Edge`, `Used`, `In` (`GppOwn` / `CashOwn` once they are linked onto the tab, and `vs Price` once `dfs setup
-reorder-columns` has linked it; until then the command names them as absent). On both, every other column is folded into a collapsed column group, found by header, never by letter
+**Lineups and Player Pool in one window (audit item 1; reworked in the usability build's PR C, 2026-12-10):** `vs Price`,
+`CashOwn` and `GppOwn` sit right after `CalPts` on both tabs (`sheet_columns.BUILD_COLUMNS`, inserted by `dfs setup
+build-columns`, looked up on EdgeRaw by player and column **header**, so they follow any move there). `Player Pool` shows
+`Pool`, `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `CalPts`, `vs Price`, `CashOwn`, `GppOwn`, `Ceil`, `Used`; `Lineups` shows
+`Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `CalPts`, `vs Price`, `CashOwn`, `GppOwn`, `Avail`, `Issues`
+(`lineup_columns.POOL_VISIBLE` / `VISIBLE`; both under 1,190 px). A sheet without the three columns keeps the earlier fold
+(`LEGACY_POOL_VISIBLE` / `LEGACY_VISIBLE`). **Player Pool's spare empty rows are folded too** (`dfs setup pool-rows`,
+`sheet_pool_rows`): three blank rows stay open under each position's last player (never fewer than six rows a block), a sync
+refits the fold, nothing is deleted, and if a player lands in a folded row the blank row under his block says "N hidden:
+press the + at the left". On both, every other column is folded into a collapsed column group, found by header, never by letter
 (`lineup_columns.LINEUPS` / `POOL`, `fold_runs`), **one level deep**: the GAME / CEIL / MOVE / WX / USAGE label columns
 stay visible and each zone opens with the single + on its label (`set_column_group_control_before`); the columns
 between zones open with the + above them. The hidden helpers after USAGE (`Id`, `Flag`, the `%ile` columns, `Player
@@ -486,7 +489,7 @@ fails a block whose two caps differ, an Overflow cell left at any other
 row, or a block row without its Pos. label or Pool formula.
 `dfs setup pool-blocks` (dry run unless `--write`) puts all of that
 right on an existing sheet. EdgeRaw always has every pooled player.
-`Player Pool`'s own `Pool` column gets a light per-tag tint
+`Player Pool`'s own `Pool` column gets a light per-tag tint, the page's colours (Cash blue, GPP purple, Both black)
 (`sheet_style.POOL_TAG_TINTS`) so the three sort groups read as bands at
 a glance, not just by scrolling and reading the text. Every other column
 still VLOOKUPs off `Name` the same as before. `Player Pool` is protected
@@ -545,10 +548,12 @@ portfolio-level counterpart: `Distinct QBs`, `Shared QB?` (Yes/No), and
 `Distinct games`, across the whole lineup build rather than one lineup.
 
 **The lineup simulator and the Cash/GPP marker (usability round, 2026-10-08).** Each lineup's **Total row** now carries the four
-outcome numbers up front, in four columns that are blank there. **Moved 2026-10-17**: they were `AggPts`, `CalPts`, `Val`, `ValAdj`; they are now
-`Val`, `ValAdj`, `Hit3x%`, `Boom%` (`sheet_lineup_sim.SIM_SLOT_HEADERS`: the one place the position lives; every reader, the writer, the
-notes row's "Weak for cash" rule, the labels and `dfs doctor`'s `lineups-scoreboard` check, finds the run by header name and
-`sim_slots`), so the two shadow-projection totals (`EspnPts`, `PropPts`, below) sit between `Pts` and the scoreboard. Small labels on the **Remaining row** under them: `Typical`, `Big night` (the simulated median and 90th-percentile score),
+outcome numbers up front, in four columns that are blank there: `vs Price`, `CashOwn`, `GppOwn`, `Avail`
+(`sheet_lineup_sim.SIM_SLOT_HEADERS`: the one place the position lives; every reader, the writer, the notes row, the labels and
+`dfs doctor`'s `lineups-scoreboard` check find them by header, `sim_slots`). **Moved 2026-12-10** from `Val`, `ValAdj`, `Hit3x%`,
+`Boom%`, which are folded now (a sheet without the build columns keeps them there, `LEGACY_SLOT_HEADERS`). The Total row's
+`CalPts` is the lineup's running total (blank while a typed player has no number), the Remaining row's `CalPts` the average
+salary per open slot, and the Total row's `Pos.` repeats `Issues` so it shows without scrolling. Small labels on the **Remaining row** under them: `Typical`, `Big night` (the simulated median and 90th-percentile score),
 `Cash chance` (the Week page's own words: the band `under` / `coin flip` / `lean` over how many of the scored cash builds
 cashed, never a percentage; **green at `lean`**; `no band` where the page gives none; it was `Cash %`) and `Top 1%` (since Round F
 the chance it reaches the large-field **top-1% line**, the field's average + 63.2, which moves with the slate; an average entry has about 1%, so it is **green at 2% or more**, twice that; a lineup marked Cash shows a dash; `[sim] gpp_target`, default 190, is the FIXED line used by `--fixed-lines` and before ownership publishes, when the number is the chance of reaching it; `docs/SIM.md`, "Relative lines"). The label was `190+ %` until Week 6 (it followed `gpp_target`); the four were `Median`, `p90`,
@@ -670,7 +675,7 @@ collapsible row sections, all open by default, in this order (Sam's call):
    Lineups simulator), a per-position table (Pooled, Cash, GPP, with Both counting for each; Min / Max / Avg Sal; the cheapest play), and **Your
    stacks** (each pooled QB: how many of his team's WR and TE are pooled, and whether anyone from the opponent is, a bring-back). There are no
    per-position targets (Sam: a week may want 2 QBs or 5); the gap line says only what is missing to fill ONE DraftKings lineup (`sheet_views.ROSTER_MIN`).
-6. **Chalk map** (`BOARD_CHALK_*`): the highest-owned players per position (`BOARD_CHALK_POSITION_ROWS`: QB 4, RB 8, WR 8, TE 4, DST 4 (Sam's choice)), sorted by `Own%`, nobody listed OUT/IR, with `Sal`, `Own%`, `CalPts`, `Hit3x%`, a live `Pool` dropdown and a hidden `Id`. One spill per position block; until ownership has published (EdgeRaw `OwnStatus` is not `real`) the first row says so and the rest stay blank.
+6. **Chalk map** (`BOARD_CHALK_*`): the highest-owned players per position (`BOARD_CHALK_POSITION_ROWS`: QB 4, RB 8, WR 8, TE 4, DST 4 (Sam's choice)), sorted by `CashOwn` (2026-12-10: chalk is `CashOwn` of 30%+, `derived.CHALK_CASH_OWN`), nobody listed OUT/IR, with `Sal`, `CashOwn`, `CalPts`, `Hit3x%`, a live `Pool` dropdown and a hidden `Id`. One spill per position block; until ownership has published (EdgeRaw `OwnStatus` is not `real`) the first row says so and the rest stay blank.
 7. **Stack candidates**: QB + WR1/WR2/WR3/TE1/RB1 for the 8 highest-total games (formulas).
 
 Columns A-O visible; the hidden helper block past them holds the Slate shape join keys (GameId, Away, Home, a GPS check), each list row's DraftKings
