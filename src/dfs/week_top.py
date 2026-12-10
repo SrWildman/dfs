@@ -1247,9 +1247,8 @@ def explorer_html(inp: WeekInputs, data: dict) -> str:
         '<button type="button" id="ex-next">›</button></span></div>'
         '<div id="ex-picker" hidden></div>'
         + charts
-        + '<p class="note">Each column header carries its trust: <span class="tchip proven">P</span> Proven, '
-        '<span class="tchip shadow">S</span> Shadow, <span class="tchip untested">U</span> Untested, '
-        '<span class="tchip data">D</span> Data (a feed, not a prediction). Hover for why.</p>'
+        + '<p class="note">A prediction\'s column says <span class="tchip proven">P</span> Proven or '
+        '<span class="tchip untested">N</span> Not proven; a fact says nothing. Hover for why.</p>'
         '<div class="scroll ex-scroll"><table id="ex-table" class="ex stickyname"></table></div>'
         + caption("Every priced player and every EdgeRaw column, as the last sync wrote them.", ("EdgeRaw",))
         + "</div></section>"
