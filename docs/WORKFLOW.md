@@ -65,6 +65,9 @@ formatting on a copied sheet stays. `dfs week new "<url>" --reset-only --from "<
 the carry, the reset and the read-back on that sheet only (no config.toml, no rename, no local files, no sync;
 the closed sheet is only read, and the live, closed, slate and template sheets are refused).
 
+After the sync it rebuilds **Model Check** and **Contests** on the new sheet, so a copy does not open on an older
+week's. Only the new sheet is written; if either fails it says so, names the command that rebuilds it, and carries on.
+
 No need to rename the copy yourself -- `dfs week new` titles it "Week
 <n>" for you (from the current NFL week; pass `--week N` to override).
 It confirms before writing anything, including the title it's about to
@@ -234,7 +237,7 @@ The `Issues` column says what is broken (duplicate player,
 OUT/IR/Q, FLEX order, over cap, incomplete; on a Total row also DST/QB and
 RB/GAME, except on a small slate, where those two rules are off). The grey
 `notes:` on the row under each Total are things to weigh, not faults (weak
-for cash, missing chalk, overused, GPP ownership sum).
+for cash, missing chalk, overused).
 The tab is folded to the 17 columns you build from (`dfs setup lineup-columns`); every zone opens with one **+** on its
 label, like Player Pool.
 
@@ -288,10 +291,10 @@ at $1-$5, single-entry double-ups and 50/50s at $2-$25), B about 30% (single-ent
 $3-15, min-cash 2x or better), C at most 10% and $15 (Showdown, big-field multi-entry), and what to avoid. These are rules
 on a contest's format, fee, field, entries per user, rake and min-cash, so they hold when the lobby changes; Sunday
 morning, look for late-released small fields and overlay. `dfs week serve` adds a drop zone: drop DK's entries file
-at lock and it shows the spend so far by tier against the plan while you can still withdraw. (The five-field check
+at lock and it shows the spend so far by tier, and the week's plan, while you can still withdraw. (The five-field check
 form was removed in the design pass, Removal F7: the tier rules above are the check.)
 
-**The entry plan** (Week page, Plan K): this week's money by tier, which builds go where, and once `dfs entries record` has run, four checks on what you entered: cash builds only in cash contests and GPP builds only in GPPs, no contest over its entry limit (single entry, `[3 Entry Max]`, an H2H counts as one), spend by tier within the plan, and every entry has a lineup (the record now keeps the entries the file held empty). Each contest carries the same grey hint `dfs entries fill` uses (best Cash % / best Top 1%), labelled Untested. The **field's lineup and copies** block next to it says how many copies of each lineup to expect in each contest: close to the field is fine in cash, 5+ copies in a GPP is flagged (`dfs contests dupes` refits the estimate; `dfs week close` reruns it).
+**The entry plan** (Week page, Plan K): this week's money by tier, which builds go where, and once `dfs entries record` has run, four checks on what you entered: GPP builds only in GPPs (a cash build in a GPP is a plain note), no contest over its entry limit (single entry, `[3 Entry Max]`, an H2H counts as one), spend by tier within the plan, and every entry has a lineup (the record now keeps the entries the file held empty). Each contest carries the same grey hint `dfs entries fill` uses (best Cash % / best Top 1%), labelled Untested. The **field's lineup and copies** block next to it says how many copies of each lineup to expect in each contest: close to the field is fine in cash, 5+ copies in a GPP is flagged (`dfs contests dupes` refits the estimate; `dfs week close` reruns it).
 
 **At lock, after entering: `dfs entries record`.** Download DK's entries file again (Edit entries) once you have entered,
 then run it: it records every lineup you entered, the contests it went into and the Suggested build it came from (8 or
@@ -642,8 +645,7 @@ a playoff Sunday's main slate included; `[small_slate]`). Its sync takes TFFB's 
 TFFB posts it, usually two days before), and the page's header says "3-game slate" with one line on what changes:
 chalk is the slate's own top 10% of double-up ownership instead of a flat 30%, the cheap-pair rule and the builders'
 one RB a game / no DST against his QB are off (the pair is still flagged), the cash line is "not calibrated" (it was
-fitted on main slates), the GPP ownership meter's band moves with the slate's own ownership (so a heavy
-slate doesn't call every lineup chalky), and each GPP build's copies and salary left are listed. The math is in `docs/CALCULATIONS.md`
+fitted on main slates), and each GPP build's copies and salary left are listed. The math is in `docs/CALCULATIONS.md`
 "Small slates".
 
 **Saturdays, Christmas and the playoffs.** A Week 15-17 Saturday is `--slate sat`, Christmas `--slate fri` (2026: Friday

@@ -2954,7 +2954,7 @@ def stacks_command(
     layout = stacks_tab.build_layout(sheet_stacks.tab_inputs(result, live, model, sheet_title=title))
     from dfs import week_inputs
 
-    week_inputs.save_stacks(layout)  # the Week page's top 3 (fail-soft)
+    week_inputs.save_stacks(layout)  # the Week page's top stacks (fail-soft)
     console.print(escape(stacks_tab.render_text(layout)))
     console.print(f"\n[dim]{result.meta['stacks']} stacks, {result.meta['seconds']:.0f}s[/dim]")
     if client is None:
@@ -3903,9 +3903,7 @@ def _late_swap_news(edge: pd.DataFrame, *, now: datetime, refresh: bool) -> tupl
     return edge, changes
 
 
-def _chalk_warnings(
-    edge: pd.DataFrame, built: list[tuple[list[str], str]], now: datetime, unmarked: set[int] | None = None
-) -> None:
+def _chalk_warnings(edge: pd.DataFrame, built: list[tuple[list[str], str]], now: datetime) -> None:
     """Heavy chalk (projected Own%) in none of the built cash lineups, or none of the GPP ones, and whose game
     has not kicked off: a warning only (`chalk_watch`). A blank marker counts as cash only while no lineup
     is marked Cash (`resolve_goal`)."""
@@ -3927,33 +3925,16 @@ def _chalk_warnings(
         )
         if line:
             console.print(escape(line.replace("your gpp", "your GPP")), style="yellow", highlight=False)
-    _lineup_set_warnings(edge, built, unmarked)
+    _lineup_set_warnings(built)
 
 
-def _lineup_set_warnings(
-    edge: pd.DataFrame, built: list[tuple[list[str], str]], unmarked: set[int] | None = None
-) -> None:
-    """Players in more than half of the built lineups, and each GPP-marked built lineup whose summed
-    projected Own% is outside the GPP target band (`lineup_watch`). Warnings only: a Cash or blank marker
-    (`unmarked`, positions in `built`) gets no meter."""
+def _lineup_set_warnings(built: list[tuple[list[str], str]]) -> None:
+    """Players in more than half of the built lineups (`lineup_watch`): a warning only."""
     from dfs import lineup_watch as lw
 
     line = lw.overuse_line(lw.overused([names for names, _ in built]))
     if line:
         console.print(escape(line), style="yellow", highlight=False)
-    own = pd.to_numeric(edge.get("Own%"), errors="coerce") if "Own%" in edge.columns else None
-    if own is None:
-        return
-    by_name = dict(zip(edge["Name"], own, strict=True))
-    band = lw.band_for(edge)
-    for number, (names, goal) in enumerate(built, start=1):
-        if number - 1 in (unmarked or ()):
-            continue
-        shares = [by_name.get(n) for n in names if n]
-        if len(shares) == 9 and all(s is not None and s == s for s in shares):
-            msg = lw.own_meter(sum(shares), goal, band)
-            if msg:
-                console.print(escape(f"Built lineup {number}: {msg}."), style="yellow", highlight=False)
 
 
 def _save_late_swap(
@@ -4262,7 +4243,6 @@ def _run_late_swap(
         if any(_sheet_cell(raw, start - 2 + i).strip() for i in range(len(ROSTER_SLOTS)))
     )
     built_lineups: list[tuple[list[str], str]] = []  # (names, goal by marker)
-    unmarked: set[int] = set()  # positions in `built_lineups` with no Cash / GPP marker
     swap_results: list[late_swap_store.LineupResult] = []  # what the Week page shows afterwards
     paid_shares = _PaidShares(now)
     for lineup_number, (start, _end) in enumerate(LINEUPS_NAME_BLOCKS, start=1):
@@ -4275,8 +4255,6 @@ def _run_late_swap(
         if not any(n.strip() for n in names):
             continue  # lineup not built yet
         marker = markers[lineup_number - 1]
-        if not marker:
-            unmarked.add(len(built_lineups))
         built_lineups.append((names, resolve_goal(None, marker, cash_marked=cash_marked)))
 
         statuses = lineup_slot_status(names, edge, now=now)
@@ -4394,7 +4372,7 @@ def _run_late_swap(
             )
         )
 
-    _chalk_warnings(edge, built_lineups, now, unmarked)
+    _chalk_warnings(edge, built_lineups, now)
     if not any_shown:
         console.print("[dim]No lineup currently has an open (not-yet-locked) slot to check.[/dim]")
     _save_late_swap(
@@ -5660,9 +5638,39 @@ def week_new(
 
     _save_sheet_lineups(new_cfg, new_client)
     _refresh_stacks(new_cfg, new_client)
+    _refresh_season_tabs(new_cfg, new_client, new_sheet_id, closed_sheet_id=old_sheet_id, season=ctx.season)
 
     if any_failed:
         raise typer.Exit(code=1)
+
+
+def _refresh_season_tabs(
+    cfg: Config, client: SheetsClient, sheet_id: str, *, closed_sheet_id: str, season: int
+) -> None:
+    """`dfs week new`: rebuild Model Check and Contests on the new sheet, so a copy does not open on an older
+    week's. Writes the new sheet only (`sheet_id`, never config.toml's by default), and never fails the
+    command: each tab on its own is a warning and the command that rebuilds it."""
+    from dfs import sheet_contests
+    from dfs.results_update import update_results
+
+    if sheet_id == closed_sheet_id:
+        console.print("[yellow]Model Check and Contests not refreshed: that is the closed sheet.[/yellow]")
+        return
+    console.print("\n[bold]Model Check and Contests[/bold] on the new sheet...")
+    try:
+        for line in update_results(cfg, season=season, sheet_id=sheet_id).lines:
+            console.print(line)
+    except Exception as e:  # noqa: BLE001 - the new week is set up; never fail it over a season view
+        console.print(
+            f"[yellow]Model Check not refreshed ({escape(str(e))}); run `dfs results update`.[/yellow]"
+        )
+    try:
+        line = sheet_contests.refresh_new_week(client, season, cfg.contests.tab)
+        console.print(f"[green]OK[/green] {escape(line)}")
+    except Exception as e:  # noqa: BLE001 - as above
+        console.print(
+            f"[yellow]Contests not refreshed ({escape(str(e))}); run `dfs contests update`.[/yellow]"
+        )
 
 
 def _refuse_reset_only_target(cfg: Config, target_id: str, from_id: str) -> None:

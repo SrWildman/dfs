@@ -485,10 +485,11 @@ NOT_WEEK_SPECIFIC: dict[str, str] = {
     "(`sheet_stakes.refresh_block`)",
     "Results, Season": "the season logs: carried by label from the closed week, Sam's hand edits kept "
     "(`sheet_week_carry`)",
-    "Model Check": "a season view (every scored week), rebuilt whole by `dfs results update` and the close; "
+    "Model Check": "a season view (every scored week), rebuilt whole by `dfs results update`, the close and "
+    "`dfs week new`; "
     "nothing typed, nothing reads it back. A copy's is newer than the template's",
-    "Contests (all but the decisions block)": "a season view, rebuilt whole by the close and "
-    "`dfs contests update`; nothing typed",
+    "Contests (all but the decisions block)": "a season view, rebuilt whole by the close, "
+    "`dfs contests update` and `dfs week new`; nothing typed",
     "PlayerPoolRaw, DkSalClean, oddsFinal, SoSComb": "formula tabs off the synced raw tabs",
     "NameAlias": "the name alias table, season-long; the same on the template and every week",
 }

@@ -478,6 +478,7 @@ def _week_new_main(monkeypatch, tmp_path, base: Config, sheets, new_id: str):
     monkeypatch.setattr(cli, "_reset_suggested_on_new_sheet", lambda *a, **k: None)
     monkeypatch.setattr(cli, "_save_sheet_lineups", lambda *a, **k: None)
     monkeypatch.setattr(cli, "_refresh_stacks", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_refresh_season_tabs", lambda *a, **k: None)
     template_copy = weekly_reset.SheetSource(weekly_reset.TEMPLATE_COPY, [])
     monkeypatch.setattr(cli, "_detect_source_or_exit", lambda *a, **k: template_copy)
     monkeypatch.setattr(cli, "_reset_new_sheet", lambda *a, **k: None)
