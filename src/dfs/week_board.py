@@ -74,13 +74,17 @@ def pid(row: dict) -> str:
 
 
 def short_name(name: str) -> str:
-    """The last name for a label ("Smith-Njigba", "St. Brown"); a DST keeps its name; a suffix is skipped."""
+    """The last name for a label ("Smith-Njigba"); a DST keeps its name; a suffix is skipped."""
     parts = str(name).split()
     while len(parts) > 1 and re.fullmatch(r"(Jr\.?|Sr\.?|II|III|IV|V)", parts[-1]):
         parts.pop()
-    if len(parts) > 2 and parts[-2] in ("St.", "St"):
-        return " ".join(parts[-2:])
     return parts[-1] if parts else str(name)
+
+
+def last_name(name: str) -> str:
+    """`short_name` for a line of words, where "St. Brown" keeps its "St."."""
+    parts, last = str(name).split(), short_name(name)
+    return f"{parts[parts.index(last) - 1]} {last}" if {"St.", "St"} & set(parts[1:-1]) else last
 
 
 # -- the Why line ------------------------------------------------------------------------------------------

@@ -20,13 +20,13 @@ from pathlib import Path
 
 from dfs import kickoff, lineup_state, nfl_calendar, week_playbook
 from dfs.player_join import normalize_name
-from dfs.week_board import short_name
+from dfs.week_board import last_name
 from dfs.week_inputs import WeekInputs, parse_time, read_json
 from dfs.week_plays import num
 
 
 def _and(names: Sequence[str]) -> str:
-    return lineup_state.and_list([short_name(n) for n in names])
+    return lineup_state.and_list([last_name(n) for n in names])
 
 
 @dataclass(frozen=True)
@@ -281,14 +281,14 @@ def _against(state: lineup_state.LineupState, default: dict, rows: dict[str, dic
         right = [n for n in default["names"] if normalize_name(n) not in keys and position(n) == pos]
         for mine, his in zip_longest(left, right, fillvalue=""):
             cells = "".join(
-                f'<td title="{e(n)}">{e(short_name(n)) if n else ""}</td>'
+                f'<td title="{e(n)}">{e(last_name(n)) if n else ""}</td>'
                 f'<td class="n">{_whole(_points(n, rows, saved)) if n else ""}</td>'
                 for n in (mine, his)
             )
             body.append(f'<tr><td class="sl">{e(pos)}</td>{cells}</tr>')
     total = _whole(state.calpts) if state.finished else ""
     word = "All nine" if state.finished else e(state.text)
-    both = [short_name(n) for n in yours if normalize_name(n) in theirs]
+    both = [last_name(n) for n in yours if normalize_name(n) in theirs]
     return (
         f'<table class="vs"><tr><th></th><th>Yours, {e(state.label)}</th><th></th><th>Default</th><th></th>'
         "</tr>"

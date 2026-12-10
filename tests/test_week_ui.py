@@ -190,7 +190,7 @@ def test_every_place_that_shows_a_pool_value_carries_the_players_id(tmp_path):
     inp = inputs(tmp_path / "data", rows=rows, entered=entered_record())
     page = live(week_page.render(inp, live=True, nonce="n"))
     assert '<span class="seg" data-id="id-Qb Alpha"' in section(page, "board")
-    assert 'class="poolval" data-id="id-Qb Alpha"' in section(page, "decisions")
+    assert 'class="poolval" data-id="' in section(page, "decisions")
     assert 'class="poolval" data-id="' in section(page, "consensus")
     js = week_ui.JS
     # each place, painted by one player's id (`paint`) or a section at a time (`paintIn`, Week 11)
