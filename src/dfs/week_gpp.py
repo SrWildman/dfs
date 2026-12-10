@@ -4,9 +4,10 @@ paid him, the one stacking line with a record, then the tool's own GPP builds fo
 1. **Your GPP lineups**: once entries are recorded, the lineups in them; before that, the Lineups tab's (the
    served page reads it fresh, `lock_state.LockView.lineups`). One row each, best CalPts first: the
    quarterback with his pass catchers and the bring-backs, the CalPts total and its gap to his best, how many
-   players are under 5% GppOwn, how many he shares with his cash lineup, and the contest (only when an entries
-   record says it). A recorded lineup is cash when any of its contests is a double-up, 50/50 or H2H, or when it is one he
-   marked Cash on the Lineups tab; where else a cash lineup went is one line under the table.
+   players are under 5% GppOwn, how many he shares with his cash lineup, and the contest (only when an
+   entries record says it). A recorded lineup is cash when any of its contests is a double-up, 50/50 or H2H,
+   or when it is one he marked Cash on the Lineups tab; where else a cash lineup went is one line under the
+   table.
 2. **What each contest has paid you** (`record_html`, shown on the contest plan too): the ledger's rows, his
    own paid entries. Within 2 standard errors of zero reads "too close to call".
 3. **Stacking**: lineups with the quarterback and two of his pass catchers against the rest, in the standings
@@ -323,7 +324,8 @@ def record_html(inp: WeekInputs) -> str:
         if r["roi"] is None:
             return "-"
         se = f' <span class="dim">(SE {int(r["se"] + 0.5)})</span>' if r["se"] is not None else ""
-        return f'<span class="nw">{e(f"{r["roi"]:+.0f}%".replace("-", "−"))}{se}</span>'
+        value = f"{r['roi']:+.0f}%".replace("-", "−")
+        return f'<span class="nw">{e(value)}{se}</span>'
 
     def net(v: float | None) -> str:
         if v is None:

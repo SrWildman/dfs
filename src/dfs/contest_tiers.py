@@ -324,10 +324,9 @@ class TierSpend:
         return sum(self.spent.values())
 
     def line(self) -> str:
-        """One line: `A $28 of $30, B $20 of $15, C $5 of $5; Avoid $0` (spent of planned, no verdict)."""
-        parts = []
-        for tier in (A, B, C):
-            parts.append(f"{tier} {_money(self.spent[tier])} of {_money(self.plan.dollars(tier))}")
+        """One line: `A $28, B $20, C $5; Avoid $8`. What was spent, with no planned dollars beside it: the
+        one plan is the Bankroll tab's cash and GPP split (`stakes.week_money`)."""
+        parts = [f"{tier} {_money(self.spent[tier])}" for tier in (A, B, C)]
         avoid = f"; Avoid {_money(self.spent[AVOID])}" if self.spent[AVOID] else ""
         return ", ".join(parts) + avoid
 

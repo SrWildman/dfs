@@ -13,7 +13,8 @@ close`.
 the Weekly Budget is above it the payload carries one plain sentence saying so (`over`), shown once. Without
 them the guide IS the Weekly Budget on the Bankroll tab (Sam, 2026-11-06: "We have the weekly budget on the
 bankroll tab, we should use that"), shown with its share of the bankroll; `stakes.propose` is not used here.
-Either way it is split by tier the way the contest plan splits a budget (`contest_tiers.plan_dollars`).
+The week's cash, GPP and betting dollars are the Bankroll tab's STAKES block's (`read_stakes`, saved with the
+rest); `stakes.week_money` is the one function that hands them out.
 
 `payload` is pure; `read_sheet` and `save` are the only I/O.
 """
@@ -23,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from dfs import contest_tiers, slate_chain, stakes
+from dfs import slate_chain, stakes
 
 SLATE_ROWS_SPARE = 12  # Season rows read past `last_row`, for the secondary slates' rows
 
@@ -53,6 +54,13 @@ BLOCK_LABELS = (
     "Weekly Cost",
 )
 BLOCK_SCAN = "A1:L20"  # the area the labels are looked for in (labels, not positions, decide)
+# the STAKES block's own plan (`sheet_stakes.build_layout`), by label -> the key saved
+STAKES_LABELS = {
+    "Weekly budget": "budget",
+    "Cash amount": stakes.CASH,
+    "GPP amount": stakes.GPP,
+    "Betting amount": stakes.BETTING,
+}
 SERIES = (  # (key, label): the curve's lines, cumulative net by week
     ("dfs", "NFL DFS"),
     ("betting", "Betting"),
@@ -123,6 +131,19 @@ def block_values(grid: list[list[Any]]) -> dict[str, float]:
     return out
 
 
+def stakes_values(grid: list[list[Any]]) -> dict[str, float]:
+    """The STAKES block's plan rows (`STAKES_LABELS`): the budget it was built on, and the dollars it gives
+    cash, GPPs and betting. Empty when the tab has no block."""
+    out: dict[str, float] = {}
+    for row in grid:
+        label = str(row[0]).split(" (")[0].strip() if row else ""  # "Weekly budget (B6)"
+        key = STAKES_LABELS.get(label)
+        value = number(row[1]) if key and len(row) > 1 else None
+        if value is not None and key not in out:
+            out[key] = value
+    return out
+
+
 @dataclass(frozen=True)
 class Guide:
     source: str  # "your rules" | "Weekly Budget" | "none"
@@ -130,7 +151,6 @@ class Guide:
     pct_entry: float | None
     week: float | None  # dollars a week
     entry: float | None
-    tiers: dict[str, float] | None  # A / B / C dollars of `week`
     lines: list[str]  # where the guide came from
 
 
@@ -147,7 +167,7 @@ def stake_guide(cfg: stakes.StakesConfig, bankroll: float | None, budget: float 
     elif budget is not None:
         source, pct_entry, week = BUDGET, cfg.max_entry_fee_pct, round(budget, 2)
         pct_week = round(budget / bankroll * 100, 1) if has else None
-        lines = ["The Weekly Budget on the Bankroll tab, split by tier the way the contest plan splits it."]
+        lines = ["The Weekly Budget on the Bankroll tab, split the way its STAKES block splits it."]
     else:
         return Guide(
             NONE,
@@ -155,15 +175,10 @@ def stake_guide(cfg: stakes.StakesConfig, bankroll: float | None, budget: float 
             None,
             None,
             None,
-            None,
             ["No Weekly Budget on the Bankroll tab, and no [stakes] rules."],
         )
     entry = round(bankroll * pct_entry / 100, 2) if has and pct_entry is not None else None
-    tiers = None
-    if week is not None:
-        plan = contest_tiers.plan_dollars(week)
-        tiers = {t: plan.dollars(t) for t in (contest_tiers.A, contest_tiers.B, contest_tiers.C)}
-    return Guide(source, pct_week, pct_entry, week, entry, tiers, lines)
+    return Guide(source, pct_week, pct_entry, week, entry, lines)
 
 
 def curve(rows: list[dict]) -> list[dict]:
@@ -218,7 +233,14 @@ def over_sentence(budget: float | None, bankroll: float | None, guide: Guide) ->
     )
 
 
-def payload(rows: list[dict], block: dict[str, float], cfg: stakes.StakesConfig, *, sheet: str = "") -> dict:
+def payload(
+    rows: list[dict],
+    block: dict[str, float],
+    cfg: stakes.StakesConfig,
+    *,
+    sheet: str = "",
+    stakes_block: dict[str, float] | None = None,
+) -> dict:
     """What the Week page shows (pure): the curve, the bankroll block, the guide and the over sentence."""
     bankroll = block.get("Starting Bankroll")
     budget = block.get("Weekly Budget")
@@ -231,6 +253,7 @@ def payload(rows: list[dict], block: dict[str, float], cfg: stakes.StakesConfig,
         "bankroll": bankroll,
         "budget": budget,
         "cost": cost,
+        "stakes": stakes_block or {},  # the STAKES block's split (`stakes.week_money` reads it)
         "budget_left": None if budget is None else round(budget - (cost or 0.0), 2),
         "season_left": block.get("% Budget Remaining"),
         "guide": {
@@ -239,7 +262,6 @@ def payload(rows: list[dict], block: dict[str, float], cfg: stakes.StakesConfig,
             "pct_entry": guide.pct_entry,
             "week": guide.week,
             "entry": guide.entry,
-            "tiers": guide.tiers,
             "lines": guide.lines,
         },
         "over": over_sentence(budget, bankroll, guide),
@@ -263,6 +285,20 @@ def read_sheet(client, cfg) -> tuple[list[dict], dict[str, float]]:  # noqa: ANN
     return season_rows(grid), block_values(block)
 
 
+def read_stakes(client, tab: str) -> dict[str, float]:  # noqa: ANN001 - SheetsClient
+    """The Bankroll tab's STAKES block's plan rows (read only); empty when they cannot be read."""
+    from dfs.sheet_stakes import STAKES_FIRST_COLUMN, STAKES_MAX_ROWS
+    from dfs.sheets import column_index, column_letter
+
+    last = column_letter(column_index(STAKES_FIRST_COLUMN) + 1)
+    try:
+        return stakes_values(
+            client.read_range_unformatted(tab, f"{STAKES_FIRST_COLUMN}1:{last}{STAKES_MAX_ROWS}")
+        )
+    except Exception:  # noqa: BLE001 - the rest of the bankroll still saves
+        return {}
+
+
 def save(client, cfg, *, season: int, week: int) -> bool:  # noqa: ANN001
     """Read the sheet and leave the `bankroll` input for the Week page. Never raises: False when it could
     not."""
@@ -271,7 +307,9 @@ def save(client, cfg, *, season: int, week: int) -> bool:  # noqa: ANN001
 
         rows, block = read_sheet(client, cfg)
         title, _ = client.describe()
-        body = payload(rows, block, cfg.stakes, sheet=title)
+        body = payload(
+            rows, block, cfg.stakes, sheet=title, stakes_block=read_stakes(client, cfg.bankroll.tab)
+        )
         return week_inputs.save_input("bankroll", body, season=season, week=week)
     except Exception:  # noqa: BLE001 - a command never fails over the page
         return False

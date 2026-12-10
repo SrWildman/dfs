@@ -361,9 +361,9 @@ LIVE_RUN = "<!--live:run-->"  # where the server's run buttons go
 
 
 def weekly_budget(inp: WeekInputs) -> float | None:
-    """The Weekly Budget: what `dfs contests plan` read from the Bankroll tab, else the one typed on the live
-    page."""
-    for source in (inp.contest_plan, inp.budget_input):
+    """The Weekly Budget: the Bankroll tab's (B6), else what `dfs contests plan` read, else the one typed on
+    the live page. Its cash share is `week_money.week_money`."""
+    for source in (inp.bankroll, inp.contest_plan, inp.budget_input):
         value = num((source or {}).get("budget"))
         if value:
             return value
@@ -371,39 +371,13 @@ def weekly_budget(inp: WeekInputs) -> float | None:
 
 
 def tier_plan_html(inp: WeekInputs) -> str:
-    """This week's plan by tier (`contest_tiers`): dollars from the Weekly Budget and, in plain words, what to
-    look for in the lobby, plus the day's reminder. Rules, not a list of contests."""
+    """This week's money (`week_money.plan_html`) and what to look for in the lobby by tier (`contest_tiers`),
+    plus the day's reminder. Rules, not a list of contests."""
     from dfs import contest_tiers as ct
+    from dfs import week_money
 
-    settings = inp.config.get("contest_plan") or {}
-    budget = weekly_budget(inp)
-    plan = (
-        ct.plan_dollars(
-            budget,
-            showdown_max=float(settings.get("showdown_max", ct.DEFAULT_SHOWDOWN_MAX)),
-            big_multi_max=float(settings.get("big_nmax_max", ct.DEFAULT_BIG_MULTI_MAX)),
-        )
-        if budget
-        else None
-    )
-    rows = []
-    for tier, name in ((ct.A, "Tier A"), (ct.B, "Tier B"), (ct.C, "Tier C")):
-        money = e(dollars(plan.dollars(tier))) if plan else "-"
-        rows.append([f"<b>{e(name)}</b>", money, e(ct.LOOK_FOR[tier])])
-    rows.append(["<b>Avoid</b>", "$0", e(ct.AVOID_LOOK_FOR)])
-    head = (
-        f"<p><b>Weekly Budget {e(dollars(budget))}</b>: about 60% to Tier A, 30% to Tier B and at most 10% "
-        f"(and ${ct.C_MAX_DOLLARS:,.0f}) to Tier C"
-        + (
-            f", of which Showdown ${plan.c_showdown:,.0f} and big-field multi-entry ${plan.c_big_multi:,.0f}"
-            if plan
-            else ""
-        )
-        + ".</p>"
-        if budget
-        else '<p class="notrun"><b>No Weekly Budget yet.</b> Say <code class="say">"contest plan"</code> '
-        "(<code>dfs contests plan</code> reads it from the Bankroll tab) or type it on the live page.</p>"
-    )
+    rows = [[f"<b>Tier {tier}</b>", e(ct.LOOK_FOR[tier])] for tier in (ct.A, ct.B, ct.C)]
+    rows.append(["<b>Avoid</b>", e(ct.AVOID_LOOK_FOR)])
     day = inp.now.astimezone().weekday()
     days = week_today.slate_days(inp.edge)  # the slate's own build and lock days
     reminder = ""
@@ -415,14 +389,9 @@ def tier_plan_html(inp: WeekInputs) -> str:
             "guaranteed contest under ~80% full within 2 hours of lock)."
         )
     return (
-        "<h4>This week's plan, by tier</h4>"
-        + head
-        + table(
-            ["Tier", "This week", "What to look for in the lobby"],
-            rows,
-            how="Your Bankroll tab's Weekly Budget split about 60 / 30 / at most 10% across Tiers A / B / C "
-            "(contest_tiers); the look-for text is the tier's rule in plain words.",
-        )
+        "<h4>This week's plan</h4>"
+        + week_money.plan_html(inp)
+        + table(["Tier", "What to look for in the lobby"], rows, how="Each tier's rule in plain words.")
         + (f'<p class="flag">{e(reminder)}</p>' if reminder else "")
         + note(
             "Tiers are rules on a contest's format, fee, field size, entries a user and rake, so they hold "
@@ -1459,10 +1428,10 @@ def fold_line(sid: str, inp: WeekInputs, built: dict[str, Section]) -> tuple[str
             f"moves, {len(d.lines)} line moves"
         ), bool(d.status or d.new_outs)
     if sid == "contest-plan":
-        budget = weekly_budget(inp)  # this week's plan only: last week's spend is under Last week
-        if not budget:
-            return "no Weekly Budget yet", False
-        return f"Weekly Budget {dollars(budget)}: about 60% Tier A, 30% Tier B, at most 10% Tier C", False
+        from dfs import week_money
+
+        # this week's plan only: last week's spend is under Last week
+        return week_money.plan_text(inp) or "no Weekly Budget yet", False
     if sid == "last-week" and inp.last_week:
         lw = inp.last_week
         roi = pct(lw.net / lw.fees if lw.fees else None)
