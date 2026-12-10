@@ -119,6 +119,7 @@ class SheetEdits:
         self.lineups_tab = lineups_tab
         self.upload_tab = upload_tab
         self._mutex = threading.Lock()  # one write at a time inside this server, too
+        self.rules_written: dict[str, str] = {}  # rules lines written here -> the text read back
 
     # -- logging -----------------------------------------------------------------------------------------
 
@@ -411,6 +412,7 @@ class SheetEdits:
                 self.client.update_ranges(ss.TAB, {cell: [[new]]})
             after, _, _ = self._rules_rows()
         back = after.get(label, "")
+        self.rules_written[label] = back
         self.log(f"{action} {ss.TAB}!{cell} {label}: {current!r} -> {back!r}")
         return back
 

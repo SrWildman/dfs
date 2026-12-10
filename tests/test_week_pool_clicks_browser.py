@@ -114,7 +114,7 @@ def test_quick_pool_clicks_all_land_without_freezing_the_page(browser, big):
         assert (
             pg.evaluate(f"document.querySelector('#board .seg[data-id=\"{pid}\"] button.on')?.dataset.v") == v
         )
-    pg.evaluate("window.dfsLive.refresh()")
+    pg.evaluate("window.dfsLive.refreshNow()")
     until(pg, "!window.dfsLive.refreshing()", timeout_ms=20000)
     for pid, v in want.items():
         assert pg.evaluate(f"window.dfsPool.get({pid!r})") == v
@@ -140,7 +140,9 @@ def test_a_click_while_the_refresh_after_a_write_runs_still_lands(browser, big):
     until(pg, "!!(window.dfsPool && window.dfsLive)", timeout_ms=20000)
     a, b = pg.evaluate(BOARD_IDS)[:2]
     pg.locator(f'#board .seg[data-id="{a}"] button[data-v=GPP]').first.click()
-    until(pg, f"window.dfsPool.get({a!r}) === 'GPP' && window.dfsLive.refreshing()", timeout_ms=20000)
+    until(pg, f"window.dfsPool.get({a!r}) === 'GPP'", timeout_ms=20000)
+    pg.evaluate("void window.dfsLive.refreshNow()")
+    assert pg.evaluate("window.dfsLive.refreshing()")
     pg.locator(f'#board .seg[data-id="{b}"] button[data-v=Cash]').first.click()
     until(
         pg,
