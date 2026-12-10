@@ -29,6 +29,9 @@ from datetime import datetime
 from pathlib import Path
 
 from dfs import kickoff, nfl_calendar, runlog, small_slate, week_plays, week_today, week_tools
+from dfs.proof import FACT as DATA
+from dfs.proof import NOT_PROVEN, PROVEN
+from dfs.proof import label as label_of
 from dfs.week_inputs import WeekInputs, data_root, gather, parse_time
 
 # Run after one of these commands succeeds. `dfs week new` is added to the planned list: a new week's
@@ -61,70 +64,64 @@ def sync_guard_merged() -> bool:
 
 BUILD_BUTTON = ("dfs lineups suggest", "Build")
 CHALK_THRESHOLD = 0.30  # a player this owned in double-ups is "chalk" (the cash chalk check)
-PROVEN, SHADOW, UNTESTED = "Proven", "Shadow", "Untested"
-DATA = "Data"  # a feed, not a prediction: trust chips (Proven / Shadow / Untested) are for predictions only
+# The label words are `proof.py`'s three: Proven or Not proven on a prediction, none (DATA) on a fact.
 
 # The audit's verdict on each decision's evidence (docs/planning/audit/AUDIT_2026-11.md), the starting point.
 # One line each, kept here so they can be edited in one place when the evidence moves.
 TRUST: dict[str, tuple[str, str]] = {
-    "contest_plan": (
-        PROVEN,
-        "Five seasons of your own paid entries: Showdown -45%, N-max GPP -32%, Double Up +9%.",
-    ),
+    "contest_plan": (DATA, "Your own paid entries and your own budget: facts, not predictions."),
     "cash": (
-        UNTESTED,
-        "One cash lineup a week is 8 observations a season: nothing yet shows these builds beat the field.",
+        NOT_PROVEN,
+        "One cash lineup a week is about a dozen tries a season: nothing yet shows these builds beat the "
+        "field.",
     ),
     "cash_chalk": (
-        SHADOW,
-        "Display only: CashOwn is a model estimate and the builder does not use this check.",
+        NOT_PROVEN,
+        "Cash ownership is an estimate: better than TFFB's. The builder does not use this check.",
     ),
-    "gpp": (
-        UNTESTED,
-        "In Weeks 7-8 the Suggested builds scored about what your own lineups did; no edge is measured.",
-    ),
-    "unknowns": (PROVEN, "A data feed (injury statuses and kickoff times), not a model."),
+    "unknowns": (DATA, "A data feed (injury statuses and kickoff times), not a model."),
     "sunday": (
-        SHADOW,
+        NOT_PROVEN,
         "Live-state late swap is the only mode the retro found helpful: about +0.24 points and +0.6 points "
         "of cash rate per lineup. A swap is worth fractions of a point.",
     ),
-    "season_alerts": (PROVEN, "Empty slots, byes and OUT starters are facts from Sleeper and ESPN."),
+    "season_alerts": (DATA, "Empty slots, byes and OUT starters are facts from Sleeper and ESPN."),
     "season_pickups": (
-        SHADOW,
+        NOT_PROVEN,
         "Sleeper's projections rescored in your scoring; held-out accuracy is Sleeper's own.",
     ),
     "season_trades": (
-        UNTESTED,
+        NOT_PROVEN,
         "Values are ours against FantasyPros' consensus; no trade has been tracked yet.",
     ),
-    "last_week": (PROVEN, "What happened: your contest log and the close."),
+    "last_week": (DATA, "What happened: your contest log and the close."),
     "plays_value": (
         PROVEN,
         "CalPts is the calibrated blend and beat TFFB's own projection on average error in Model Check; "
         "points per $1K is arithmetic on it, not a second model.",
     ),
     "plays_cash": (
-        SHADOW,
-        "CalPts is Proven, but the Floor and the Hit3x% / Bust% odds behind this list are not scored against "
-        "results yet. The 30% chalk tag is a model estimate of double-up ownership.",
+        NOT_PROVEN,
+        "CalPts is Proven, but the Floor and the Hit3x% / Bust% odds behind this list, while roughly right, "
+        "are not proven to help you pick. The 30% chalk tag is a model estimate of double-up ownership.",
     ),
     "plays_gpp": (
-        UNTESTED,
-        "Boom% and the ceiling are not scored against results, and leverage (upside against ownership) has "
-        "no measured edge yet: a way to look, not a rule.",
+        NOT_PROVEN,
+        "Boom%, the ceiling and leverage (upside against ownership) have no measured edge yet: a way to "
+        "look, not a rule.",
     ),
     "plays_own": (
-        PROVEN,
-        "Our ownership estimate beat TFFB's on average error in Model Check. It is an estimate, not the "
-        "field's published ownership.",
+        NOT_PROVEN,
+        "Better than TFFB's in your double-ups on average error; not proven against the simple double-up "
+        "curve. An estimate, not the field's published ownership.",
     ),
     "plays_fade": (
-        PROVEN,
-        "FADE↓ (a tight end scoring above what his usage supports) hit 67% in Week 8's Model Check.",
+        NOT_PROVEN,
+        "FADE↓ (a tight end scoring above what his usage supports) ran 2.2 points under CalPts over 65 "
+        "plays: close, but short of the 3 standard errors a Proven needs.",
     ),
     "plays_shadow": (
-        SHADOW,
+        NOT_PROVEN,
         "Proj ▼ and USAGE↓ are context chips that have not earned a verdict: shown as a second opinion only.",
     ),
     "slate": (DATA, "Odds, kickoff times, weather and injury statuses are data feeds, not predictions."),
@@ -151,12 +148,24 @@ NUMBERS_ANCHOR = (
 
 
 def chip_html(label: str, why: str) -> str:
-    """A trust chip (Proven / Shadow / Untested / Data): a link to the numbers section, its reason on
-    hover."""
+    """A trust chip: Proven or Not proven (any older word for them too, `proof.label`), linking to the numbers
+    section, its reason on hover. Nothing for a fact."""
+    label = label_of(label)
+    if not label:
+        return ""
+    cls = "proven" if label == PROVEN else "untested"
     return (
-        f'<a class="chip {html.escape(label.lower(), quote=True)}" href="#{NUMBERS_ANCHOR}" '
+        f'<a class="chip {cls}" href="#{NUMBERS_ANCHOR}" '
         f'title="{html.escape(why, quote=True)} (click: how good are our numbers)">{html.escape(label)}</a>'
     )
+
+
+def trust_html(trust: tuple[str, str] | None) -> str:
+    """The line under a section: its label (a prediction's) and why."""
+    if not trust:
+        return ""
+    label = label_of(trust[0])
+    return f'<p class="trust">{f"<b>{label}.</b> " if label else ""}{rich(trust[1])}</p>'
 
 
 def e(text: object) -> str:
@@ -288,9 +297,7 @@ class Section:
             label, why = self.trust
             chip = chip_html(label, why)
         asof = f'<span class="asof">{e(self.asof)}</span>' if self.asof else ""
-        trust_line = (
-            f'<p class="trust"><b>{e(self.trust[0])}.</b> {rich(self.trust[1])}</p>' if self.trust else ""
-        )
+        trust_line = trust_html(self.trust)
         cls = "card" if self.ran else "card notrun-card"
         return (
             f'<section class="{cls}" id="{e(self.id)}"><div class="card-head"><h3>{e(self.title)}</h3>'
@@ -1479,7 +1486,7 @@ def fold_html(s: Section, line: str, urgent: bool, open_: bool = False) -> str:
     if s.trust:
         label, why = s.trust
         chip = chip_html(label, why)
-    trust_line = f'<p class="trust"><b>{e(s.trust[0])}.</b> {rich(s.trust[1])}</p>' if s.trust else ""
+    trust_line = trust_html(s.trust)
     return (
         f'<section class="card fold" id="{e(s.id)}"><details{" open" if open_ else ""}>'
         f"<summary><h3>{e(s.title)}</h3>"

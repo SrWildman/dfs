@@ -217,3 +217,14 @@ def test_the_section_leads_with_his_lineups_and_folds_the_tools_builds():
     assert at == sorted(at)
     assert '<details class="toolbuilds"><summary>' in body
     assert "<b>12.0%</b> of the time, the rest <b>9.1%</b>" in body and "leans, not proven" in body
+
+
+def test_the_stacks_are_one_a_game_with_two_pass_catchers_first():
+    goff, alone = (
+        {"qb": "G", "mates": "A, L", "game": "x", "lift": 0.01},
+        {"qb": "G", "mates": "A", "game": "x"},
+    )
+    other = {"qb": "S", "mates": "N", "game": "y", "lift": 0.02}
+    assert week_gpp.one_per_game([alone | {"lift": 0.09}, goff, other]) == [goff, other]
+    assert week_gpp.one_per_game(None) == []
+    assert week_gpp.stack_label(["Jared Goff", "Sam LaPorta"]) == "Goff + LaPorta"

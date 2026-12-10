@@ -69,9 +69,20 @@ def test_all_columns_is_every_edgeraw_column_but_the_labels_and_helpers():
 def test_every_column_has_a_trust_chip():
     for c in week_explorer.columns():
         label, why = week_explorer.trust_of(c)
-        assert label in ("Proven", "Shadow", "Untested", "Data") and why
-    assert week_explorer.trust_of("Salary")[0] == "Data"
-    assert week_explorer.trust_of("CalPts")[0] == "Proven"
+        assert label in ("Proven", "Not proven", "") and why
+    assert week_explorer.trust_of("Salary")[0] == ""  # a fact has no label
+    proven = {c for c in week_explorer.columns() if week_explorer.trust_of(c)[0] == "Proven"}
+    assert proven == {"CalPts", "CalPts%ile", "vs Price", "ValAdj"}
+    label, why = week_explorer.trust_of("CashOwn")
+    assert label == "Not proven" and why.startswith("better than TFFB's")
+    assert "roughly right; not proven to help you pick" in week_explorer.trust_of("Hit3x%")[1]
+
+
+def test_the_explorer_and_the_sheets_proof_words_agree():
+    from dfs import proof
+
+    for header, word in proof.STANDING.items():
+        assert week_explorer.trust_of(header)[0] == word.label, header
 
 
 def test_the_data_has_every_priced_player_not_out_with_the_pool_and_roles(tmp_path):

@@ -16,9 +16,8 @@ from dfs.week_gpp import CSS as GPP_CSS
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import (
     DATA,
+    NOT_PROVEN,
     PROVEN,
-    SHADOW,
-    UNTESTED,
     Section,
     add_button,
     bullets,
@@ -37,24 +36,23 @@ TRUST: dict[str, tuple[str, str]] = {
     "bankroll": (DATA, "Your own Season and Bankroll tabs: what happened, not a prediction."),
     "stake_guide": (
         DATA,
-        "Your own Weekly Budget (or your [stakes] rules when set), split by tier the way the contest plan "
-        "splits it: arithmetic on your settings, not a model.",
+        "Your own Weekly Budget (or your [stakes] rules when set): arithmetic on your settings, not a model.",
     ),
     "inactives": (DATA, "Injury statuses from the last sync and kickoff times: a feed, not a model."),
     "pivots_cash": (PROVEN, "Cash pivots are ranked by CalPts, which beat TFFB's projection in Model Check."),
     "pivots_gpp": (
-        UNTESTED,
-        "GPP pivots are ranked by Leverage (ceiling rank minus ownership rank), which has no measured edge "
-        "yet.",
+        PROVEN,
+        "GPP pivots are ranked by CalPts, which beat TFFB's projection in Model Check; the GPP ownership "
+        "beside it is an estimate.",
     ),
     "consensus": (
-        SHADOW,
+        NOT_PROVEN,
         "The duplicate estimate is fitted on your own standings and scored week by week out of sample; the "
         "error is shown below. Double-up copies are a rough guide.",
     ),
     "entry_plan": (DATA, "Checks on what you entered against your own plan: facts, not predictions."),
     "entry_hint": (
-        UNTESTED,
+        NOT_PROVEN,
         "The same rule `dfs entries fill` uses for its grey Suggested hint (the Default, the top cash build "
         "by projection / best Top 1%). No "
         "contest-by-contest ranking has cleared the contest retro's bar.",
@@ -889,7 +887,7 @@ def plan_html(inp: WeekInputs) -> str:
             f"<p><b>{e(head)}</b>. Its cash and GPP split is read from the Bankroll tab at the next sync.</p>"
         )
     return (
-        f'<p><b>{e(head)}</b>: {e(split)}. <span class="dim">The Bankroll tab\'s number, split by its STAKES '
+        f'<p><b>{e(text)}</b>. <span class="dim">The Bankroll tab\'s number, split by its STAKES '
         "block.</span></p>"
     )
 
@@ -1102,9 +1100,9 @@ def ledger_line(inp: WeekInputs) -> tuple[str, bool]:
     bits = []
     for key, label in (("cash", "Cash"), ("small_gpp", "GPPs"), ("fun", "Fun")):
         g = groups.get(key) or {}
-        planned = cents(g["planned"]) if g.get("planned") is not None else "no plan"
         entered = cents(g["entered"]) if g.get("entered") is not None and ld.get("recorded") else "-"
-        bits.append(f"{label} {entered} of {planned}")
+        planned = f" of {cents(g['planned'])}" if g.get("planned") is not None else ""
+        bits.append(f"{label} {entered}{planned}")
     head = "; ".join(bits)
     return (head if ld.get("recorded") else head + "; entries not recorded yet"), False
 

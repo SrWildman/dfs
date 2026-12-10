@@ -534,16 +534,16 @@ def test_page_reads_only_the_given_data_dir(tmp_path):
     assert week_plays.plays(inp.edge, inp.pool).players == 9  # everyone healthy and priced
 
 
-# -- trust labels: chips are for predictions, feeds say "Data" ----------------------------------------
+# -- trust labels: chips are for predictions, a feed has none -----------------------------------------
 
 
-def test_changes_is_labelled_data_not_proven(tmp_path):
+def test_changes_carries_no_label(tmp_path):
     write_prev(tmp_path, slate_rows())
     page = render(inputs(tmp_path, slate_rows()))
     sec = section(page, "changes")
-    assert 'class="chip data"' in sec and ">Data<" in sec
-    assert "Proven" not in sec and "Shadow" not in sec and "Untested" not in sec
-    assert week_page.TRUST["slate"][0] == week_page.TRUST["changes"][0] == "Data"
+    for word in (">Data<", "roven", "Shadow", "Untested"):
+        assert word not in sec, word
+    assert week_page.TRUST["slate"][0] == week_page.TRUST["changes"][0] == ""
 
 
 def test_the_slates_stack_tag_is_not_a_trust_chip(tmp_path):

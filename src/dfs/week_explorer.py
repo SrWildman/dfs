@@ -30,6 +30,7 @@ exists in edge.csv's columns (`derived.EDGE_COLUMNS`) or is one of the derived o
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 from dfs import derived, proof, week_plays
@@ -39,7 +40,7 @@ from dfs.week_board import ROLES as ROLE_NAMES
 from dfs.week_board import Board, implied_total, pid
 from dfs.week_plays import num
 
-PROVEN, SHADOW, UNTESTED, DATA = "Proven", "Shadow", "Untested", "Data"
+PROVEN, NOT_PROVEN, DATA = proof.PROVEN, proof.NOT_PROVEN, proof.FACT
 VALUE_GREY_TIP = proof.VALUE_AT_GREYED[0].upper() + proof.VALUE_AT_GREYED[1:] + "."
 
 # Derived per row here (not EdgeRaw columns): the names the lenses may use beside EdgeRaw's own.
@@ -137,42 +138,21 @@ TIPS = {  # plain words, the header's tooltip
 
 
 def trust_of(column: str) -> tuple[str, str]:
-    """A column's trust chip and why. Predictions get Proven / Shadow / Untested (the audit's verdicts, the
-    Week page's `TRUST`); feeds and arithmetic on them are Data."""
-    if column in ("CalPts", PER_K, "CalPts%ile"):
-        return PROVEN, "CalPts beat TFFB on average error in Model Check; per $1K is arithmetic on it."
-    if column in (VS_PRICE, "ValAdj"):
-        return (
-            PROVEN,
-            "Ranked who beat his price in each of Weeks 2-13 (V1, research/registry.toml); built on CalPts.",
-        )
-    if column in ("CashOwn", CHALK):
-        return (
-            PROVEN,
-            "Beat TFFB's ownership in your double-ups on average error; not proven against the double-up "
-            "curve. Still an estimate.",
-        )
-    if column in ("GppOwn", "OurOwn"):
-        return UNTESTED, "An ownership estimate that has not beaten TFFB's own on average error."
+    """A column's label and why: Proven or Not proven on a prediction, "" on a feed or arithmetic on one.
+    A column with a verdict on the sheet or in `proof.py` reads it there, so the page and the sheet agree."""
+    if column in ("CalPts", "CalPts%ile"):
+        return PROVEN, "CalPts beat TFFB on average error in Model Check."
+    found = proof.standing(column)
+    if found is not None and found.label:
+        return found.label, re.sub(r"^(NOT )?PROVEN: ", "", found.line)
+    if column == "OurOwn":
+        return NOT_PROVEN, "An ownership estimate nothing reads yet."
     if column in ("EspnPts", "PropPts"):
         return DATA, "A projection source, part of the CalPts blend; scored in Model Check."
     if column == PROPS_GAP:
-        return SHADOW, "Where the props sit against CalPts: context, not a verdict."
-    if column in ("Hit3x%", "Bust%", "Floor"):
-        return SHADOW, "Outcome odds from the distribution engine; not scored against results yet."
-    if column in (
-        "Boom%",
-        "CeilM",
-        "Leverage",
-        "CeilPct",
-        "Ceiling",
-        "CeilVal",
-        "Ceiling%ile",
-        "CeilVal%ile",
-    ):
-        return UNTESTED, "Ceilings and leverage are not scored against results; a way to look, not a rule."
-    if column in ("Edge",):
-        return SHADOW, "Signal chips: FADE↓ is proven (Model Check); the others are context, not verdicts."
+        return NOT_PROVEN, "Where the props sit against CalPts: context, not a verdict."
+    if column in ("CeilPct", "Ceiling%ile", "CeilVal%ile"):
+        return NOT_PROVEN, "Ceilings have not been shown to help you pick; a way to look, not a rule."
     if column in (
         "xFP/G",
         "xFP Szn",
@@ -187,8 +167,8 @@ def trust_of(column: str) -> tuple[str, str]:
         "xFP/G%ile",
     ):
         return DATA, "Opportunity per dollar: data only (off Model Check in the Dec batch, not proven)."
-    if column in ("Val", "Val%ile", "AggPts", "AggPts%ile", "GameEnv", "OppEPA", SRC_SPREAD):
-        return UNTESTED, "A derived score the tool computes; not scored against results on its own."
+    if column in ("Val%ile", "AggPts", "AggPts%ile", "GameEnv", "OppEPA", SRC_SPREAD):
+        return NOT_PROVEN, "A score the tool computes; not scored against results on its own."
     return (
         DATA,
         "A feed or arithmetic on one (a source's number, the line, usage, weather): not a prediction.",
@@ -705,7 +685,7 @@ function visible() {
 }
 
 /* ---------- the table ---------- */
-function chip(t) { const s = el('a', 'tchip ' + t.toLowerCase(), t[0]); s.href = '#numbers'; s.addEventListener('click', (e) => e.stopPropagation()); return s; }
+function chip(t) { if (!t) return ''; const s = el('a', 'tchip ' + (t === 'Proven' ? 'proven' : 'untested'), t[0]); s.title = t; s.href = '#numbers'; s.addEventListener('click', (e) => e.stopPropagation()); return s; }
 function poolSeg(id, name, value) {
   if (window.dfsPool && !window.dfsPool.saving(id)) value = window.dfsPool.get(id) || value || '';
   const s = el('span', 'seg'); s.dataset.id = id; s.dataset.name = name; s.dataset.was = value || '';
@@ -739,7 +719,7 @@ function render(redrawPicker = true) {
   }
   const key = S.sortKey || lens().sort, desc = S.sortKey ? S.desc : lens().desc;
   for (const k of cols) {
-    const c = COL[k]; const th = el('th'); th.dataset.key = k; th.title = (c.tip ? c.tip + '\n' : '') + c.trust + ': ' + c.why;
+    const c = COL[k]; const th = el('th'); th.dataset.key = k; th.title = (c.tip ? c.tip + '\n' : '') + (c.trust ? c.trust + ': ' : '') + c.why;
     th.append(document.createTextNode(c.label + ' '), chip(c.trust));
     if (k === key) th.append(document.createTextNode(desc ? ' ▼' : ' ▲'));
     th.addEventListener('click', () => { if (S.sortKey === k) S.desc = !S.desc; else { S.sortKey = k; S.desc = c.fmt !== 'text'; } render(false); });
@@ -821,7 +801,7 @@ function kv(list, keys) {
   const t = el('table', 'kv');
   for (const k of keys) {
     const c = COL[k]; if (!c) continue; const x = v(list, k); if (x == null || x === '') continue;
-    const tr = el('tr'); const th = el('th', null, c.label + ' '); th.append(chip(c.trust)); th.title = c.trust + ': ' + c.why;
+    const tr = el('tr'); const th = el('th', null, c.label + ' '); th.append(chip(c.trust)); th.title = (c.trust ? c.trust + ': ' : '') + c.why;
     tr.append(th, el('td', null, fmt(c, x))); t.append(tr);
   }
   return t;

@@ -2874,8 +2874,9 @@ everywhere below.
   Before the slate's ownership publishes, the fixed fallback line (the main slate's typed cash line) still ranks the
   builds, but it is said to be "small slate: line not calibrated", never shown as this slate's line
   (`sim_inputs.SMALL_FALLBACK_NOTE`).
-- **The GPP ownership meter** (`lineup_watch`; the `lineups suggest` warnings). On a
-  main slate a GPP-marked lineup is warned outside 125%-145% summed `Own%`, a band around the field's average lineup
+- **The GPP ownership meter** (`lineup_watch`) is off: a lineup's total `Own%` is shown and never called over or
+  under a target. What it was: on a main slate a GPP-marked lineup was warned outside 125%-145% summed `Own%`, a band
+  around the field's average lineup
   (`field_own_sum` = `sum(Own%^2)`: 0.97-1.68 on the 2026 main slates, median `MAIN_FIELD_OWN_SUM` = 1.31). On a small
   slate the band is the slate's own: both ends times `field_own_sum / 1.31`, never under the fixed band (`gpp_band`),
   and the warning says "(3-game slate's own)". Week 11's 3-game afternoon slate: field lineup 270%, band 258%-299%.

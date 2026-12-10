@@ -1,6 +1,7 @@
 """How good each number on the build tabs is, in a few words (usability audit, fixes 2 and 5).
 
-The sheet showed proof only in hover notes, and several were wrong. This is the one place the words live:
+The sheet showed proof only in hover notes, and several were wrong. This is the one place the words live
+(three of them: `PROVEN`, `NOT_PROVEN`, or none for a fact):
 
 - `row_words`: Player Pool's proof row (row 1, above each column; `sheet_proof` writes it);
 - `first_lines`: the first line of the header notes on EdgeRaw, Player Pool and Lineups
@@ -17,6 +18,20 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+# The only three label words (expert review, item 8), on the page and on the sheet: a prediction is Proven or
+# Not proven; a fact (a feed, his own money, what happened) carries none.
+PROVEN, NOT_PROVEN, FACT = "Proven", "Not proven", ""
+
+
+def label(word: str) -> str:
+    """The label a verdict shows as, from any older word for it: "Shadow", "Untested", "New", "Within noise
+    (n=33)" and the rest are all Not proven; "Data" and "" are no label."""
+    text = str(word or "").strip().lower()
+    if text in ("", "data"):
+        return FACT
+    return PROVEN if text == "proven" else NOT_PROVEN
+
+
 PROJECTION_MODEL = "Projection (CalPts vs TFFB)"
 
 
@@ -26,17 +41,21 @@ class Proof:
     line: str  # one sentence: the cell's note, and the first line of the header note
     proven: bool = False
 
+    @property
+    def label(self) -> str:
+        """The label word this header carries anywhere it shows one."""
+        return PROVEN if self.proven else (NOT_PROVEN if self.cell else FACT)
+
 
 def calpts(cards: list[dict] | None) -> Proof:
-    """CalPts' verdict from the close's projection card; "not scored yet" before the first close."""
+    """CalPts' verdict from the close's projection card; not proven before the first close."""
     card = next((c for c in cards or [] if c.get("model") == PROJECTION_MODEL), None)
     found = re.search(r"(\d+) of (\d+) weeks", str((card or {}).get("baseline") or ""))
     if card is None or found is None:
-        return Proof("not scored\nyet", "NOT SCORED YET: no closed week to judge it on.")
+        return Proof("not\nproven", "NOT PROVEN: no closed week to judge it on yet.")
     better, weeks = int(found.group(1)), int(found.group(2))
-    status = str(card.get("status") or "")
-    proven = status == "Proven"
-    word = "proven" if proven else status.lower() or "not proven"
+    proven = label(str(card.get("status") or "")) == PROVEN
+    word = "proven" if proven else "not proven"
     return Proof(
         f"{word}\n{better} of {weeks} wks",
         f"{word.upper()}: better than TFFB's projection in {better} of {weeks} scored weeks.",
@@ -119,19 +138,34 @@ _VS_PRICE = Proof(
     True,
 )
 # The verdicts with no weekly card, by the header they sit on (both spellings where the tabs differ).
-_VAL = Proof("weak", "WEAK: TFFB's points per $1,000 of salary. vs Price ranks who beats his price better.")
+_VAL = Proof(
+    "not\nproven",
+    "NOT PROVEN: TFFB's points per $1,000 of salary. vs Price ranks who beats his price better.",
+)
 _CEIL = Proof("not\nproven", "NOT PROVEN: TFFB's ceiling. A way to look, not a rule.")
 _OWN = Proof(
-    "TFFB, light\non chalk",
-    "TFFB'S GUESS: it runs light on the chalk, far light in double-ups. EdgeRaw's CashOwn is closer there.",
+    "not\nproven",
+    "NOT PROVEN: TFFB's own guess. It runs light on the chalk, far light in double-ups. EdgeRaw's CashOwn is "
+    "closer there.",
 )
-_FLAGS = Proof("data", "DATA: states and tags (status, wind, chalk), not predictions.")
+_FLAGS = Proof("", "States and tags (status, wind, chalk): facts, not predictions.")
 _EDGE = Proof(
-    "context", "CONTEXT: not proven to beat projections, except FADE↓. Model Check scores each one."
+    "not\nproven", "NOT PROVEN: no chip beats the projections by enough yet. Model Check scores each one."
 )
-_PTS = Proof("comparison", "COMPARISON: TFFB's projection. CalPts is the one the tool uses.")
-_ODDS = Proof("not\nscored", "NOT SCORED YET: outcome odds from the model, never checked against results.")
-_UPSIDE = Proof("not\nproven", "NOT PROVEN: upside and leverage are not scored against results.")
+_PTS = Proof("", "TFFB's projection, to compare. CalPts is the one the tool uses.")
+_HIT = Proof("not\nproven", "NOT PROVEN: the odds are roughly right; not proven to help you pick.")
+_ODDS = Proof("not\nproven", "NOT PROVEN: outcome odds from the model; not proven to help you pick.")
+_UPSIDE = Proof("not\nproven", "NOT PROVEN: upside and leverage have not been shown to help you pick.")
+# The ownership estimates (EdgeRaw and the Week page; Player Pool has TFFB's Own%).
+_CASH_OWN = Proof(
+    "not\nproven",
+    "NOT PROVEN: better than TFFB's in your double-ups; not proven against the simple double-up curve.",
+)
+_GPP_OWN = Proof("not\nproven", "NOT PROVEN: about as close as TFFB's own, though less light on the chalk.")
+_PER_K = Proof(
+    "not\nproven",
+    f"NOT PROVEN: CalPts per $1,000 of salary. vs Price ranks who beats his price better; {VALUE_AT_GREYED}.",
+)
 
 STANDING: dict[str, Proof] = {
     "vs Price": _VS_PRICE,
@@ -145,7 +179,7 @@ STANDING: dict[str, Proof] = {
     "Edge": _EDGE,
     "Pts": _PTS,
     "ProjPts": _PTS,
-    "Hit3x%": _ODDS,
+    "Hit3x%": _HIT,
     "Bust%": _ODDS,
     "Floor": _ODDS,
     "Boom%": _UPSIDE,
@@ -154,6 +188,21 @@ STANDING: dict[str, Proof] = {
 }
 
 # Player Pool's proof row: the columns he builds from that carry a prediction or a tag.
+# The page's own columns that have no note on the sheet, by the name the Explorer uses.
+PAGE_ONLY: dict[str, Proof] = {
+    "Per $1K": _PER_K,
+    "CashOwn": _CASH_OWN,
+    "Chalk": _CASH_OWN,
+    "GppOwn": _GPP_OWN,
+}
+
+
+def standing(header: str) -> Proof | None:
+    """The standing verdict on a column, by the sheet's or the page's name for it; None for a column that
+    carries none."""
+    return STANDING.get(header) or PAGE_ONLY.get(header)
+
+
 ROW_HEADERS = ("CalPts", "vs Price", "ValAdj", "Ceil", "Own%", "Flags", "Edge")
 
 

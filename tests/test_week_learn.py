@@ -105,12 +105,18 @@ def test_every_trust_chip_links_to_the_numbers_section(tmp_path):
 
 
 def test_the_numbers_flag_cash_percent_running_high(tmp_path):
-    page = render(inputs(tmp_path, slate_rows(), numbers=NUMBERS))
-    body = section(page, "numbers")
+    body = section(render(inputs(tmp_path, slate_rows(), numbers=NUMBERS)), "numbers")
     text = re.sub(r"\s+", " ", page_text(body))
-    assert "Cash % ran 24 points high: shown 70%, 46% cashed over 10 builds." in text
     assert "FADE↓" in text and "67%" in text and "**" not in text
-    assert 'class="line bad"' in body  # the fold line is urgent while it runs high
+    # 24 points over 10 builds is within luck: in the table, never the headline
+    assert "points high" not in text and 'class="line bad"' not in body
+    assert "Cash % shown" not in week_learn.numbers_line(inputs(tmp_path, slate_rows(), numbers=NUMBERS))[0]
+    cash = {"weeks": NUMBERS["cash"]["weeks"], "all": {"n": 100, "shown": 0.7, "cashed": 0.46}}
+    body = section(render(inputs(tmp_path, slate_rows(), numbers=NUMBERS | {"cash": cash})), "numbers")
+    assert "Cash % ran 24 points high: shown 70%, 46% cashed over 100 builds." in re.sub(
+        r"\s+", " ", page_text(body)
+    )
+    assert 'class="line bad"' in body  # urgent only past the bar
 
 
 @pytest.mark.slow

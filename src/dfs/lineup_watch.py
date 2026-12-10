@@ -1,9 +1,10 @@
-"""Two warnings on built lineups, never a filter (Sam, 2026-10-19): a player in more than half of them, and a
-GPP lineup whose total projected ownership is outside the target band.
+"""One note on built lineups, never a filter (Sam, 2026-10-19): a player in more than half of them. The
+second one, a GPP lineup's total ownership against a target band, is off (expert review, item 10: the total is
+shown, never judged); its band stays for the callers that still import it.
 
 - **Overused:** a player in more than `OVERUSE_SHARE` of the built lineups (needs `MIN_LINEUPS` built: with
   two lineups every shared player is "50%"). Week 6: Bijan and London were in 13 of 15 and sank the set.
-- **Ownership meter:** a lineup MARKED GPP is warned when the nine players' summed Own% is under
+- **Ownership meter (off):** a lineup MARKED GPP was warned when the nine players' summed Own% is under
   `GPP_OWN_LOW` or over `GPP_OWN_HIGH` (the top 1% of his 2026 large GPPs ran about 125-145%; the field about
   140%). Cash-marked and blank-marked lineups get no meter: he enters a cash lineup in a GPP on purpose.
   On a small slate (`small_slate.py`) the band is the slate's own (`gpp_band`): the fixed band times how much
@@ -98,11 +99,7 @@ def overuse_line(over: list[tuple[str, int, int]]) -> str:
 
 
 def own_meter(own_sum: float | None, goal: str, band: OwnBand = MAIN_BAND) -> str:
-    """ "" when fine or not judged; else what is off, for a lineup marked GPP only (`goal` "gpp")."""
-    if goal != "gpp" or own_sum is None or own_sum != own_sum:
-        return ""
-    if own_sum < band.low:
-        return f"Own sum {own_sum:.0%}: under the {band.text}"
-    if own_sum > band.high:
-        return f"Own sum {own_sum:.0%}: over the {band.text}"
+    """Nothing, whatever the lineup (expert review, item 10: a lineup's total ownership is shown, never called
+    over or under a target; the 125%-145% band was never proven). Kept, with the band, only for
+    `cli._lineup_set_warnings` and `sheet_style._own_meter_formula`, which still import them."""
     return ""

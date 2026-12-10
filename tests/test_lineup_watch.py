@@ -27,12 +27,10 @@ def test_exactly_half_is_not_over_half_and_too_few_lineups_is_not_judged():
     assert lw.overused(incomplete) == []  # only complete lineups count
 
 
-def test_the_ownership_meter_judges_gpp_lineups_only():
-    assert lw.own_meter(2.07, "gpp") == "Own sum 207%: over the 125%-145% GPP target"
-    assert lw.own_meter(0.90, "gpp") == "Own sum 90%: under the 125%-145% GPP target"
-    assert lw.own_meter(1.30, "gpp") == ""  # inside the band
-    assert lw.own_meter(4.0, "cash") == ""  # a cash lineup in a GPP is on purpose: no meter
-    assert lw.own_meter(None, "gpp") == "" and lw.own_meter(float("nan"), "gpp") == ""
+def test_a_lineups_total_ownership_is_never_judged():
+    """Expert review, item 10: "over the 125%-145% GPP target" is gone, for every lineup."""
+    for own in (2.07, 0.90, 1.30, 4.0, None, float("nan")):
+        assert lw.own_meter(own, "gpp") == "" and lw.own_meter(own, "cash") == ""
 
 
 def test_the_sheet_formulas_carry_the_same_thresholds_and_are_notes_under_the_total():
