@@ -7,8 +7,8 @@ only HTTP around these, so the tests drive them with a fake sheet).
   key and the option), so a page cannot write anything but the three answers Sam chose:
   - chalk Play / Fade: `cash: Name` on Always use / Never use (cash builds only);
   - the Default cash lineup's (blueprint Phase A) core Play / Fade, the same lines as chalk; an open spot's
-    pick: `cash: Name` on Always use for the candidate picked (one spot holds one pick); the served page
-    then reruns the cash builds (`week_board.CASH_RERUN`);
+    pick: `cash: Name` on Always use for the candidate picked (one spot holds one pick); his
+    Rebuild cash button then rebuilds;
   - the GPP stack: `more QB`, `more Mate` on Max exposure (GPP builds only already);
   - a Questionable star's pivot: that player's Pool cell to Both, and the answer saved in the week's
     decisions file (`week_inputs.save_input("decisions", ...)`); Wait for news writes nothing.

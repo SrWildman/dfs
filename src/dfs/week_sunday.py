@@ -229,7 +229,9 @@ def _row(r: ls.Row, lv: ls.LockView, live: bool, mine: set[str]) -> str:
     from dfs import week_views as wv
 
     when = e(ls.clock(r.seen)) if r.seen else '<span title="before this week\'s log">earlier</span>'
-    sub = f"{r.position} · {r.team}" + (f" · proj {wv._signed(r.d_points)}" if r.d_points is not None else "")
+    sub = f"{r.position} · {r.team}" + (
+        f" · CalPts {wv._signed(r.d_points)}" if r.d_points is not None else ""
+    )
     started = " · <b>game started</b>" if r.started else ""
     via = (
         '<span class="meta">through his teammates: </span>'
