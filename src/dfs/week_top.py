@@ -947,8 +947,7 @@ def board_html(
         + pending
         + f'<div class="scroll tall"><table class="board stickyname">{"".join(body)}</table></div>'
         + caption(
-            "Per $1K = CalPts ÷ salary × 1,000; Implied = half the total minus half the spread. "
-            "The roles come from week_plays.",
+            "Per $1K = CalPts ÷ salary × 1,000; Implied = half the total minus half the spread.",
             ("CalPts", "Salary", "Spread", "OverUnder", "CashOwn", "GppOwn"),
         )
         + "</section>"

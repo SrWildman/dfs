@@ -888,12 +888,13 @@ def brief(inp: WeekInputs, b: Board, panel: PoolPanel, lock_first: Sentence | No
         heavy = [r for r in top if (num(r["CashOwn"]) or 0) >= cut]
         items = [f"{_p(r)} ({(num(r['CashOwn']) or 0) * 100:.0f}% in double-ups)" for r in top]
         line = small_slate.percent(cut)
-        tail = (
-            f" {_join([_p(r) for r in heavy])} {'is' if len(heavy) == 1 else 'are'} {line}+: play or fade "
-            f"{'him' if len(heavy) == 1 else 'them'} on purpose."
-            if heavy
-            else f" Nobody is at {line} yet."
-        )
+        if not heavy:
+            tail = f" Nobody is at {line} yet."
+        elif len(heavy) == len(top):  # the names just given: no second list of them
+            tail = f" {'He is' if len(top) == 1 else 'All'} {line}+: play or fade on purpose."
+        else:
+            names = f"{_join([_p(r) for r in heavy])} {'is' if len(heavy) == 1 else 'are'}"
+            tail = f" {names} {line}+: play or fade {'him' if len(heavy) == 1 else 'them'} on purpose."
         out["chalk"] = Sentence("chalk", f"Chalk: {_join(items)}.{tail}", top)
     team_news = news_sentence(inp)
     if team_news is not None:
