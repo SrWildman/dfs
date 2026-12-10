@@ -11,26 +11,25 @@ The design pass (PRs #92-#94, 2026-11-17 and 18; `docs/planning/audit/DESIGN_PAS
 design system around the page and rebuilt the three day views: the shell and the Saturday view come first below; every older block is still on the page, on a
 More view and on Everything.
 
-## The shell: day views, status lines, This week, More (`week_shell.py`, `week_style.py`)
+## The shell: day views, status lines, the day line, More (`week_shell.py`, `week_style.py`)
 
 - **The header** (sticky): the week, three **day views**, Build `#build`, Lock `#lock` and Close `#close`, each
   labelled with the slate's own day (`week_shell.day_tabs` over `week_today.slate_days`: Lock is the day of the
   slate's first kickoff, Build the day before, Close Tuesday on the main slate and the day after the last game
   on a secondary one; `Sat · Build`, `Sun · Lock`, `Tue · Close` on a Sunday slate, `Wed · Build`, `Thu · Lock`,
   `Fri · Close` on Thanksgiving; December batch). No line on the page names a hard-coded Saturday, Sunday or
-  Tuesday: the This week steps, the run panel's "when" (`{build}` / `{lock}` / `{close}` in `week_jobs.WEEKLY`),
+  Tuesday: the day line, the run panel's "when" (`{build}` / `{lock}` / `{close}` in `week_jobs.WEEKLY`),
   the Sunday and inactives folds, the plan reminder and the Your tools groups take the same days. Player search (`#psearch`, `/` focuses it) and **Ask Claude**. Every day view is reachable on any
   day; the clock (`lock_state.state`) only picks the one that opens first, and carries the "now" dot. The last view is
   kept per week and clock state (`dfs-view-<season>-<week>-<state>`), so Saturday's choice never hides Sunday's page.
 - **The stale notice** (under the header, every view; `week_shell.stale_html` over `week_today.stale_notes`; Sam,
-  2026-11-18): one line, the most urgent thing that is out of date (`Stale.short`), the one command that fixes it
-  (`Stale.fix`) and "+N more"; a click opens every sentence (`Stale.text`, the same words `stale_items` returns) with
-  its fix. Most urgent first: nothing synced, a failed source, data past `launcher.STALE_HOURS`, then stale builds
-  (`dfs lineups suggest --iterate`); on Sunday a late swap older than the sync (`dfs lineups late-swap`) comes before
-  the builds; the season-long view (`dfs season sync`); a pending source last, since nothing fixes it. Amber; grey when
-  that is all there is. Always `section#stale-note` (empty when fresh), so the served page's refresh replaces it and
-  keeps it open. Tests: `tests/test_week_tuesday.py` (the order, the fixes, the HTML) and the browser test that it is
-  one line at 1440 and 390 px.
+  2026-11-18): one line, the most urgent thing that is out of date (`Stale.short`), what to say to fix it
+  (`Stale.fix`: "sync", "late swap", "season sync"; never a command) and "+N more"; a click opens every sentence
+  (`Stale.text`, the same words `stale_items` returns). Most urgent first: nothing synced, a failed source, data past
+  `launcher.STALE_HOURS`; on Sunday a late swap older than the sync; the season-long view; a pending source last,
+  since nothing fixes it. Builds older than the last sync are on the Builds tile instead (`week_shell.build_fact`, with
+  **Build again**). Amber; grey when a pending source is all there is. Always `section#stale-note` (empty when fresh),
+  so the served page's refresh replaces it and keeps it open. Tests: `tests/test_week_tuesday.py`.
 - **The chat starts folded on every load**, at every width: there is no rail, **Ask Claude** opens it, and nothing
   remembers it open (`week_live`, the `chat-open` / `chat-closed` body classes).
 - **A status line per day** (`week_shell.status_lines`; Sam, 2026-11-17), grey, amber or green only for an outlier:
@@ -48,25 +47,27 @@ More view and on Everything.
   - Tuesday (`tuesday_facts`): Week net · Cash x of y · Scorecards · Next.
 
   An item that waits on a step says what it waits for: "not run yet" never takes a row.
-- **This week** (the side column, `this_week_html`, on the three day views and Everything): the six steps of the week
-  (`week_board.progress`) as a checklist, each step not done with its **Run** button (a command button on the served
-  page, the `dfs` line to copy on the static one), each step that has run with **Run again** and when it last ran
-  (`Step.at` / `failed`, `week_board.last_ran`: the run log's latest run of its command this week when it is newer
-  than the step's saved output, "(failed)" when that run failed; Sam's Week 11 note), and the **file drop zone** below
-  it. A step that has not run is listed here, not in the body.
+- **The day line** (`week_playbook.py` pure, `#day-line`; expert review item 2; `docs/PLAYBOOK.md` is the story): one row under the
+  status line on the day views, "Saturday: 2 of 3 ✓ Synced ✓ Built after the sync ○ Lineups: type and mark them", then "That's
+  everything for today. Next: ..." and the row turns green. It replaced both step lists. The items by phase
+  (`week_playbook.phase`, from the slate's own days): CLOSE, POOL, BUILD, LOCK, REST, OVER. The LOCK day's sync ticks only when its
+  first source was read at the inactives or later (first kickoff less 90 minutes); lineups come from `lineup_state`, read fresh.
+  The chalk he is not on and the data likes are counts on the right (`html`'s `counts`), and never hold up the finish.
+- **Buttons sit on the status line** (`Fact.run` / `Fact.form`): **Sync** on News, **Build again** on Builds, **Record** on Entered
+  (Lock), **Close the week** on Next (Close). The **file drop zone** is in the side column, under the cash card.
 - **Every action says it is working** (`week_live`'s `dfsAct`; Sam's Week 11 note): Run / Run again, Play / Fade / Pick
   / Undo and Swap / Keep / Later show a spinner and "running…" and are disabled (every button of the same action) while
   in flight, the elapsed time after a second; then one line beside them (`.actst`): done or failed, the time, how
   long, one line of result (a job's last line of output, a write's message) and, for a command, the `output` link to
   the run panel. Keyed by what the button acts on (`run:<command>`, `dec:<key>`, `lock:<row>`), so the refresh that
-  replaces the section draws it again; a core Play / Fade's cash rerun shows on the decision's own line.
-- **A row highlight on hover** in every table and player row (`tbody tr`, `.prow`, `.crow`, `.orow`): the `row-hover`
+  replaces the section draws it again; Play / Fade and picks show one Rebuild cash button (`#cashbar`).
+- **A row highlight on hover** in every table and player row (`tbody tr`, `.prow`, `.orow`): the `row-hover`
   token in both themes, only where the pointer can hover; the contrast test hovers a row in every view.
 - **More** (`week_shell.MORE`, `more_html`): one row of pills, each a view of its own (`#name`), so every section is
   one click away while the day view leads: Board, Explorer, Games, Usage, Injuries, Model vs sources, Overview (the old
   Saturday scan) | Builds, Game day, Ledger and plan, Last week, Season-long | Run a command, Everything. Where each
   block shows: `week_views.PLACES` (the page's own blocks) and `week_views.FOLD_PLACES` (each older fold: its More view
-  and the day view that also shows it, e.g. the inactives check on Sunday and Game day).
+  and the day view that also shows it, e.g. the Cash fold on Build and Builds; the old Sunday and inactives folds are on Game day only).
 - **The design system** (`week_style.py`): colour tokens for both themes (`week_style.LIGHT` / `DARK`, written to `:root`,
   the `prefers-color-scheme: dark` query and `data-theme=dark`), a type scale (11 chip, 12 meta, 13 dense,
   14 body, 16 section title, 22 headline number; weights 400 and 600), spacing 4 / 8 / 12 / 16 / 24 / 32, and the
@@ -81,35 +82,38 @@ More view and on Everything.
 - **The pool square** on every name: 22 px, left of the name, C / G / B, `+` on hover, smaller inside running text;
   the same `dfsPool` store and popover as the pool chip below.
 
-## Saturday: the build view (`week_saturday.py`, pure; placed by `week_top`)
+## Build: before the build day, and on it (`week_saturday.py`, pure; placed by `week_page.render`)
 
-- **Before a build, the slate digest leads** (`digest_html`, `#digest`): the games ranked by total with each team's
-  implied total, wind / dome and the line's move since the opening snapshot; the key injuries among likely starters,
-  with who gains, and the line moves (a spread move of `MOVE_SPREAD` points or more) in one list (`news_items`); then
-  the best plays, `BEST_PER_POS` (3) per position with one number each, the projection (the rest is in the drawer).
-- **"The data likes, not in your pool"** (`week_likes.py` pure, `week_top.likes_html`, `#likes`; usability audit, fix 3): the one list
-  of who the numbers like that Sam has not added, **open by default**, right under "Chalk you're not on" (before a build, which has no
-  chalk card, under the slate and the calls). It is the board's players (a Value, Cash core, Chalk core or Upside role) plus the
-  top 3 by `vs Price` at QB / RB / TE / DST (never WR), healthy, not a FADE↓, not in the pool, at most 3 a position; each row has
-  Salary, Proj, vs Price, Per $1K (greyed at WR and TE), DU own, why and **+ Cash / + GPP / + Both** (the existing one-click add). The
-  sheet Board's "Model likes" is this same list (each sync writes its ids into Edge Finder's hidden favourites columns). Not proven better
-  than his own pool. Replaces the one-line list that sat in the closed "Your pool" fold.
-- **The day's steps** (`week_playbook.py` pure; `docs/PLAYBOOK.md` is the story): each day view opens with a short checklist, ticked from the
-  run log, the pool, the builds and the entries, each step a link to where he looks. A step the tool cannot know stays a "look". It runs and
-  enforces nothing.
-- **After a build, "Chalk you're not on" leads** (`chalk_not_on` / `chalk_html`, `#chalk-off`): every player at 30%+
-  CashOwn (`week_page.CHALK_THRESHOLD`) who is not in his cash lineup and not OUT / IR, with projection, salary and
-  why, and the Play / Fade that used to sit in the decisions. His cash lineup (`your_cash_lineup`) is the Default when a
-  run saved one, else the newest round's first cash build, else the cash lineup he entered. Information only. Then
-  Phase A's cash board and open spots, the other decisions, and the digest folded.
-- **The cash board** keeps each core player to one line: the game, kickoff and the board's why ellipsed, the whole of
-  it on hover (and in his drawer), then "in N of M".
-- **Open spots** (`week_top.open_spots_html`; Sam, 2026-11-19) are compact rows in one table, not cards: per spot
-  the slot and its state, then one line per candidate (name, team and kickoff, the points difference, salary freed,
-  cash own, flags, "in N of M", **Pick**), the Default's player first in bold as the baseline (his projection and
-  salary), then "Someone else…". A spot with no alternative is one line ("TE: Kelce, nothing close at the price")
-  with "Someone else…". Answered: the pick's row is tinted and says Picked, Undo sits by the slot. At phone width
-  cash own, flags and "in N of M" drop out and the name wraps.
+Build changes with the day (expert review item 4). `early` is the POOL or CLOSE phase with the slate not started yet.
+
+- **Before the build day:** `#pool` (open, short), `#likes` (open), then one line each: `#chalk-off` as "Early chalk guess"
+  (`early_chalk_html`), `#open-spots` as "Open spots and cash core" ("from your build, Tue 9:09 pm, before ownership"); then the other
+  decisions and the slate digest.
+- **On the build day (and after), with a build:** `#chalk-off`, `#open-spots`, `#cash-board` ("Cash core"), `#likes` folded to its count, the
+  other decisions, `#digest`, `#fades`, `#pool` folded. With no build yet the slate digest leads (Sam, 2026-11-17).
+- **The cash card** (`week_cash.py`, `#cash-lineup`; the side column on Build and Lock): the Default's nine and its whole-point total until a
+  lineup is marked Cash; then the players who differ side by side, both totals in today's CalPts, "In both: ...", and "Your edits so
+  far" (`own_edits`: his entered cash lineups' points over the Default's, per scored week; "Too few to call" under `CALL_AFTER` weeks).
+  "Same nine in all 3 builds" reads every saved round (`same_nine`). His double-up record is the ledger's. Older than the last sync, it says
+  whose day it is, with **Build again**. No verdict, no colour.
+- **Your pool** (`week_top.pool_panel_html`, `#pool`): counts by Cash / GPP, OUT, Questionable, the widest gaps between CalPts and TFFB (a point or
+  more, `week_pool.widest`), gaps, his stacks, the starting-pool button; salaries and "worth a look" under a fold.
+- **"The data likes"** (`week_likes.py` pure, `week_top.likes_html`, `#likes`): the one list of who the numbers like that Sam has not
+  added: the board's players (a Value, Cash core, Chalk core or Upside role) plus the top 3 by `vs Price` at QB / RB / TE / DST (never
+  WR), healthy, not a FADE↓, not in the pool, at most 3 a position; then only `MIN_CALPTS` (8) or more plus every defense, most owned
+  first, defenses last. The pool square adds. The sheet Board's "Model likes" is this same list (each sync writes its ids into Edge
+  Finder's hidden favourites columns, `sheet_ids`).
+- **"Chalk you're not on"** (`chalk_not_on` / `chalk_html`, `#chalk-off`): every player at 30%+ CashOwn (a small slate: its own cut,
+  `week_plays.slate_cut`) who is not in his cash lineup and not OUT / IR, in two groups with their records (`CHALK_RECORD`: "Chalk, 45%
+  and up · 24 of 24 were right", "Likely, 30 to 44% · 15 of 24"; `lineup_state.chalk_word`), then the 20-29% names in one line; Play /
+  Fade on each row. A small slate shows no record. His cash lineup (`your_cash_lineup`): the lineups marked Cash, else the Default, else
+  the newest round's first cash build, else the one he entered. Information only.
+- **Open spots** (`week_top.spots_body`; Sam, 2026-11-19): per spot the slot and its state, then one line per candidate (name, team and late
+  kickoff, salary, CalPts, the gap to the Default's player, CashOwn, "in N of M" with a bar, **Pick**), the Default's player first in
+  bold. A gap of a point or less says **tie** (`TIE`). A spot with no alternative is one line ("TE: Kelce, nothing close at the price, in
+  8 of 13"). Then "Someone else…". Answered: the pick's row is tinted and says Picked, Undo sits by the slot.
+- **Cash core** (`week_top.core_body`): one row per core player: his game, salary, the build's CalPts, the last sync's CashOwn, "in N of M", Play /
+  Fade; the board's why on hover. News chips take a line of their own under a name in any `td.who`.
 - **"Someone else…" on each open spot**: a search over Sam's pool, limited to players who fit the slot (his position;
   RB / WR / TE for FLEX) and the salary (the Default's player's salary plus what the Default leaves), not already in
   the Default, each shown as a difference against the Default's player (points, salary freed, cash own) before he picks
@@ -117,10 +121,8 @@ More view and on Everything.
   server checks the fit again (`fits_spot`; a player who does not fit is refused), writes the same `cash: Name` on
   Always use, adds him to the pool as Cash, and only after the write succeeds remembers him as the spot's answer
   (the `decisions` input, key `other:spot:<SLOT>`, `week_board.OTHER`); Undo takes it back.
-- **Fades** (`fades_html`, `#fades`, folded under the day's cards): FADE↓ with its Model Check record and the plays
-  model's AVOID in cash (Shadow, with its backtest and live record), folded to one counted line ("N avoid-in-cash calls
-  (Shadow, X% live)", the rows on click); and **Your pool**, folded.
-- The cash board's Play / Fade column is no longer clipped at 1440 px.
+- **Fades** (`fades_html`, `#fades`): FADE↓ with its Model Check record, folded to the names; nothing when there is none. The plays model's
+  AVOID and FADE calls are on Model vs sources only.
 
 ## The page and its sections
 
@@ -129,14 +131,14 @@ More view and on Everything.
   in the browser. Its blocks, each on a view of the shell above since the design pass (`week_views.PLACES` /
   `FOLD_PLACES`): **the brief** (on Overview; 5-7 deterministic, day-aware sentences; `week_board.brief`) with the next step
   and the six **progress steps** under it (Pool, Contest plan, Builds, Entries recorded, Late swap, Close, each done / next /
-  to do from the real state, `week_board.progress`; the same steps are This week's checklist), the **pool panel** (folded
+  to do from the real state, `week_board.progress`, kept for its tests; the page shows the day line instead), the **pool panel** (folded
   under Saturday's cards) (Cash / GPP counts by position, gaps, Questionable
   in the pool; since the usability audit PR B also what the Board tab's Pool summary, Your stacks and Pool check say: the salary spread
   and cheapest by position, each pooled QB's pooled pass catchers and bring-back, and pooled players whose numbers went bad, `week_pool.py`), the **decisions** (30%+ CashOwn Play / Fade, a Questionable
   star's pivot or wait; `week_board.decisions`. The two top GPP stacks, untested, are **not** one of them: they sit in
   the GPP fold as information with the same optional buttons, `week_top.stack_html`), **one board** (Plan I's plays,
   `week_plays.plays`, deduped: each player once with his role chips, top 3 per role and position plus Show more; FADE↓
-  wins and sits last with its record; columns Salary, Proj, Per $1K, DU own, GPP own, Why, Pool; the Value role is
+  wins and sits last with its record; columns Salary, CalPts, Per $1K, CashOwn, GppOwn, Why, Pool; the Value role is
   the players at `week_plays.VALUE_BAND` ($6,000) or less by `vs Price`, its Why opening "+3.1 pts against his price",
   value plays 2026-12-08; **at WR and TE, Per $1K (Board and Explorer) and ValAdj (Explorer) are greyed** ("value doesn't predict at WR or TE"), vs Price is not; the
   per-position labels and the greying read one table of the value study's numbers, `proof.VALUE_STUDY` / `GREYED_AT`;
@@ -186,13 +188,13 @@ More view and on Everything.
   chat change run `python scripts/chat_smoke.py`, four turns against real Claude, not in pytest), an **Ask** button
   beside every phrase, **run buttons** for every command with live output (`week_jobs.py`: one job at a time, Stop, history;
   `week new` / `week close` / `lineups clear` / `pool clear` / `setup ...` need the command typed out; a closed week is
-  read only), and the **file drop zone** (in This week; the check-this-contest form left in Removal F7) (`week_drops.py`: DK's entries file at lock, the
+  read only), and the **file drop zone** (in the side column; the check-this-contest form left in Removal F7) (`week_drops.py`: DK's entries file at lock, the
   history export and standings at close; only .csv / .zip, size and zip-bomb limits, existing parsers only, filed into
   Downloads where `entries record` and `week close` look, never deleted; after a drop it shows what was recognised and
   offers the matching command; the entries file's **Record these entries** runs at once from the drop card,
 shows running, then one line, `week_drops.record_line` added as the job's last line by `JobRunner`'s `result`
 hook: "10 lineups recorded · 2 changed since the last record", or the error; the refresh after it updates the
-Entered fact. A form opened from another view (a drop's Close the week, This week's Close) switches to the Run
+Entered fact. A form opened from another view (a drop's Close the week, the status line's Close) switches to the Run
 view). **The page's own writes** (`week_actions.py`
   over `week_writes.SheetEdits`; routes `/api/pool`, `/api/pool/start`, `/api/decide`): a player's EdgeRaw **Pool** cell
   (Cash / GPP / Both / none, the dropdown's cell), a decision (Play / Fade = `cash: Name` on Always use / Never use; the
@@ -240,9 +242,9 @@ view). **The page's own writes** (`week_actions.py`
   output viewer, `/api/jobs/output`, left in Removal F7)). **A pool chip on every name** (drawn as the shell's pool square since the design pass; `week_ui` `decorate`:
   any `a.pl` the page draws, resolved to an id from the Explorer's data by name and team when a section holds only the name,
   `week_page.pn` / `pns`; a name not on this slate stays plain text; a row that already has the control gets none) and **one click to add**
-  a player listed as missing from the pool (`week_page.add_button`, kind from `week_board.kind_of`). **Colour by position**
-  (`week_shade.py`: a z-score within the position in every table that has one, the sheet's palette, ownership orange, the top / bottom 10%
-  bold, a legend above each coloured table; directions from `week_compare.SECTIONS`). **Captions** (`week_page.caption` / `fill_asof`:
+  a player listed as missing from the pool (`week_page.add_button`, kind from `week_board.kind_of`). **Colour**
+  (`week_shade.py`; expert review item 17): vs Price green above 0 and red below; CashOwn and GppOwn orange from 20% up; status Q amber, D /
+  OUT / IR red (`week_style.status_tag`). No other number is coloured and there is no legend. **Captions** (`week_page.caption` / `fill_asof`:
   every `table()` and chart shows how it is built, the source columns and the date of its data; `week_charts.FORMULA` / `SOURCES`).
   **The Explorer's chart follows the lens and the filters** (`week_explorer.LENS_CHARTS`, one per lens; the full-screen viewer opens the
   chart that is showing). The game view maps nflverse's team codes to DK's (`player_join.TEAM_ALIASES`: LA = LAR), has Previous / Next and a
@@ -255,8 +257,8 @@ view). **The page's own writes** (`week_actions.py`
   views and More's pills, see the shell above; the page opens on the clock's state, `body[data-state]`), each view its own `#name` (a link or the back
   button opens it; no element id may equal one, a test checks), the last one kept per week and state; every block is
   wrapped in `week_views.wrap(html, place)` naming its views (`PLACES`); the header shows on all of them, and the
-  one pool store serves every view. **Overview** (a More view since the design pass, the old Saturday scan): one row per position (top value, cash core and chalk, the board's Upside, the fades:
-  FADE↓ plus the plays model's AVOID / FADE (Shadow) on one line per name, the top injury fallout = the calls' teammate bump), the top
+  one pool store serves every view. **Overview** (a More view since the design pass, the old Saturday scan): one row per position (top value, cash plays and chalk, the board's Upside,
+  the top injury fallout = the calls' teammate bump), the top
   3 games, the pool by position (the run panel is its own More view, Run a command). **Usage**: `data/current/usage_weeks.csv`
   and `team_weeks.csv` (new sheetless sources `usage_weeks` / `team_weeks`, `sources/usage_weeks.py`, math `usage_weeks.py`; a full
   `dfs sync` only, never `--live`): per game snap share, targets, target / air-yards share, WOPR, RZ / HVT, carries, DK points; per
@@ -318,24 +320,21 @@ view). **The page's own writes** (`week_actions.py`
 ## Sunday: the Lock state
 
 The Sunday view (`#lock`) is drawn by **`week_sunday.py`** (pure; design pass PR 2, Sam, 2026-11-17 and 11-18) from
-blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning. Its four cards:
+blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning. Its five cards, with the cash card in the side column:
 
-1. **What changed since your build** ("since Wed night" with no build; `#lock-card`, leads; `changed_html`, `lead_rows`): the high-priority inactives
-   first (an OUT / D / Q player in a lineup, the Default or the pool, `is_inactive`), then the week's movement that has a
-   better swap; each group in a lineup before pool-only, then by points at stake. The rest of what moved is one fold, "No
-   action needed". A row whose news touches lineups only through teammates says so and shows its "who gains / loses"
-   line. Rows are a responsive grid (they read at 390 px). **Swap** shows only when there is a swap to make; **Keep** and
-   **Later** (it was "Look later") always.
-2. **Chalk you're not on, Sunday** (`#chalk-sun`, `chalk_html`): every 30%+ CashOwn player in the latest sync who is in
-   none of his cash lineups (the Lineups tab's cash lineups before lock, the recorded entries after, the Default when
-   there are none; `cash_lineup`), not OUT or IR, with his **move since that baseline** (the change log's cash
-   ownership at the baseline, `own_at_baseline`), shown on phones too. Information: no button, no sheet write.
-   `tests/test_week_sunday.py` replays Week 9's real Sunday snapshots (`tests/fixtures/week9_sunday/`, 15 players)
-   against Sam's real L1 and finds CeeDee Lamb at 11:57 am ET (36%, +17) and 12:40 pm (41%, +21), and 19.7% at
-   Saturday's last sync.
-3. **Before lock** (`#prelock`, `checks_html`): the six checks below, one line each; the detail truncated on a fine
+1. **Your lineups** (`#your-lineups`, `lineups_html`): every lineup on the Lineups tab, read by `lineup_state`.
+2. **Chalk your cash lineups lack** (`#chalk-sun`, `chalk_html`): every 30%+ CashOwn player in the latest sync missing from at least one of his
+   cash lineups (`cash_lineups`: those marked Cash, else the unmarked ones; the recorded entries once the games start; the Default when there
+   are none), a column per cash lineup, with the chalk word. Information: no button, no sheet write. `tests/test_week_sunday.py` replays
+   Week 9's real Sunday snapshots and finds CeeDee Lamb.
+3. **What changed since your build** ("since Wed night" with no build; `#lock-card`; `changed_html`, `lead_rows`): one line when nothing that
+   changed touches a lineup; else the high-priority inactives first (an OUT / D / Q player in a lineup, the Default or the pool, `is_inactive`),
+   then the week's movement that has a better swap; each group in a lineup before pool-only, then by points at stake. The rest of what moved is
+   one fold, "No action needed". A row whose news touches lineups only through teammates says so and shows its "who gains / loses" line.
+   **Swap** shows only when there is a swap to make; **Keep** and **Later** always.
+4. **Before lock** (`#prelock`, `checks_html`): the six checks below, one line each; the detail truncated on a fine
    line, in full on an amber or unknown one.
-4. **Late window** (`#late`, `late_html`): folded to one line ("11 players in later games across 8 lineups; 0 could
+5. **Late window** (`#late`, `late_html`): folded to one line ("11 players in later games across 8 lineups; 0 could
    still swap for more"), the table inside.
 
 `lock_state.LockView.sources` names the lineups it checked. The rules underneath are C2's, below.

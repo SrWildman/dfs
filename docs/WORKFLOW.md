@@ -18,8 +18,8 @@ typed command with a required argument left off asks for it.
 
 ## How the week is worked today
 
-**The Week page leads; the sheet is where you build.** (The week as a day-by-day script is [PLAYBOOK.md](PLAYBOOK.md); each day view opens with its steps.) The Week page (`dfs week serve`, or `dfs week page` for the
-static file) is where each day starts: what to do next, what changed since you last looked, the money, and on Sunday the
+**The Week page leads; the sheet is where you build.** (The week as a day-by-day script is [PLAYBOOK.md](PLAYBOOK.md); each day view opens with one line: what is done today, what is left, or that's everything.) The Week page (`dfs week serve`, or `dfs week page` for the
+static file) is where each day starts: what is left to do today, what changed since you last looked, the money, and on Sunday the
 lock screen (section 6). It points you at the sheet when it is time to act. You build on two tabs: **Player Pool** (who
 is in the pool, with the numbers that decide it) and **Lineups** (the lineups you type, with `Issues` and the scoreboard).
 Both are folded to the columns you build from; every other column is still there, one **+** away (section 3). The
@@ -400,18 +400,23 @@ one name); `dfs news backfill` loads the file from the saved snapshots. Nothing 
 own day (on a Sunday slate Sat · Build, Sun · Lock, Tue · Close; on Thanksgiving Wed, Thu and Fri; Close is Tuesday on the main
 slate and the day after the last game on a secondary slate). On the slate's game day the Week page (`dfs week serve`) opens on
 **Lock** (Build and Close stay one click away). The status line reads Lock · News (changes since your build) · Lineups
-(the OUT / D / Q players in a lineup, and which lineups) · Swaps open · Entered. Then, in order:
+(the OUT / D / Q players in a lineup, and which lineups) · Swaps open · Entered, with **Record** beside it. Under it the day's one
+line: what is done (✓) and what is left (○), then "That's everything" when nothing is. The cash card sits on the right. Then, in
+order:
 
-1. **What changed since your build** (since the build your lineups came from, else the evening before): the high-priority inactives
+1. **Your lineups**: every lineup on the Lineups tab, one row each: its Cash or GPP mark (or "not marked"), the quarterback and his
+   stack, how many of nine players are in, the salary left, and anyone in it OUT, Doubtful or Questionable. Amber when a lineup
+   is unfinished or unmarked.
+2. **Chalk your cash lineups lack**: every 30%+ CashOwn player in the latest sync missing from at least one lineup marked Cash, a
+   column per cash lineup. Information; no button.
+3. **What changed since your build** (since the build your lineups came from, else the evening before): the high-priority inactives
    first (any OUT / D / Q player in a lineup, the Default or your pool, listed while he is there whatever the time of the change),
    then the moves that have a better swap, sorted by the points at stake; the rest of what moved is one "No action needed" fold.
    A player whose news reaches a lineup only through his teammates says so. It reads the Lineups tab fresh on each refresh, so
    rebuild as often as you like; you never need to record entries for it. **Swap** (only when there is one) records your choice
    and shows the swap to make on DraftKings, **Keep** and **Later** record that you saw it; none of them writes the sheet.
-2. **Chalk you're not on**: every 30%+ projected cash ownership player in the latest sync who is in none of your cash lineups, with
-   his move since your build (Week 9's CeeDee Lamb: 20% Saturday night, 41% at 12:40 pm Sunday). Information; no button.
-3. **Before lock**: the four checks, one line each (grey when fine, amber only when wrong).
-4. **Late window**, folded to one line (your players in later games and what could still swap).
+4. **Before lock**: the checks, one line in all when nothing is wrong.
+5. **Late window**, folded to one line (your players in later games and what could still swap).
 
 Every late-swap run is also kept in `data/cockpit/late_swaps.jsonl` (the folder keeps the retired tab's name).
 
@@ -463,9 +468,9 @@ main slate, the day after the last game on a secondary slate; Build and Lock sta
 The side adds **Next**: say "start week N" with the new sheet's URL. Information only: nothing on it blocks, warns or writes a
 sheet.
 
-**The stale notice** (every day, under the header) is one line: the most urgent thing that is out of date and the one command that
-fixes it (`dfs sync`, `dfs lineups suggest --iterate`, `dfs lineups late-swap`, `dfs season sync`), "+N more" when there is
-more; click it for every sentence. Amber; grey when the only thing is a source that has not published yet.
+**The stale notice** (every day, under the header) is one line: the most urgent thing that is out of date and what to
+say to fix it ("sync", "late swap", "season sync"), "+N more" when there is
+more; a build older than the last sync is on the Builds tile instead, with **Build again**; click it for every sentence. Amber; grey when the only thing is a source that has not published yet.
 
 With no `--csv` it uses the newest history export in your Downloads folder (found by its header row, `[contests] downloads_dir` changes
 the folder) and says which file. `--csv <file>` still works.
@@ -661,8 +666,20 @@ a terminal session cannot write at once (the second is refused and told what is 
 and the history export and standings at close on the drop zone; they are filed into Downloads, where `entries record` and
 `week close` look, and the page offers the matching command to run. `dfs week page` still writes the static file.
 
+**Build changes with the day.** Before the slate's build day (Wednesday to Friday) it opens on **Your pool** (the counts, who is
+Questionable or OUT, the widest gaps from TFFB, your stacks) and **The data likes** (names at 8 CalPts or more, and every defense
+that qualifies, most owned first: a check for someone you forgot, no better than your own picks so far); the chalk is one folded
+line, "Early chalk guess", and so are the open spots and cash core. On the build day it opens on **Chalk you're not on** (45% and up
+"Chalk", 30 to 44% "Likely", 20 to 29% one "Maybe" line, each with how often it was right over six scored weeks), **Open spots** (a gap of a
+point or less says "tie"; how many of the near-tied lineups each player is in) and the **Cash core**, with the data likes folded.
+The **cash card** on the right shows the Default until you mark a lineup Cash, then yours beside it: only the players who differ,
+both totals, and what your own edits have been worth this season (no verdict under ten weeks).
+
+**Colour means one thing.** vs Price is green above 0 and red below; CashOwn and GppOwn are orange from 20% up; Questionable is
+amber, Doubtful and OUT are red. No other number is coloured.
+
 **What the page writes itself.** Three things, all on the week's sheet (`--sheet-id` points it at a test copy): a
-player's **Pool** cell (the Cash / GPP / Both / none control on every board, Explorer and drawer row: the same EdgeRaw
+player's **Pool** cell (the square beside every name, and the Cash / GPP / Both / none control on the board, Explorer and drawer: the same EdgeRaw
 cell as the sheet's dropdown), a **decision** (Play / Fade on 30%+ double-up chalk writes `cash: Name` on Suggested's
 Always use / Never use; the GPP stack writes `more QB`, `more Mate` on Max exposure; "Line up a pivot" on a
 Questionable star offers three healthy players at his position within $800 and puts the one you pick in the pool as
@@ -670,10 +687,10 @@ Both; Wait for news writes nothing; each answer has Undo), and **Add the suggest
 as Cash, Upside as GPP, both as Both, nobody already pooled is changed; it asks first). Every write finds its cell by
 header, re-reads it and refuses if the sheet changed since the page showed it (the page then shows what the sheet
 holds), writes one batch under the run lock, reads it back and logs a line to `data/week/edits.log`. A closed week is
-read only. The next `dfs lineups suggest --iterate` reads the rules box as always.
+read only. The next build reads the rules box as always (**Rebuild cash**, on the page, for the cash ones).
 
 **The views (Plan O2).** Under the brief a bar picks what the page shows: **Overview** (the default: one row per
-position with the top value, the cash core and chalk, the best GPP leverage, the fades and the top injury fallout, the
+position with the top value, the cash plays and chalk, the best GPP leverage and the top injury fallout, the
 slate's top 3 games, your pool by position, and the day's sections below), **Board & Explorer**, **Usage** (snap share,
 targets, target and air-yards share, WOPR, red-zone looks, carries, a five-game trend line against the season, two
 scatters per position, and each team's plays, pass rate, PROE, pace, red-zone trips and how its targets and carries
@@ -691,7 +708,7 @@ full line, and the brief says it for the chalk.
 charts, the games and the Explorer each take the full width; with the chat open every section is one column. Headers
 stay put as a table scrolls (the board repeats its header at each position) and the name column stays put sideways.
 Every player grid shows Opp, the team's spread, the game total and the team's implied total; a team or Opp cell, or a
-slate card, opens the **game view** (both teams by position with salary, CalPts, ceiling, GPP own and leverage, the
+slate card, opens the **game view** (both teams by position with salary, CalPts, ceiling, GppOwn and leverage, the
 game's line and its Stacks results; tick a QB, mates and a bring-back to add them as GPP, or write them as a Max
 exposure `more` stack). **Tick boxes** on the board and the Explorer (shift-click for a range) and a bar at the bottom
 set many Pool cells at once: one batched write, each cell checked on its own; a cell that changed in the sheet is
