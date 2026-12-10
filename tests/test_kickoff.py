@@ -62,3 +62,32 @@ def test_kickoff_label_formats_tffbs_eastern_string_as_written_never_converting_
     assert kickoff_label("2026-10-11T13:00:00Z") == "Sun 1:00 pm"  # the "Z" is a lie: this is 1 pm Eastern
     assert kickoff_label("2026-10-11T20:20:00Z") == "Sun 8:20 pm"
     assert kickoff_label("") == "" and kickoff_label(None) == "" and kickoff_label("garbage") == ""
+
+
+def test_a_kickoff_string_is_converted_once_however_often_it_is_asked_for(monkeypatch):
+    from dfs import kickoff
+
+    kickoff._parse_text.cache_clear()
+    calls = []
+    real = kickoff.kickoff_utc
+    monkeypatch.setattr(kickoff, "kickoff_utc", lambda v: calls.append(1) or real(v))
+    asked = ["2026-12-13T13:00:00Z", "2026-12-13T16:25:00Z", "garbage", ""] * 500
+    got = [kickoff.parse_kickoff(v) for v in asked]
+    assert len(calls) == 3  # one per string that is not blank
+    assert (
+        got[:4]
+        == got[4:8]
+        == [
+            datetime(2026, 12, 13, 18, 0, tzinfo=UTC),
+            datetime(2026, 12, 13, 21, 25, tzinfo=UTC),
+            None,
+            None,
+        ]
+    )
+    kickoff._parse_text.cache_clear()
+
+
+def test_a_remembered_kickoff_matches_the_column_conversion_across_the_clock_change():
+    strings = ["2026-10-31T13:00:00Z", "2026-11-01T13:00:00Z", "2026-11-01T01:30:00Z", "2026-03-08T02:30:00Z"]
+    for text, real in zip(strings, kickoff_utc(pd.Series(strings)), strict=True):
+        assert parse_kickoff(text) == (None if pd.isna(real) else real.to_pydatetime())
