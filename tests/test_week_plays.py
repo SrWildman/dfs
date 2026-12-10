@@ -490,7 +490,7 @@ def test_served_page_pool_segments_write_through_the_api(tmp_path):
     from dfs import week_ui
 
     # a click goes through the shared queue (week_ui), `was` = what the page shows; the served script posts it
-    assert "pool: (body) => post('/api/pool', body)" in week_live.JS
+    assert "postWhenFree('/api/pool', body)" in week_live.JS
     assert (
         "{each: true, changes: changes.map((c) => ({id: c.id, value: c.value, was: P.val[c.id] || ''}))}"
         in (week_ui.JS)
