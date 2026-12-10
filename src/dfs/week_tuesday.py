@@ -121,7 +121,7 @@ def decided_html(c: dict) -> str:
     body = (
         '<div class="sec-b">'
         + table(
-            ["Player", "In cashers", "In non-cashers", "Cash own, predicted → actual", "Tag"],
+            ["Player", "In cashers", "In non-cashers", "CashOwn, predicted → actual", "Tag"],
             rows,
             how=DECIDED_HOW,
             src=("data/contests/cash_postmortem.csv", "data/entered/"),
@@ -254,8 +254,7 @@ def next_html(inp: WeekInputs) -> str:
     """The side's Next card: start the next week (it needs the new sheet's URL, so it is said, not a button)."""
     nxt = inp.week + 1
     body = (
-        f'<p class="note">Say <b>“start week {nxt}”</b> with the new sheet’s URL: it runs '
-        f"<code>dfs week new</code> and <code>dfs doctor</code>.</p>"
+        f'<p class="note">Say <b>“start week {nxt}”</b> with the new sheet’s URL.</p>'
         if inp.close
         else '<p class="note">After the close: say <b>“close the week”</b> first.</p>'
     )
