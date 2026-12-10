@@ -50,4 +50,4 @@ def test_the_quantile_is_sheets_percentile():
 def test_the_pool_panel_says_all_three(tmp_path):
     panel, _ = _panel(tmp_path, {"Qb Alpha": "Both", "Wr Value": "Cash"})
     html = week_top.pool_panel_html(panel, True, "live")
-    assert "Salaries in your pool" in html and "Your stacks" in html and "bring-back none" in html
+    assert "Salaries:" in html and "Your 1 stack<" in html and "bring-back none" in html

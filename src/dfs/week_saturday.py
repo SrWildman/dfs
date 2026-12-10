@@ -24,7 +24,7 @@ from dfs import lineup_state, small_slate, week_plays, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import TRUST, builds_of, chip_html, e, num, pct, pn
-from dfs.week_style import card, fold
+from dfs.week_style import card, fold, status_tag
 
 POSITIONS = week_plays.POSITIONS
 SKILL = ("RB", "WR", "TE")
@@ -54,11 +54,7 @@ def player(row: dict, meta: str = "") -> str:
     """The player cell: position, the name (opens the drawer; the page puts the pool square before it), a
     status tag, then a 12 px meta line."""
     status = wb.avail(row)
-    tag = ""
-    if status in ("Q", "D"):
-        tag = f' <span class="tag q">{e(status)}</span>'
-    elif status in ("OUT", "IR"):
-        tag = f' <span class="tag out">{e(status)}</span>'
+    tag = f" {status_tag(status)}" if status in ("Q", "D", "OUT", "IR") else ""
     return (
         f'<span class="posl">{e(row.get("Position", ""))}</span>{pn(row.get("Name", ""), row.get("Team", ""), wb.pid(row))}'
         f"{tag}" + (f'<span class="meta"> {meta}</span>' if meta else "")

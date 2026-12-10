@@ -80,9 +80,9 @@ def test_the_board_repeats_its_header_at_each_position_group(tmp_path):
             "Total",
             "Implied",
             "Salary",
-            "Proj",
-            "DU own",
-            "GPP own",
+            "CalPts",
+            "CashOwn",
+            "GppOwn",
             "Why",
             "Pool",
         ):
@@ -483,21 +483,24 @@ def test_week_ui_sends_nothing_anywhere():
         assert banned not in js, banned
 
 
-# -- Plan O items 3 and 4: colour by position, a caption on every table and chart ---------------------------
+# -- colour: vs Price and ownership only (item 17); a caption on every table and chart -----------------------
 
 
-def test_the_colour_kinds_follow_the_compare_tab_and_leave_neutral_columns_plain():
-    from dfs import week_shade
+def test_only_vs_price_and_ownership_are_coloured():
+    from dfs import week_shade, week_top
 
-    k = week_shade.kinds()
-    assert k["CalPts"] == k["Proj"] == k["Per $1K"] == k["Leverage"] == "good"
-    assert k["Bust%"] == k["OppPosRank"] == k["Opp rank"] == "bad"  # 1 = the softest matchup
-    assert k["CashOwn"] == k["DU own"] == k["GPP own"] == k["Own%"] == "own"
-    assert k["PropsGap"] == "diff"
-    for neutral in ("Salary", "Spread", "Team", "Position", "Kickoff", "Avail"):
-        assert neutral not in k
-    assert week_shade.OWN_HEX == "#FCD9A8" and week_shade.GOOD_HEX == "#A8DBB0"  # the sheet's palette
-    assert "window.dfsShade" in week_shade.JS and '"CalPts": "good"' in week_shade.JS
+    assert set(week_shade.KINDS) == {"vs Price", "CashOwn", "GppOwn", "DU own", "GPP own"}
+    assert '"vs Price": "price"' in week_shade.JS and "'own20'" in week_shade.JS
+    assert "sh-good" not in week_shade.CSS + week_shade.JS  # no heat colours left
+    assert week_top.own_class(0.20) == " own20" and week_top.own_class(0.19) == ""
+    assert 'class="n up">+4.2' in week_top.price_td(4.2) and 'class="n down">-1.0' in week_top.price_td(-1.0)
+
+
+def test_a_status_is_amber_for_questionable_and_red_for_doubtful_and_out():
+    from dfs.week_style import status_tag
+
+    assert 'class="tag q"' in status_tag("Q")
+    assert all('class="tag out"' in status_tag(x) for x in ("D", "OUT", "IR"))
 
 
 @pytest.mark.slow

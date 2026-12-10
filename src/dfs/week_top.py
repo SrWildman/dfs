@@ -14,12 +14,12 @@ import html
 import json
 import re
 
-from dfs import proof, week_charts, week_explorer, week_likes, week_plays, week_today
+from dfs import proof, week_charts, week_explorer, week_likes, week_plays, week_shade, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import caption, chip_html, how_html
 from dfs.week_plays import POSITIONS, num
-from dfs.week_style import card, fold
+from dfs.week_style import card, fold, status_tag
 
 TIP = {
     "CalPts": week_explorer.TIPS["CalPts"],
@@ -298,12 +298,9 @@ def _like_row(like: week_likes.Like) -> str:
     )
 
 
-OWN_HIGH = 0.20  # ownership reads orange from here
-
-
 def own_class(own: float | None) -> str:
     """The class of an ownership cell: orange from 20% up, never red."""
-    return " own20" if own is not None and own >= OWN_HIGH else ""
+    return " own20" if own is not None and own >= week_shade.OWN_HIGH else ""
 
 
 def price_td(value: float | None) -> str:
@@ -515,7 +512,7 @@ def core_body(
             )
             continue
         d = d or by_key.get(f"core:{c.get('id', '')}")
-        status = f' <span class="tag q">{e(c["status"])}</span>' if c.get("status") else ""
+        status = f" {status_tag(c['status'])}" if c.get("status") else ""
         game = f"{c.get('team', '')} vs {c.get('opp', '')}"
         late = f", late {_clock(c)}" if c.get("late") else ""
         name = pl({"Name": c["name"], "Id": c.get("id", ""), "Team": c.get("team", "")})
@@ -620,7 +617,7 @@ def _cand_row(
         gap = "tie" if _is_tie(c) else f"{num(c.get('d_points')) or 0:+.1f}"
         fr = int(num(c.get("d_salary")) or 0)
         freed = f'<span class="u"> {"saves" if fr > 0 else "costs"} ${abs(fr):,}</span>' if fr else ""
-    flags = "".join(f' <span class="tag">{e(f)}</span>' for f in c.get("flags") or [])
+    flags = "".join(f" {status_tag(f)}" for f in c.get("flags") or [])
     meta = f"{c.get('team', '')} vs {c.get('opp', '')}" + (f", late {_clock(c)}" if c.get("late") else "")
     picked = d is not None and bool(d.answer) and d.answer == c.get("id")
     cls = " ".join(x for x in ("base" if i == 0 else "", "picked" if picked else "") if x)
@@ -800,7 +797,7 @@ def role_chips(r: wb.BoardRow, practice: str = "") -> str:
     if status in ("Q", "D"):
         word = week_plays.STATUS_WORD[status]
         tip = f"{word}. Practice: {practice}" if practice else word
-        chips += f'<span class="chip q" title="{e(tip)}">{e(status)}</span>'
+        chips += f'<span class="chip {"q" if status == "Q" else "out"}" title="{e(tip)}">{e(status)}</span>'
         if practice:
             chips += f'<span class="prac">{e(practice)}</span>'
     return chips
@@ -1027,7 +1024,7 @@ def games_html(inp: WeekInputs, live: bool = False) -> str:
         if g.wind is not None and g.wind >= week_plays.WIND_MPH and g.roof != "dome":
             flags.append(f'<span class="tag wx">wind {g.wind:.0f} mph</span>')
         if g.moved:
-            flags.append(f'<span class="tag moved">total {g.tot_move:+g} since open</span>')
+            flags.append(f'<span class="tag">total {g.tot_move:+g} since open</span>')
         bars = "".join(
             f'<div class="bar"><span>{e(t)}</span><i style="width:{min(100.0, imp / top_imp * 100):.0f}%"></i>'
             f"<b>{imp:.1f}</b></div>"

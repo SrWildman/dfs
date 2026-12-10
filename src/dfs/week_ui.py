@@ -43,7 +43,6 @@ border-bottom:1px dotted var(--dim);outline-offset:2px}
 width:min(380px,80vw);white-space:normal;z-index:40;background:var(--ink);color:var(--card);border-radius:7px;
 padding:7px 10px;font-size:12.5px;line-height:1.4;box-shadow:var(--pop)}
 .card-head .how:hover::after,.card-head .how:focus::after,.card-head .how.show::after{left:auto;right:0}
-.chip.chalk{background:var(--accent-soft);color:var(--bad);border:1px solid currentColor}
 .chip.close{background:transparent;color:var(--dim);border:1px dashed currentColor}
 input.sel{margin:0 6px 0 0;vertical-align:-1px;cursor:pointer}
 .seg{position:relative}.seg.saving button{opacity:.6}
@@ -374,7 +373,7 @@ function otherDraw(d) {
     const a = el('a', 'pl', o.name); a.href = '#'; a.dataset.id = o.id; a.dataset.team = o.team;
     who.append(a, el('span', 'meta', ' ' + o.pos + ' · ' + o.team + (o.opp ? ' v ' + o.opp : '') + (o.status ? ' · ' + o.status : '')));
     const dp = o.d_points;
-    const pts = cell(dp == null ? '' : dp >= 2 ? 'g' : dp <= -2 ? 'rd' : '', 'pts', dp == null ? '-' : (dp > 0 ? '+' : '') + dp.toFixed(1));
+    const pts = cell('', 'CalPts', dp == null ? '-' : Math.abs(dp) <= 1 ? 'tie' : (dp > 0 ? '+' : '') + dp.toFixed(1));
     const sal = cell('', o.d_salary >= 0 ? 'freed' : 'more', '$' + Math.abs(o.d_salary).toLocaleString());
     const own = cell('own', 'CashOwn', o.cash_own == null ? '-' : Math.round(o.cash_own * 100) + '%');
     const b = el('button', 'opt', 'Pick'); b.type = 'button'; b.dataset.key = d.dataset.key; b.dataset.opt = o.id;
@@ -836,7 +835,7 @@ function gameOpen(game, team) {
       tab.append(tb);
     }
     const wrap = el('div', 'scroll'); wrap.append(tab); col.append(wrap); teams.append(col);
-    if (window.dfsShade) window.dfsShade.table(tab);   // within each position, as on the page (week_shade)
+    if (window.dfsShade) window.dfsShade.table(tab);   // vs Price and ownership, as on the page (week_shade)
   }
   body.append(teams);
   const act = el('div', 'actions'); body.append(act);

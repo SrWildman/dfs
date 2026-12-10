@@ -525,7 +525,7 @@ def injury_section(inp) -> str:
                 ben = ", ".join(f"{pn(b.name, b.team)} +{b.bump:.1f}" for b in x.benefits[:4])
                 rows.append(
                     f'<tr data-pos="{e(x.pos)}"><td>{name}</td><td>{e(x.pos)}</td>'
-                    f'<td><span class="chip q">{e(x.status)}</span></td><td>{e(x.injury)}</td>'
+                    f'<td><span class="chip {"q" if x.status in ("Q", "Questionable") else "out"}">{e(x.status)}</span></td><td>{e(x.injury)}</td>'
                     f'<td class="prac">{e(x.practice) or "<span class=dim>-</span>"}</td>'
                     f"<td>{ben or '<span class=dim>-</span>'}</td></tr>"
                 )
@@ -1021,7 +1021,7 @@ table.ov td{vertical-align:top;font-size:12.5px;line-height:1.6;min-width:150px}
 .ov-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-top:10px}
 .ov-games{margin:4px 0;padding-left:18px;font-size:13px;line-height:1.55}
 table.ov-pool td,table.ov-pool th{text-align:center;padding:2px 8px}
-.chip.chalk{background:var(--warn-soft);color:var(--warn)}.chip.shadow{background:var(--gpp-soft);color:var(--gpp)}
+.chip.shadow{background:var(--gpp-soft);color:var(--gpp)}
 .uv-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 8px;font-size:13px}
 .uv-bar .seg button{font-size:12.5px}
 svg.spark{vertical-align:middle}svg.spark polyline{fill:none;stroke:var(--accent);stroke-width:1.6}
@@ -1051,8 +1051,7 @@ table.calls tr.held td{color:var(--dim)}.chip.held{background:transparent;border
 #cmp-tray .tchip2 button{border:0;background:none;cursor:pointer;font-size:14px;padding:0 4px}
 .news{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;margin:1px 0 1px 4px;border-radius:9px;
   border:1px solid var(--line);white-space:nowrap;vertical-align:baseline;cursor:help}
-.news.down{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
-.news.up{color:var(--ok);border-color:var(--ok)}
+.news.down,.news.up{color:var(--ink-2)}
 .news.warn{color:var(--warn);border-color:var(--warn);background:var(--flag)}
 p.newsline{margin:6px 0}p.newsline .news{white-space:normal;cursor:default}
 ul.team-news{margin:2px 0 8px;padding-left:18px;font-size:13px}ul.team-news li{margin:1px 0}
@@ -1065,7 +1064,7 @@ table.cmp{border-collapse:collapse;font-size:13px}
 table.cmp th,table.cmp td{padding:3px 10px;border-bottom:1px solid var(--line);text-align:right}
 table.cmp th:first-child,table.cmp td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
 table.cmp tr.sect td{text-align:left;font-weight:700;padding-top:10px;background:var(--card)}
-table.cmp td.best{background:var(--good-soft);font-weight:600}
+table.cmp td.best{font-weight:700}
 @media(max-width:900px){.ov-row,.mvs-two{grid-template-columns:minmax(0,1fr)}.inj-grid{grid-template-columns:1fr}
   #psearch{width:150px}.vsearch{margin-left:0}}
 """
