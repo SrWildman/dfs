@@ -122,8 +122,8 @@ def chalk_not_on(inp: WeekInputs, names: list[str]) -> list[dict] | None:
 CHALK_HOW = (
     "Every player with CashOwn (the double-up field's projected ownership) 30% or more who is not in your cash "
     "lineup (the one marked Cash, else the Default, else the newest round's first cash build, else the cash lineup you entered) and is "
-    "not OUT or IR. Play keeps him in every cash build and Fade keeps him out; the cash builds run again after "
-    "either. From: EdgeRaw CashOwn / CalPts / Salary / Avail, data/week/inputs/*-cash_core.json."
+    "not OUT or IR. Play keeps him in every cash build and Fade keeps him out once you press "
+    "Rebuild cash. From: EdgeRaw CashOwn / CalPts / Salary / Avail, data/week/inputs/*-cash_core.json."
 )
 DIGEST_HOW = (
     "Games ranked by the Vegas total, the implied team totals from the spread; injuries are OUT / D / Q among "
@@ -141,53 +141,32 @@ FADES_HOW = (
 def chalk_html(
     inp: WeekInputs,
     *,
-    sid: str = CHALK_ID,
-    prev: dict[str, float] | None = None,
     ds: list | None = None,
     live: bool = False,
     lineup: tuple[list[str], str] | None = None,
-    controls: bool = True,
-    foot: str = "",
-    how: str = CHALK_HOW,
-    since: str = "since your build",
 ) -> str:
-    """The card. `prev` (Sunday) maps a name to his CashOwn at the baseline, for the move column (headed
-    `since`, the baseline in words: `lock_state.Baseline.since`); `ds` are the
-    page's chalk decisions (`week_board.decisions`): a row with one carries its Play / Fade (`cash: Name` on
-    Always use / Never use), the same answer the old decisions block gave. `lineup` is (names, where) when the
-    caller knows the cash lineup (Sunday: the Lineups tab's cash lineups); `controls=False` leaves out the
-    Play / Fade column (Sunday writes no sheet); `foot` goes under the Maybe line."""
+    """Build's card. `ds` are the page's chalk decisions (`week_board.decisions`): a row with one carries its
+    Play / Fade (`cash: Name` on Always use / Never use). `lineup` is (names, where): the cash lineup it
+    compares with (`your_cash_lineup`)."""
     names, where = lineup if lineup is not None else your_cash_lineup(inp)
     rows = chalk_not_on(inp, names)
     line = small_slate.percent(week_plays.slate_cut(inp.edge))
     title = "Chalk you're not on"
     if not names:
-        return card(sid, title, '<p class="empty">No cash lineup yet: it compares the chalk with one.</p>')
+        text = "No cash lineup yet: it compares the chalk with one."
+        return card(CHALK_ID, title, f'<p class="empty">{text}</p>')
     if rows is None:
-        return card(
-            sid, title, f'<p class="empty">Ownership is not published yet ({week_today.own_publishes()}).</p>'
-        )
+        text = f"Ownership is not published yet ({week_today.own_publishes()})."
+        return card(CHALK_ID, title, f'<p class="empty">{e(text)}</p>')
     maybe = maybe_line(inp, names)
     if not rows:
-        return card(
-            sid,
-            title,
-            f'<p class="empty">Every player projected at {line}+ cash ownership is in {e(where)}.</p>',
-            sub=f"against {e(where)}",
-            foot=maybe,
-        )
+        text = f"Every player projected at {line}+ CashOwn is in {where}."
+        return card(CHALK_ID, title, f'<p class="empty">{e(text)}</p>', foot=maybe)
     sub = f"not in {e(where)}"
     if _main_cut(inp):
         sub += "; right = he ended up at 30% or more, over the last six scored weeks"
-    return card(
-        sid,
-        title,
-        _chalk_table(inp, rows, prev=prev, ds=ds, live=live, controls=controls, since=since),
-        sub=sub,
-        foot="<br>".join(x for x in (maybe, foot) if x),
-        cls="dec",
-        how=how,
-    )
+    table = _chalk_table(inp, rows, ds=ds, live=live)
+    return card(CHALK_ID, title, table, sub=sub, foot=maybe, cls="dec", how=CHALK_HOW)
 
 
 # How often a CashOwn this high really ended up at 30% or more, at lock, over the last six scored weeks (expert
@@ -200,22 +179,12 @@ def _main_cut(inp: WeekInputs) -> bool:
     return week_plays.slate_cut(inp.edge) == week_plays.CHALK
 
 
-def _chalk_table(
-    inp: WeekInputs,
-    rows: list[dict],
-    *,
-    prev: dict[str, float] | None = None,
-    ds: list | None = None,
-    live: bool = False,
-    controls: bool = True,
-    since: str = "",
-) -> str:
+def _chalk_table(inp: WeekInputs, rows: list[dict], *, ds: list | None = None, live: bool = False) -> str:
     """The chalk, most owned first, under a line for each group with its record."""
     from dfs.week_top import _cash_controls, own_class
 
     by_id = {wb.pid(d.row): d for d in ds or [] if d.kind == "chalk" and d.row}
     ranks = wb.game_rank(inp.edge or [])
-    cols = 4 + (prev is not None) + controls
     body, group = [], ""
     for r in rows:
         own = num(r.get("CashOwn")) or 0
@@ -223,31 +192,18 @@ def _chalk_table(
             group = word
             right, of = CHALK_RECORD[word]
             record = f" <span>{right} of {of} were right</span>" if _main_cut(inp) else ""
-            body.append(f'<tr class="grp"><td colspan="{cols}">{CHALK_GROUP[word]}{record}</td></tr>')
-        move = ""
-        if prev is not None and r.get("Name") in prev:
-            d = (own - prev[str(r["Name"])]) * 100
-            move = f"{d:+.0f}" if abs(d) >= 1 else ""
+            body.append(f'<tr class="grp"><td colspan="5">{CHALK_GROUP[word]}{record}</td></tr>')
         body.append(
             f'<tr data-id="{e(wb.pid(r))}"><td class="who">{player(r, game_meta(r))}'
             f'<div class="meta">{e(wb.why_facts(r, ranks))}</div></td>'
             f'<td class="n hm">{_money(r.get("Salary"))}</td><td class="n">{_f(r.get("CalPts"))}</td>'
             f'<td class="n{own_class(own)}"><b>{pct(own)}</b></td>'
-            + (f'<td class="n">{e(move)}</td>' if prev is not None else "")
-            + (
-                f'<td class="acts"><span class="opts">{_cash_controls(by_id.get(wb.pid(r)), live)}</span></td>'
-                if controls
-                else ""
-            )
-            + "</tr>"
+            f'<td class="acts"><span class="opts">{_cash_controls(by_id.get(wb.pid(r)), live)}</span></td></tr>'
         )
     own_chip = chip_html(*TRUST["plays_own"])
     head = (
         '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">CalPts</th>'
-        f'<th class="n">CashOwn {own_chip}</th>'
-        + (f'<th class="n">{e(since)}</th>' if prev is not None else "")
-        + ("<th></th>" if controls else "")
-        + "</tr>"
+        f'<th class="n">CashOwn {own_chip}</th><th></th></tr>'
     )
     return f'<div class="sec-b flush"><table class="t">{head}{"".join(body)}</table></div>'
 

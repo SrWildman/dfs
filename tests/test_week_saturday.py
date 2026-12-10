@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import UTC, datetime
 
 from test_week_plays import inputs, slate_rows
 
 from dfs import week_board as wb
-from dfs import week_page, week_saturday
+from dfs import week_page, week_saturday, week_top
 
 
 def chalk_slate():
@@ -61,15 +62,49 @@ def test_chalk_waits_for_ownership_and_says_so(tmp_path):
     assert week_saturday.chalk_not_on(inp, ["Qb Alpha"]) is None
 
 
-def test_before_a_build_the_slate_leads_after_one_the_chalk_and_the_cash_board_do(tmp_path):
-    before = week_page.render(inputs(tmp_path, chalk_slate()))
+SAT_NIGHT = datetime(2026, 11, 7, 21, 0, tzinfo=UTC)  # Saturday, the build day
+
+
+def test_before_the_build_day_your_pool_leads_and_the_chalk_is_an_early_guess(tmp_path):
+    page = week_page.render(inputs(tmp_path, chalk_slate(), cash_core=core(["Qb Alpha", "Rb Fine"])))
+    order = [page.index(f'id="{x}"') for x in ("pool", "likes", "chalk-off", "open-spots", "digest")]
+    assert order == sorted(order)
+    early = html.unescape(page[order[2] : page.index("</section>", order[2])])
+    assert "Early chalk guess" in early and "Early: most of Sunday's chalk isn't here yet" in early
+    assert "Star 58%" in early
+    assert '<details class="dfold"><summary><h2>Open spots and cash core' in page  # one line
+
+
+def test_on_the_build_day_the_chalk_leads_then_the_open_spots_and_the_core(tmp_path):
+    data = chalk_slate()
+    page = week_page.render(inputs(tmp_path, data, SAT_NIGHT, cash_core=core(["Qb Alpha", "Rb Fine"])))
+    order = [page.index(f'id="{x}"') for x in ("chalk-off", "open-spots", "cash-board", "likes", "pool")]
+    assert order == sorted(order)
+    assert "The data likes</h2>" in page and "Early chalk guess" not in page
+    before = week_page.render(inputs(tmp_path / "b", data, SAT_NIGHT))  # no build yet: the slate leads
     assert 'id="chalk-off"' not in before
-    assert before.index('id="digest"') < before.index('id="fades"') < before.index('id="pool"')
-    after = week_page.render(inputs(tmp_path, chalk_slate(), cash_core=core(["Qb Alpha", "Rb Fine"])))
-    assert after.index('id="chalk-off"') < after.index('id="digest"')
-    # More keeps what the page had: the Overview, the board and every fold are still on the page
-    for sid in ("overview-card", "board", "explorer-card", "ledger", "numbers", "season"):
-        assert f'id="{sid}"' in after, sid
+    assert before.index('id="digest"') < before.index('id="likes"') < before.index('id="pool"')
+
+
+def test_the_chalk_is_in_two_groups_with_their_records_and_the_maybes_are_one_line(tmp_path):
+    data = chalk_slate()
+    next(r for r in data if r["CashOwn"] == "0.04")["CashOwn"] = "0.24"
+    inp = inputs(tmp_path, data, cash_core=core(["Qb Alpha", "Rb Fine"]))
+    card = re.sub(r"<[^>]+>", "", html.unescape(week_saturday.chalk_html(inp)))
+    assert "Chalk, 45% and up 24 of 24 were right" in card
+    assert "Likely, 30 to 44% 15 of 24 were right" in card
+    assert "Maybe, 20 to 29% (7 of 28 were right): " in card and "24%" in card
+    assert "over the last six scored weeks" in card
+
+
+def test_the_chalk_compares_with_the_lineup_marked_cash_when_there_is_one(tmp_path):
+    inp = inputs(tmp_path, chalk_slate(), cash_core=core(["Qb Alpha", "Rb Fine"]))
+    typed = [
+        {"label": "L2", "marker": "Cash", "names": ["Wr Star"]},
+        {"label": "L3", "marker": "", "names": ["X"]},
+    ]
+    assert week_saturday.your_cash_lineup(inp, typed) == (["Wr Star"], "your cash lineup (L2)")
+    assert week_saturday.your_cash_lineup(inp, typed[1:])[1] == "the Default cash lineup"
 
 
 def test_the_digest_ranks_games_by_total_with_implied_totals_and_three_plays_per_position(tmp_path):
@@ -101,3 +136,8 @@ def test_someone_else_offers_who_fits_the_slot_and_the_salary_left_as_difference
     assert week_saturday.fits_spot(inp, spot, cc["default"], "id-Wr Star") is None  # $9,000: too dear
     assert week_saturday.fits_spot(inp, spot, cc["default"], "id-Qb Beta") is None  # a QB is not a FLEX
     assert week_saturday.fits("RB2", "RB") and not week_saturday.fits("RB2", "WR")
+
+
+def test_a_gap_of_a_point_or_less_is_a_tie():
+    assert week_top._is_tie({"d_points": -1.0}) and week_top._is_tie({"d_points": 0.4})
+    assert not week_top._is_tie({"d_points": -1.1})

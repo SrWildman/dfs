@@ -189,13 +189,14 @@ def test_open_spots_are_one_line_per_candidate_with_the_default_first_in_bold(tm
     # the slot, the Default, two alternatives, "Someone else"
     assert [cls for cls, _ in rows] == ["grp", "base", "", "", "else"]
     base = re.sub(r"<[^>]+>", "", rows[1][1])
-    assert "Puka Nacua" in base and "18.0 pts" in base and "$7,000" in base and "in 7 of 12" in base
+    assert "Puka Nacua" in base and "18.0" in base and "$7,000" in base and "in 7 of 12" in base
+    assert "Default" in base
     alt = re.sub(r"<[^>]+>", "", rows[2][1])
-    assert "-1.1 pts" in alt and "+$1,200 freed" in alt and "20%" in alt and "in 5 of 12" in alt
+    assert "-1.1" in alt and "saves $1,200" in alt and "20%" in alt and "in 5 of 12" in alt
     assert 'data-opt="id-Wan\'Dale Robinson"' in rows[2][1] or "data-opt=" in rows[2][1]
     assert "Pick" in alt and "Someone else" in rows[4][1]
     better = re.sub(r"<[^>]+>", "", rows[3][1])
-    assert 'class="g"' in rows[3][1] and "+2.1 pts" in better and 'class="n hm a"' in rows[3][1]
+    assert "+2.1" in better and 'class="n hm own20"' in rows[3][1]  # only ownership is coloured
     te = re.search(r'<tbody class="spot" data-slot="TE">(.*?)</tbody>', spots, re.S).group(1)
     assert te.count("<tr") == 1  # nothing close: a single line
     assert re.sub(r"<[^>]+>", "", te).startswith("TE: Te Lone, nothing close at the price")
@@ -204,15 +205,15 @@ def test_open_spots_are_one_line_per_candidate_with_the_default_first_in_bold(tm
     assert "Rb Swap: on Always use for cash builds" in rb and "Undo" in rb
     assert 'class="picked"' in rb and "Picked" in rb and ">Pick<" not in rb
     wr = re.search(r'<tbody class="spot" data-slot="WR3">(.*?)</tbody>', spots, re.S).group(1)
-    assert 'class="chip q">OUT<' in wr and 'class="rd"' in wr
+    assert 'class="tag">OUT<' in wr and 'class="rd"' not in wr
+    assert "A 16 usually lands 10 to 22. A point or less is a tie." in spots
 
 
-def test_a_core_row_keeps_its_description_to_one_line_with_the_whole_on_hover(tmp_path):
+def test_a_core_row_has_its_game_beside_the_name_and_the_why_on_hover(tmp_path):
     fixtures(tmp_path)
     page = _render(built(load(tmp_path)), live=True, sheet=RULES)
     start = page.index('id="cash-board"')
     board = page[start : page.index("</section>", start)]
-    desc = re.findall(r'<span class="desc" title="([^"]*)">([^<]*)</span>', board)
-    assert desc and all(title == text for title, text in desc)
-    assert ".crow .who .desc{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis" in page
-    assert ".crow .who{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}" in page
+    assert "<h2>Cash core</h2>" in board
+    assert re.search(r'<td class="who" title="[^"]+"><span class="posl">', board)
+    assert re.search(r'<span class="near">in \d+ of 12</span>', board)

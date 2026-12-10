@@ -573,7 +573,7 @@ def cash_decisions(inp: WeekInputs, parsed, answers: dict | None = None) -> list
     """The Default cash lineup's choices (blueprint Phase A), from the `cash_core` input: each core player
     (Play / Fade, the chalk decision's answers: `cash: Name` on Always use / Never use), each faded one (his
     Fade, with its undo) and each open spot (one option per candidate: his `cash: Name` on Always use).
-    Every answer reruns the cash builds (`CASH_RERUN`)."""
+    The next cash build (`CASH_RERUN`, the page's Rebuild cash button) reads every answer."""
     cc = inp.cash_core or {}
     rows = _by_name(inp)
     out: list[Decision] = []

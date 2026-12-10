@@ -274,7 +274,7 @@ def likes_html(likes: list[week_likes.Like], *, open_: bool = True) -> str:
             '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">CalPts</th>'
             '<th class="n">vs Price</th><th class="n">CashOwn</th></tr>'
         )
-        body = f'<div class="sec-b flush"><table class="t">{head}{rows}</table></div>'
+        body = f'<div class="sec-b flush"><table class="t likes">{head}{rows}</table></div>'
     foot = LIKES_FOR if likes else ""
     if open_:
         title = "The data likes, not in your pool"
@@ -398,7 +398,10 @@ def _decision_item(d: wb.Decision, live: bool, now, pool_by_id: dict[str, str] |
     )
 
 
-PLAY_WORDS = "Play keeps him in every cash build and adds him to your pool as Cash; Fade keeps him out of the cash builds."
+PLAY_WORDS = (
+    "Play keeps him in every cash build and adds him to your pool as Cash; Fade keeps him out of the cash "
+    "builds. Then press Rebuild cash."
+)
 
 
 def decisions_html(
@@ -460,10 +463,6 @@ def _money(v: object) -> str:
 def _clock(p: dict) -> str:
     """The kickoff's time without its day: "4:25 pm"."""
     return re.sub(r"^\w{3} ", "", str(p.get("kickoff") or ""))
-
-
-def _when(p: dict) -> str:
-    return ("late " + p["kickoff"]) if p.get("late") and p.get("kickoff") else (p.get("kickoff") or "")
 
 
 def _cash_controls(d: wb.Decision | None, live: bool, opt_class: str = "opt") -> str:
@@ -661,7 +660,7 @@ def spots_body(
     per candidate (name, team and kickoff, salary, CalPts, the gap to the Default's player, CashOwn, "in N of
     M", Pick), the Default's player first in bold, then "Someone else…". A spot with no alternative is one
     line ("TE: Kelce, nothing close at the price, in 8 of 13") with "Someone else…". A pick writes
-    `cash: Name` on Always use and reruns the cash build."""
+    `cash: Name` on Always use; Rebuild cash (`#cashbar`) then rebuilds the cash lineups."""
     from dfs import cash_core as cc
 
     by_key = {d.key: d for d in ds}

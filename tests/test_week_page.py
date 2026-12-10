@@ -413,7 +413,7 @@ def test_the_cash_fold_shows_the_default_its_core_and_open_spots_and_never_a_per
     assert "Open spots (1): FLEX: Puka Nacua or Wan'Dale Robinson" in text
     assert 'id="cash-board"' in page and 'id="open-spots"' in page and 'id="cash-lineup"' in page
     flat = " ".join(text.split())
-    assert "+$1,200 freed" in flat and "-1.1 pts" in flat
+    assert "saves $1,200" in flat and "-1.1" in flat
     line, _ = week_page.fold_line("cash", inp, {"cash": week_page.cash_section(inp)})
     assert line == "Default 131 points, 1 open spot"
     for block in ("cash-board", "open-spots", "cash-lineup"):
@@ -916,7 +916,7 @@ def test_the_cash_board_flags_a_cheap_pair_with_the_lineup_without_it_one_click_
                                   "d_points": -2.1, "d_salary": -1600}]},
         },
     }  # fmt: skip
-    board = html.unescape(week_top.cash_board_html(core, [], {}, live=False))
+    board = html.unescape(week_top.core_body(core, [], {}, False, {}))
     assert '<details class="pairflag"><summary>' + text + "</summary>" in board
     flat = " ".join(re.sub(r"<[^>]+>", " ", board).split())
     assert "The best lineup without them: 129.2 pts, $49,600." in flat
@@ -926,10 +926,10 @@ def test_the_cash_board_flags_a_cheap_pair_with_the_lineup_without_it_one_click_
     )
     core["cheap_pair"]["pair"].update(kept=False, text=avoided)
     core["cheap_pair"]["pair"]["change"].update(kept=False, projection=131.3, from_projection=131.7)
-    board = html.unescape(week_top.cash_board_html(core, [], {}, live=False))
+    board = html.unescape(week_top.core_body(core, [], {}, False, {}))
     assert '<details class="pairflag avoided"><summary>' + avoided in board
     assert "The lineup with them was 131.7 pts; the Default: 131.3 pts" in " ".join(
         re.sub(r"<[^>]+>", " ", board).split()
     )
     core.pop("cheap_pair")
-    assert "pairflag" not in week_top.cash_board_html(core, [], {}, live=False)  # an older build: nothing
+    assert "pairflag" not in week_top.core_body(core, [], {}, False, {})  # an older build: nothing
