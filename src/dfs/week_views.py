@@ -404,7 +404,7 @@ def usage_section(inp) -> str:
     data = usage_data(inp)
     blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     if not data["players"]:
-        body = '<p class="dim">No usage yet: a sync fills it (not the final sync). Say “sync”.</p>'
+        body = '<p class="dim">Not run yet: a sync fills it (not the final sync). Say “sync”.</p>'
     else:
         body = (
             '<div class="uv-bar"><span class="seg" id="uv-pos"></span>'

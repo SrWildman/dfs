@@ -157,7 +157,7 @@ def test_usage_data_joins_each_slate_player_by_name_and_team(tmp_path):
     assert dict(zip(data["fields"], got[0], strict=True))["Tgt%"] == 0.25
     assert list(data["teams"]) == ["DAL"]  # slate teams only
     html = week_views.usage_section(_inp(tmp_path))
-    assert "Not run yet" in html and "dfs sync" in html
+    assert "Not run yet" in html and "Say “sync”" in html
 
 
 def test_the_injury_report_lists_each_team_with_who_benefits(tmp_path):
