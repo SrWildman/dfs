@@ -24,8 +24,8 @@ from dfs.week_style import card, fold
 TIP = {
     "CalPts": week_explorer.TIPS["CalPts"],
     "Per $1K": week_explorer.TIPS["Per $1K"],
-    "DU own": week_explorer.TIPS["CashOwn"],
-    "GPP own": week_explorer.TIPS["GppOwn"],
+    "CashOwn": week_explorer.TIPS["CashOwn"],
+    "GppOwn": week_explorer.TIPS["GppOwn"],
     "Hit 3x": week_explorer.TIPS["Hit3x%"],
     "Boom": week_explorer.TIPS["Boom%"],
     "leverage": "Leverage: upside the field is not on (ceiling or Boom% rank against ownership rank).",
@@ -37,16 +37,16 @@ ROLE_CLASS = {
     wb.UPSIDE: "upside",
     wb.FADE_ROLE: "fade",
 }
+CHIP_WORD = {wb.CHALK_CORE: "Chalk"}  # "Cash core" is only the cash board's own
 CASH_REAL_TIP = (
-    "Cash core: in 70%+ of the lineups within 1.5 points of the Default cash lineup (the last `dfs lineups "
-    "suggest`)."
+    "Cash core: in 70%+ of the lineups within 1.5 points of the Default cash lineup (your last build)."
 )
-CASH_GUESS_TIP = "Cash core, before the first build (a guess): " + week_plays.CASH_CORE_RULE
+CASH_GUESS_TIP = "A guess before the first build: " + week_plays.CASH_CORE_RULE.removeprefix("Cash core: ")
 ROLE_TIP = {
     wb.VALUE: "Value: top CalPts per $1K at his position.",
     wb.CASH: week_plays.CASH_CORE_RULE,
-    wb.CHALK_CORE: "Chalk core: predicted in 30% or more of double-up lineups (CashOwn), so in the cash core "
-    "whatever the caps; play him or fade him on purpose.",
+    wb.CHALK_CORE: "Chalk: predicted in 30% or more of double-up lineups (CashOwn); play him or "
+    "fade him on purpose.",
     wb.UPSIDE: "Upside: best Boom% (once GPP ownership is out, the top half of Boom% by leverage).",
     wb.FADE_ROLE: "Fade: the FADE↓ signal (a tight end scoring above his usage), proven in Model Check.",
 }
@@ -374,7 +374,7 @@ def _decision_item(d: wb.Decision, live: bool, now, pool_by_id: dict[str, str] |
     pivots = ""
     if d.kind == "q" and d.pivots and not d.answer:
         rows = "".join(
-            f"<li>{pl(p)} ${week_plays.salary(p):,.0f}, {num(p.get('CalPts')) or 0:.1f} pts"
+            f"<li>{pl(p)} ${week_plays.salary(p):,.0f}, {num(p.get('CalPts')) or 0:.1f} CalPts"
             + (
                 f' <button type="button" class="pivot" data-key="{e(d.key)}" data-pivot="{e(p.get("Id", ""))}" '
                 f'data-was="{e((pool_by_id or {}).get(str(p.get("Id", "")), ""))}">'
@@ -793,7 +793,7 @@ def role_chips(r: wb.BoardRow, practice: str = "") -> str:
 
     chips = "".join(
         f'<span class="chip {ROLE_CLASS[x]}" title="{e(tip_for(x))}">'
-        f"{e(x if x != wb.CASH or r.cash_real else x + ' (before the first build)')}</span>"
+        f"{e(CHIP_WORD.get(x, x) if x != wb.CASH or r.cash_real else 'Cash guess')}</span>"
         for x in r.roles
     )
     status = wb.avail(r.row)
@@ -821,10 +821,10 @@ BOARD_COLUMNS = (
     ("Total", "n"),
     ("Implied", "n"),
     ("Salary", "n"),
-    ("Proj", "n"),
+    ("CalPts", "n"),
     ("Per $1K", "n"),
-    ("DU own", "n"),
-    ("GPP own", "n"),
+    ("CashOwn", "n"),
+    ("GppOwn", "n"),
     ("Why", ""),
     ("Pool", ""),
 )
@@ -863,9 +863,7 @@ def board_head(pos: str) -> str:
     for label, cls in BOARD_COLUMNS:
         if label == "Player":
             text = f'<span class="posname">{e(pos)}</span>'
-        elif label == "Proj":
-            text = tip("CalPts", "Proj")
-        elif label in ("Per $1K", "DU own", "GPP own"):
+        elif label in TIP:
             text = tip(label)
         elif label in GAME_TIP:
             text = f'<abbr title="{e(GAME_TIP[label])}">{e(label)}</abbr>'
@@ -937,13 +935,13 @@ def board_html(
         + how_html(BOARD_HOW)
         + "</div>"
         '<p class="note">Each player once, with his roles: the top 3 per role and position (<i>Show more</i> for the '
-        "next ones; a chalk core player is always shown). A FADE↓ player is only a Fade, last in his position, with "
+        "next ones; a chalk player is always shown). A FADE↓ player is only a Fade, last in his position, with "
         "the signal's record. The Why line is what the columns do not say. Click a name for everything about him, "
         "an Opp for the game; tick players (shift-click for a range) to set their pool in one go.</p>"
         + pending
         + f'<div class="scroll tall"><table class="board stickyname">{"".join(body)}</table></div>'
         + caption(
-            "Proj = CalPts; Per $1K = CalPts ÷ salary × 1,000; Implied = half the total minus half the spread. "
+            "Per $1K = CalPts ÷ salary × 1,000; Implied = half the total minus half the spread. "
             "The roles come from week_plays.",
             ("CalPts", "Salary", "Spread", "OverUnder", "CashOwn", "GppOwn"),
         )

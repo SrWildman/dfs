@@ -894,7 +894,7 @@ def brief(inp: WeekInputs, b: Board, panel: PoolPanel, lock_first: Sentence | No
             if heavy
             else f" Nobody is at {line} yet."
         )
-        out["chalk"] = Sentence("chalk", f"Cash core forming around {_join(items)}.{tail}", top)
+        out["chalk"] = Sentence("chalk", f"Chalk: {_join(items)}.{tail}", top)
     team_news = news_sentence(inp)
     if team_news is not None:
         out["news"] = team_news
@@ -905,16 +905,10 @@ def brief(inp: WeekInputs, b: Board, panel: PoolPanel, lock_first: Sentence | No
             "value",
             f"{pos} is the thinnest position: "
             + (f"only {n} healthy {pos}{'s' if n != 1 else ''} clear" if n else f"no healthy {pos} clears")
-            + f" {VALUE_LINE:g} pts per $1K. The best cheap one is {_p(row)} "
+            + f" {VALUE_LINE:g} CalPts per $1K. The best cheap one is {_p(row)} "
             f"at ${week_plays.salary(row):,.0f} "
-            f"({num(row.get('CalPts')) or 0:.1f} pts).",
+            f"({num(row.get('CalPts')) or 0:.1f} CalPts).",
             [row],
-        )
-    fades = [r.row for r in b.rows() if r.fade]
-    if fades:
-        rec = week_plays.record_line(FADE, inp.signal_table, inp.scored_weeks).split(": ", 1)[-1]
-        out["fades"] = Sentence(
-            "fades", f"Fade (FADE↓, {rec}): {_join([_p(r) for r in fades[:4]])}.", fades[:4]
         )
     stars = q_stars(inp)[:4]
     if stars:
@@ -970,11 +964,11 @@ def brief(inp: WeekInputs, b: Board, panel: PoolPanel, lock_first: Sentence | No
         else:
             out["swap"] = Sentence("swap", "Late swap has not run today: run it after inactives.")
     order = (
-        ["swap", "builds", "q", "news", "pool", "chalk", "stack", "fades", "games", "value"]
+        ["swap", "builds", "q", "news", "pool", "chalk", "stack", "games", "value"]
         if day == 6
-        else ["builds", "pool", "chalk", "news", "q", "stack", "fades", "games", "value"]
+        else ["builds", "pool", "chalk", "news", "q", "stack", "games", "value"]
         if day == 5
-        else ["games", "chalk", "news", "value", "fades", "q", "stack", "pool"]
+        else ["games", "chalk", "news", "value", "q", "stack", "pool"]
     )
     found = [out[k] for k in order if k in out]
     if lock_first is not None:

@@ -23,7 +23,7 @@ page (`dfs week page`) and the served one (`dfs week serve`), where the served p
   filters, labels that declutter as you zoom, and selection by click, box or lasso into the shared selection.
   Inline SVG and plain JS, from `week_charts.viewer_data` (the inline charts' own points).
 - **The game view** (item 10): a slate card, or any team or Opp cell, opens the game: both teams side by side
-  by position with salary, CalPts, ceiling, GPP own and leverage, the line and implied totals, and the Stacks
+  by position with salary, CalPts, ceiling, GppOwn and leverage, the line and implied totals, and the Stacks
   input's rows for the game; tick a QB, mates and a bring-back to add them as GPP.
 - **"How this is built"** (item 14): the note every table and chart carries (`week_page.how_html`) shows on
   hover, and on a tap (toggled here).
@@ -376,7 +376,7 @@ function otherDraw(d) {
     const dp = o.d_points;
     const pts = cell(dp == null ? '' : dp >= 2 ? 'g' : dp <= -2 ? 'rd' : '', 'pts', dp == null ? '-' : (dp > 0 ? '+' : '') + dp.toFixed(1));
     const sal = cell('', o.d_salary >= 0 ? 'freed' : 'more', '$' + Math.abs(o.d_salary).toLocaleString());
-    const own = cell('own', 'cash own', o.cash_own == null ? '-' : Math.round(o.cash_own * 100) + '%');
+    const own = cell('own', 'CashOwn', o.cash_own == null ? '-' : Math.round(o.cash_own * 100) + '%');
     const b = el('button', 'opt', 'Pick'); b.type = 'button'; b.dataset.key = d.dataset.key; b.dataset.opt = o.id;
     if (d.dataset.live !== '1') { b.disabled = true; b.title = NOT_SERVED; }
     row.append(who, pts, sal, own, b); list.append(row);
@@ -698,7 +698,7 @@ function viewerOpen(key) {
   function showTip(p, px, py) {
     if (!p) { tip.hidden = true; return; }
     tip.replaceChildren(el('b', null, p.name), el('div', null, p.pos + ', ' + p.team + ' · $' + Number(p.sal).toLocaleString()),
-      el('div', null, 'CalPts ' + (p.proj == null ? '-' : p.proj.toFixed(1)) + ' · DU own ' + pctOf(p.du) + ' · GPP own ' + pctOf(p.gpp)));
+      el('div', null, 'CalPts ' + (p.proj == null ? '-' : p.proj.toFixed(1)) + ' · CashOwn ' + pctOf(p.du) + ' · GppOwn ' + pctOf(p.gpp)));
     tip.hidden = false; tip.style.left = Math.min(px + 14, W - 250) + 'px'; tip.style.top = Math.max(4, py - 10) + 'px';
   }
   svg.addEventListener('wheel', (e) => { e.preventDefault(); const [px, py] = local(e); zoomAt(px, py, Math.pow(1.0015, e.deltaY)); }, {passive: false});
@@ -817,7 +817,7 @@ function gameOpen(game, team) {
   for (const t of g.order) {
     const col = el('div'); col.append(el('h3', null, t + (g.implied[t] != null ? ' · implied ' + g.implied[t].toFixed(1) : '')));
     const tab = el('table', 'stickyname'); const head = el('tr');
-    for (const h of ['Player', 'Salary', 'CalPts', 'Ceiling', 'GPP own', 'Leverage', 'Pool']) head.append(el('th', h === 'Player' || h === 'Pool' ? '' : 'n', h));
+    for (const h of ['Player', 'Salary', 'CalPts', 'Ceiling', 'GppOwn', 'Leverage', 'Pool']) head.append(el('th', h === 'Player' || h === 'Pool' ? '' : 'n', h));
     const th = el('thead'); th.append(head); tab.append(th);
     if (!(g.teams[t] || []).length) { const tb = el('tbody'); const tr = el('tr'); const td = el('td', 'dim', 'No priced players for ' + t + ' in the last sync.'); td.colSpan = 7; tr.append(td); tb.append(tr); tab.append(tb); }
     for (const [grp, players] of g.teams[t] || []) {

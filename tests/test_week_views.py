@@ -102,16 +102,15 @@ def test_every_block_names_real_views_and_no_element_id_shadows_a_view_hash(tmp_
     assert 'id="compare-spec"' in html and "window.dfsCompare" in html
 
 
-def test_the_overview_has_a_row_per_position_and_dedupes_a_players_fades(tmp_path):
+def test_the_overview_has_a_row_per_position_and_no_fade_list(tmp_path):
     inp = _inp(tmp_path)
     from dfs import week_board as wb
 
     cells = week_views.overview_rows(inp, wb.board(inp))
     assert list(cells) == list(week_views.POSITIONS)
-    qb_fades = " ".join(cells["QB"]["fades"])
-    assert qb_fades.count('data-name="Qb Alpha"') == 1  # AVOID and FADE on one line
-    assert "AVOID cash" in qb_fades and "FADE GPP" in qb_fades
-    assert "FADE↓" in " ".join(cells["TE"]["fades"])  # the signal, from the board
+    assert all("fades" not in c for c in cells.values())
+    model = week_views.model_section(inp)  # every fade is on the Model view
+    assert 'data-label="AVOID"' in model and "<h3>FADE↓</h3>" in model and "Te Fade" in model
     assert "+2.4" in " ".join(cells["WR"]["injury"]) and "Wr Out" in " ".join(cells["WR"]["injury"])
     html = week_views.overview_section(inp, wb.board(inp), wb.pool_panel(inp, wb.board(inp), {}))
     assert "Top 3 games" in html and 'data-game="2026_09_DAL_IND"' in html
@@ -254,11 +253,7 @@ def test_contradicted_and_chalk_avoid_labels_are_held_back_on_the_overview_and_t
     calls["versions"][0]["calls"] = held + calls["versions"][0]["calls"][2:]
     inp = _inp(tmp_path, calls=calls)
     from dfs import plays
-    from dfs import week_board as wb
 
-    qb = " ".join(week_views.overview_rows(inp, wb.board(inp))["QB"]["fades"])
-    assert ">AVOID cash<" not in qb and ">FADE GPP<" not in qb
-    assert qb.count(plays.HOLD_TEXT) == 3  # Alpha's two labels, Beta's AVOID
     html = week_views.model_section(inp)
     avoid = html[html.index('data-label="AVOID"') : html.index('data-label="FADE"')]
     assert "Costs -5.4" not in avoid and "Fading chalk" not in avoid
