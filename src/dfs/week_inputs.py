@@ -551,7 +551,7 @@ def gather(season: int, week: int, now: datetime, data_dir: Path | None = None) 
         cash_core=load_input("cash_core", season, week, d),
         stacks=load_input("stacks", season, week, d),
         stacks_retro=read_json(models / "model_cache" / "stacks_retro.json"),
-        late_swap=read_json(d / "cockpit" / "late_swap.json"),
+        late_swap=_since_week_began(read_json(d / "cockpit" / "late_swap.json"), season, week),
         du_line=read_json(models / "model_cache" / "du_line.json"),
         contest_plan=load_input("contest_plan", season, week, d),
         ledger=load_input("ledger", season, week, d),
@@ -624,6 +624,20 @@ def calls_record(data_dir: Path, report_dir: Path | None = None) -> dict | None:
 def _closed(name: str, season: int, week: int, data_dir: Path) -> dict | None:
     """A `week_review` input: saved under the week it closed, so last week's (this week's once it closes)."""
     return load_input(name, season, week, data_dir) or load_input(name, season, week - 1, data_dir)
+
+
+def _since_week_began(saved: dict | None, season: int, week: int) -> dict | None:
+    """A saved run (`saved_at`) unless it is from before this NFL week began (Tuesday, Eastern), then None:
+    Week 12's late swap is not "10 d ago" on Week 14's page (expert review, U9)."""
+    from zoneinfo import ZoneInfo
+
+    from dfs import nfl_calendar
+
+    at = parse_time((saved or {}).get("saved_at"))
+    if at is None:
+        return saved
+    day = at.astimezone(ZoneInfo("America/New_York")).date()
+    return saved if day >= nfl_calendar.week_start_date(week, season) else None
 
 
 def _salary_prev(data_dir: Path, season: int, week: int) -> dict:
