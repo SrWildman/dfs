@@ -235,7 +235,7 @@ def _role_rows(rows: list[wb.BoardRow], *roles: str) -> list[wb.BoardRow]:
 def _cell(items: list[str], empty: str = "") -> str:
     if not items:
         return f'<span class="dim">{e(empty)}</span>' if empty else ""
-    return "<br>".join(items)
+    return "".join(f'<div class="ovl">{x}</div>' for x in items)
 
 
 def overview_rows(inp, board: wb.Board) -> dict[str, dict[str, list[str]]]:
@@ -285,7 +285,7 @@ def overview_section(inp, board: wb.Board, panel: wb.PoolPanel) -> str:
     if board.empty:
         return (
             '<section class="card" id="overview-card"><div class="card-head"><h2>Overview</h2></div>'
-            '<p class="dim">No slate yet: run <code>dfs sync</code>.</p></section>'
+            '<p class="dim">No slate yet: say “sync”.</p></section>'
         )
     cells = overview_rows(inp, board)
     head = "".join(
@@ -404,11 +404,7 @@ def usage_section(inp) -> str:
     data = usage_data(inp)
     blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     if not data["players"]:
-        body = (
-            '<p class="dim">Not run yet: the usage view reads <code>data/current/usage_weeks.csv</code> and '
-            "<code>team_weeks.csv</code>, which a full <code>dfs sync</code> saves (not <code>--live</code>). "
-            'Say "sync".</p>'
-        )
+        body = '<p class="dim">No usage yet: a sync fills it (not the final sync). Say “sync”.</p>'
     else:
         body = (
             '<div class="uv-bar"><span class="seg" id="uv-pos"></span>'
@@ -509,7 +505,7 @@ def injury_teams(inp) -> dict[str, list[Listed]]:
 def injury_section(inp) -> str:
     teams = injury_teams(inp)
     if not inp.edge:
-        body = '<p class="dim">No slate yet: run <code>dfs sync</code>.</p>'
+        body = '<p class="dim">No slate yet: say “sync”.</p>'
     elif not teams:
         body = '<p class="dim">Nobody on the slate is listed OUT, Doubtful or Questionable.</p>'
     else:
@@ -751,7 +747,7 @@ def model_section(inp) -> str:
     by_pos = compared(inp.edge)
     record = getattr(inp, "calls_record", None)
     if not by_pos:
-        body = '<p class="dim">No projections yet: run <code>dfs sync</code>.</p>'
+        body = '<p class="dim">No projections yet: say “sync”.</p>'
     else:
         dis = []
         for pos in POSITIONS:
@@ -794,10 +790,7 @@ def model_section(inp) -> str:
             f"{caption(CALLS_HOW, ('calls', 'plays-summary.json', 'calls_history.csv'))}"
         )
     else:
-        calls_html = (
-            '<h3>The plays calls</h3><p class="dim">Not run yet: every <code>dfs sync</code> saves them '
-            "(or <code>dfs plays</code>).</p>"
-        )
+        calls_html = '<h3>The plays calls</h3><p class="dim">Not run yet: every sync saves them.</p>'
     return (
         '<section class="card" id="model-card"><div class="card-head"><h2>Our model against the sources</h2>'
         f"</div>{body}{calls_html}{_fade_signal(inp)}</section>"
@@ -1019,6 +1012,7 @@ button.cmp-add{font-size:11.5px;padding:2px 7px}
 table.ov th[scope],table.ov tbody th{font-size:14px;text-align:left;vertical-align:top}
 table.ov td{vertical-align:top;font-size:12.5px;line-height:1.6;min-width:150px}
 .ov-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-top:10px}
+.ovl+.ovl{margin-top:4px}
 .ov-games{margin:4px 0;padding-left:18px;font-size:13px;line-height:1.55}
 table.ov-pool td,table.ov-pool th{text-align:center;padding:2px 8px}
 .chip.shadow{background:var(--gpp-soft);color:var(--gpp)}

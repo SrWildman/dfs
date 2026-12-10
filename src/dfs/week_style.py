@@ -205,7 +205,7 @@ padding:2px 0}
 .pchip.psq{width:22px;height:22px;flex:none;border-radius:5px;border:1px dashed transparent;padding:0;margin:0 6px 0 0;
 font-size:11px;font-weight:600;line-height:20px;text-align:center;color:var(--ink-3);background:none;vertical-align:middle}
 .pchip.psq:not(.in){color:transparent;font-size:0}
-:is(p,.prose,h1,h2,h3,h4,.meta,small) .pchip.psq{width:16px;height:16px;line-height:14px;
+:is(p,.prose,.brief li,.ov-games li,h1,h2,h3,h4,.meta,small) .pchip.psq{width:16px;height:16px;line-height:14px;
 font-size:9px;margin-right:3px;vertical-align:1px}.nw{white-space:nowrap}
 .pchip.psq:not(.in)::after{content:"+";color:var(--ink-3);font-size:14px;font-weight:400;opacity:0}
 :is(tr,li,.prow,.who):hover>.pchip.psq:not(.in),:is(tr,li,.prow,.who):hover .pchip.psq:not(.in),
