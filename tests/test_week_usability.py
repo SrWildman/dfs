@@ -57,6 +57,23 @@ def test_the_stack_choice_sits_in_the_gpp_fold_not_in_the_decisions(tmp_path):
     stack = next(d for d in week_board.decisions(inp, {}, {}) if d.kind == "stack")
     block = week_top.stack_html(stack, True, inp.now, True)
     assert block.startswith('<div class="dec"') and 'data-key="stack"' in block and "?" not in block
+    # each button names its stack; a game's two saved stacks are one row, whose one button takes both
+    assert ">Alpha + Value</button>" in block and ">Beta + Fade</button>" in block and ">Both games<" in block
+    one = week_board.Decision(
+        "stack",
+        "stack",
+        None,
+        stack.options,
+        stacks=[
+            {"qb": "Qb Alpha", "mates": "Wr Value", "game": "DAL v IND"},
+            {"qb": "Qb Alpha", "mates": "Te Fade", "game": "DAL v IND"},
+        ],
+    )
+    html = week_top.stack_html(one, True, inp.now, True)
+    assert html.count('class="opt"') == 1 and 'data-opt="both">Alpha + Value + Fade</button>' in html
+    one.answer, one.undo = "both", True
+    html = week_top.stack_html(one, True, inp.now, True)
+    assert "Alpha + Value + Fade: steered on Max exposure" in html and "Undo" in html
     assert block in week_page.gpp_section(inp, block).body
     page = week_page.render(inp)
     gpp = page.index('id="stack-pick"')

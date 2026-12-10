@@ -56,7 +56,9 @@ def test_every_proof_row_column_has_a_word_and_a_line():
     words = proof.row_words(CARDS)
     assert set(words) == set(proof.ROW_HEADERS)
     for word in words.values():
-        assert word.cell and word.line
+        assert word.line and word.label in ("Proven", "Not proven", "")
+    assert [h for h, w in words.items() if not w.cell] == ["Flags"]  # a fact carries no label
+    assert [h for h, w in words.items() if w.proven] == ["CalPts", "vs Price", "ValAdj"]
     assert "weak at WR" in words["ValAdj"].cell and "weak at TE" in words["vs Price"].cell
     assert not words["Ceil"].proven
 

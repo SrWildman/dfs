@@ -475,11 +475,13 @@ def test_a_run_without_live_scores_says_so(full):
 
 def test_trust_is_shown_for_each_decision(full):
     page = week_page.render(full)
-    for chip in ("chip proven", "chip shadow", "chip untested"):
+    for chip in (">Proven</a>", ">Not proven</a>"):
         assert chip in page
+    for old in (">Shadow<", ">Untested<", ">Data<", "<b>Data.</b>", "<b>.</b>"):
+        assert old not in page, old  # three label words: Proven, Not proven, or none for a fact
     # the retro says "weak": information, not a rule
-    assert week_gpp.stacks_trust(full)[0] == week_page.SHADOW
-    assert week_gpp.stacks_trust(replace(full, stacks_retro=None))[0] == week_page.UNTESTED
+    assert week_gpp.stacks_trust(full)[0] == week_page.NOT_PROVEN
+    assert week_gpp.stacks_trust(replace(full, stacks_retro=None))[0] == week_page.NOT_PROVEN
 
 
 def test_the_contest_plan_says_not_built_until_plan_d_registers_the_command(tmp_path):

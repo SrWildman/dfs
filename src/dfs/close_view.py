@@ -28,7 +28,8 @@ DECIDED_N = 5
 HAD, CHOICE, VARIANCE = "you had him", "a choice", "variance"
 STREAK = 4  # a scorecard behind its baseline this many weeks running
 EDGE_WINDOW, EDGE_BAD = 4, 3  # edge at lock ON PAPER (projected) at or under zero in 3 of the last 4 weeks
-CALIBRATION_GAP = 0.10  # the cash chance shown runs this far above the cash rate
+CALIBRATION_GAP = 0.10  # the cash chance behind the cash word runs this far above the cash rate
+NOTHING = "Nothing. No trigger fired this week; most weeks, nothing."
 FUN_RUN = 3  # the fun line over his number this many weeks running
 
 
@@ -172,18 +173,162 @@ def one_thing(
             f"{EDGE_WINDOW} weeks (projected, not what happened): check the sources are fresh and the pool "
             "is not stale; do not add a model."
         )
-    if calibration_gap is not None and calibration_gap > CALIBRATION_GAP:
-        return (
-            f"The cash chance shown runs {calibration_gap * 100:.0f} points above the cash rate (the line is "
-            f"{CALIBRATION_GAP * 100:.0f}): read the band, not the number."
-        )
+    # only when its own scorecard says it is more than luck: a gap within noise changes nothing
+    if calibration_gap is not None and calibration_gap > CALIBRATION_GAP and _overstated(cards):
+        return CASH_WORD_HIGH
     if fun_per_week:
         run = list(fun_by_week)[-FUN_RUN:]
         if len(run) == FUN_RUN and all(x > fun_per_week for x in run):
             return (
                 f"The Fun line was over your ${fun_per_week:,.0f} {FUN_RUN} weeks running (information only)."
             )
-    return "Nothing. No trigger fired this week; most weeks, nothing."
+    return NOTHING
+
+
+CASH_WORD_HIGH = (
+    "Your cash builds have cashed less often than the tool's word for them says, by more than luck explains: "
+    "lean on the word less."
+)
+CALIBRATION_MODEL = "Cash % calibration"
+
+
+def _overstated(cards: Sequence[Mapping]) -> bool:
+    from dfs.scorecard import OVERSTATED
+
+    return any(c.get("model") == CALIBRATION_MODEL and c.get("status") == OVERSTATED for c in cards)
+
+
+def one_thing_text(c: Mapping | None) -> str:
+    """The saved `one_thing`, less the cash-chance headline an older close saved: the percentage it quotes is
+    no longer shown, and it fired on a gap its own scorecard called noise."""
+    saved = str((c or {}).get("one_thing") or NOTHING)
+    if saved.startswith("The cash chance shown runs"):
+        return CASH_WORD_HIGH if _overstated((c or {}).get("scorecards") or []) else NOTHING
+    return saved
+
+
+# -- cash and GPP, apart (expert review, item 7) -----------------------------------------------------------
+
+
+def kinds(
+    c: Mapping,
+    card: Mapping | None,
+    *,
+    default: Mapping | None = None,
+    entered: Sequence[Mapping] = (),
+    paper: Sequence[float] = (),
+) -> dict[str, dict | None]:
+    """`{"cash": ..., "gpp": ...}`: his lineups of each kind against the builds they came from, from the
+    process scorecard (`card`, the input `scorecard`; None when it is another week's). Cash: `lo` / `hi` (his
+    points), `build` (the build's points), `name` ("Default" when that build is `default`, the week's Default
+    cash lineup, else "the nearest build"), `paper` (his CalPts at lock, `paper`) and `build_paper` (the
+    Default's). GPP: `n`, `delta` (points his changes won or lost in all), `best`."""
+    mine = [o for o in (card or {}).get("overrides") or [] if (card or {}).get("week") == c.get("week")]
+    out: dict[str, dict | None] = {"cash": None, "gpp": None}
+    cash = [o for o in mine if o.get("kind") == "cash" and o.get("build_points") is not None]
+    if cash:
+        top = max(cash, key=lambda o: int(o.get("entries") or 0))
+        names = {_k(n) for n in (default or {}).get("names") or []}
+        built = _built(top, entered)
+        is_default = bool(names) and built == names
+        out["cash"] = {
+            "lo": min(float(o["points"]) for o in cash),
+            "hi": max(float(o["points"]) for o in cash),
+            "build": float(top["build_points"]),
+            "delta": sum(float(o["delta"]) for o in cash),
+            "n": len(cash),
+            "name": "Default" if is_default else "the nearest build",
+            "paper": [min(paper), max(paper)] if paper else None,
+            "build_paper": _f((default or {}).get("projection")) if is_default else None,
+        }
+    gpp = [o for o in mine if o.get("kind") == "gpp"]
+    if gpp:
+        out["gpp"] = {
+            "n": len(gpp),
+            "delta": sum(float(o["delta"]) for o in gpp if o.get("delta") is not None),
+            "best": max(float(o["points"]) for o in gpp),
+        }
+    return out
+
+
+def _k(name: object) -> str:
+    from dfs.player_join import normalize_name
+
+    return normalize_name(str(name))
+
+
+def _built(o: Mapping, entered: Sequence[Mapping]) -> set[str]:
+    """The nine of the build `o` was measured against: the entered lineup it is, less the players he put in,
+    plus the ones he took out. Empty when no entered lineup is it."""
+    into = {_k(x[0]) for x in o.get("into") or []}
+    gone = {_k(x[0]) for x in o.get("out") or []}
+    for lu in entered:
+        names = {_k(n) for n in lu.get("names") or []}
+        if into <= names and len(names - into) == int(o.get("shared") or 0):
+            return (names - into) | gone
+    return set()
+
+
+def cash_text(c: Mapping, k: Mapping | None) -> str:
+    """`Cash: you 101.3, Default 108.7; on paper 133.7 against 138.7.` then how it did."""
+    cash = c.get("cash")
+    bits = []
+    if k:
+        line = f"Cash: you {_pts(k['lo'], k['hi'])}, {k['name']} {k['build']:.1f}"
+        if k.get("paper") and k.get("build_paper") is not None:
+            line += f"; on paper {_pts(*k['paper'])} against {k['build_paper']:.1f}"
+        bits.append(line + ".")
+    elif cash:
+        bits.append(f"Cash: you {_pts(cash['points_lo'], cash['points_hi'])}.")
+    if not cash:
+        none = NO_DOUBLE_UPS if no_double_ups(c) else "No double-up standings for this week, so no line"
+        return " ".join([*bits, ("" if bits else "Cash: ") + none + "."])
+    n = cash["entered"]
+    did = f"{cash['cashed']} of {n} double-up{'s' if n != 1 else ''} cashed"
+    if cash.get("line_lo") is not None:
+        did += (
+            f" (line{'s' if abs(cash['line_hi'] - cash['line_lo']) >= 0.05 else ''} "
+            f"{_pts(cash['line_lo'], cash['line_hi'])})"
+        )
+    bits.append(f"{did}, ahead of {cash['pct_median'] * 100:.0f}% of the field.")
+    du = int(c.get("du_entered") or 0)
+    if du > n:
+        bits.append(f"{n} of {du} double-ups have standings.")
+    return " ".join(bits)
+
+
+def gpp_text(c: Mapping, k: Mapping | None) -> str:
+    """`GPP: 8 lineups, best 156.4; your changes +6.3 points in all against the builds.`; "" without one."""
+    if not k:
+        return ""
+    n = k["n"]
+    changed = f"{k['delta']:+.1f}".replace("-", "\u2212")
+    return (
+        f"GPP: {n} lineup{'s' if n != 1 else ''}, best {k['best']:.1f}; your changes {changed} points in all "
+        "against the nearest builds."
+    )
+
+
+def net_text(c: Mapping) -> str:
+    net = c.get("net")
+    return "" if net is None else f"The week: {_money(float(net))}, every contest."
+
+
+def paper_cash(path, season: int, week: int) -> list[float]:  # noqa: ANN001 - Path
+    """His double-up lineups' CalPts at lock (`data/contests/edge_at_lock.csv`); [] when there is none."""
+    import csv
+
+    if not path.exists():
+        return []
+    with path.open(newline="") as f:
+        return [
+            x
+            for r in csv.DictReader(f)
+            if str(r.get("format")) == DOUBLE_UP
+            and str(r.get("season")) == str(season)
+            and str(r.get("week")) == str(week)
+            and (x := _f(r.get("proj_calpts"))) is not None
+        ]
 
 
 def payload(

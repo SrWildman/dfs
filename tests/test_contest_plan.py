@@ -203,7 +203,7 @@ def test_the_page_payload_carries_the_tiers():
     payload = cp.week_page_payload(_tier_log(), None, season=2026, week=8, cfg=CFG, budget=100.0)
     tiers = payload["tiers"]
     assert tiers["plan"] == {"A": 60.0, "B": 30.0, "C": 10.0, "showdown": 5.0, "big_multi": 10.0}
-    assert tiers["spent"]["B"] == 15.0 and tiers["line"].startswith("A $13 of $60")
+    assert tiers["spent"]["B"] == 15.0 and tiers["line"].startswith("A $13, B $15")
     assert (
         cp.week_page_payload(_tier_log(), None, season=2026, week=8, cfg=CFG, budget=None)["tiers"]["plan"]
         is None

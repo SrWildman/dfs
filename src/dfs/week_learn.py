@@ -17,9 +17,8 @@ from dfs import scorecard as sc
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import (
     DATA,
+    NOT_PROVEN,
     PROVEN,
-    SHADOW,
-    UNTESTED,
     Section,
     add_button,
     bullets,
@@ -44,7 +43,7 @@ TRUST: dict[str, tuple[str, str]] = {
     "exposure": (
         DATA,
         "Your entries against ownership: the actual %Drafted after the close, our GppOwn estimate (not "
-        "proven better than TFFB) before it.",
+        "proven) before it.",
     ),
     "numbers": (
         DATA,
@@ -346,9 +345,9 @@ def numbers_section(inp: WeekInputs) -> Section:
             ran=False,
         )
     body = [
-        '<p class="note">Every trust chip on this page links here. <b>Proven</b>: beat its baseline in Model '
-        "Check. <b>Shadow</b>: scored, no verdict yet. <b>Untested</b>: not scored against results. "
-        "<b>Data</b>: a feed or arithmetic, not a prediction.</p>"
+        '<p class="note">Every label on this page links here. <b>Proven</b>: ahead of its baseline by '
+        f"{sc.BAR_SE:g} standard errors, counting by week. <b>Not proven</b>: anything less, or not scored "
+        "yet. No label: a fact (a feed, your own money, what happened).</p>"
     ]
     proj = p.get("projection") or []
     body.append(
@@ -385,7 +384,7 @@ def numbers_section(inp: WeekInputs) -> Section:
     cash = p.get("cash") or {}
     body.append(
         "<h4>Cash % shown against the cash rate "
-        f"{chip_html(SHADOW, 'The simulator behind Cash %: shown against what happened.')}</h4>"
+        f"{chip_html(NOT_PROVEN, 'The simulator behind Cash %: shown against what happened.')}</h4>"
     )
     if cash.get("all"):
         a = cash["all"]
@@ -402,7 +401,7 @@ def numbers_section(inp: WeekInputs) -> Section:
             )
         )
         gap = a["shown"] - a["cashed"]
-        if abs(gap) >= 0.1:
+        if _past_luck(a):
             body.append(
                 f'<p class="flag bad"><b>Cash % ran {abs(gap) * 100:.0f} points '
                 f"{'high' if gap > 0 else 'low'}: "
@@ -427,7 +426,8 @@ def numbers_section(inp: WeekInputs) -> Section:
                 e(pct(r["hit"])),
                 "-" if r["vs_cal"] is None else f"{r['vs_cal']:+.1f}",
                 chip_html(
-                    r["trust"], "FADE↓ is Proven in Model Check; the others are scored, no verdict yet."
+                    nums.signal_trust(r["signal"]),
+                    f"Scored by Model Check every week; a Proven needs {sc.BAR_SE:g} standard errors.",
                 ),
             ]
             for r in sig
@@ -455,7 +455,13 @@ def numbers_line(inp: WeekInputs) -> tuple[str, bool]:
     if not p:
         return "not run yet", False
     a = (p.get("cash") or {}).get("all")
-    return nums.headline(p) or "no scores yet", bool(a and a["shown"] - a["cashed"] >= 0.1)
+    return nums.headline(p) or "no scores yet", bool(a and _past_luck(a))
+
+
+def _past_luck(a: dict) -> bool:
+    """Whether the cash chance's gap to the cash rate is past the bar, not just wide on a few builds."""
+    se = max((p * (1 - p) / a["n"]) ** 0.5 for p in (a["shown"], a["cashed"]))
+    return abs(a["shown"] - a["cashed"]) >= max(0.1, sc.BAR_SE * se)
 
 
 # -- 10. salary watch
@@ -547,7 +553,6 @@ def salary_line(inp: WeekInputs, log: dict[str, list[dict]]) -> tuple[str, bool]
 
 
 __all__ = [
-    "UNTESTED",
     "exposure_section",
     "field_review_section",
     "numbers_section",
@@ -560,7 +565,7 @@ __all__ = [
 
 CLOSE_ID = "close-card"
 TOO_FEW_WEEKS = 12  # under this, "you against the build" says it is too few weeks to call
-STATUS_CLASS = {sc.PROVEN: "ok", sc.NOT_PROVEN: "", sc.OVERSTATED: "warn", sc.NEW: "new"}
+STATUS_CLASS = {sc.PROVEN: "ok"}
 TAG_CLASS = {"you had him": "had", "a choice": "choice", "variance": "variance"}
 REASON_LABELS = {
     "projection": "Projection",
@@ -652,7 +657,7 @@ def close_tiles(c: dict) -> list[tuple[str, str, str, str]]:
             "Calibration gap",
             _signed(None if gap is None else gap * 100, 1, " pts"),
             f"cash chance shown minus cashed; {cal.get('season', '')}",
-            "warn" if gap is not None and gap > 0.10 else "",
+            "warn" if cal.get("status") == sc.OVERSTATED else "",
         )
     )
     pctl = c.get("percentile") or {}

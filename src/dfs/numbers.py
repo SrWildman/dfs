@@ -8,8 +8,8 @@
   (`data/contests/cash_shown.csv`, one row per build, written at the close by `week_review`). Per week and
   overall: the average shown against the share that cashed.
 - **Each signal's record**: Model Check's signal table (`results/signal_table_<season>.csv`): times fired,
-  hit rate against CalPts, and its trust chip (FADE↓ Proven, every other signal Shadow: scored, not yet a
-  verdict), a thin sample said.
+  hit rate against CalPts, and its label (Not proven for all of them: none is past the bar), a thin sample
+  said.
 
 Pure except the two readers.
 """
@@ -21,8 +21,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from dfs import proof
+
 CASH_COLUMNS = ["season", "week", "label", "shown", "points", "line", "cashed"]
-PROVEN_SIGNALS = ("FADE↓",)
+# Signals past the 3 standard-error bar (`scorecard.BAR_SE`): none. FADE↓ is the closest, at 2.8 (65 plays,
+# 2.2 points under CalPts, Weeks 1-13).
+PROVEN_SIGNALS: tuple[str, ...] = ()
 BASELINE_PREFIX = "Unflagged "
 
 
@@ -107,6 +111,11 @@ def cash_calibration(rows: list[dict]) -> dict:
     }
 
 
+def signal_trust(signal: str) -> str:
+    """A signal's label word. Read at the page, so an input saved under an older bar shows today's."""
+    return proof.PROVEN if signal.startswith(PROVEN_SIGNALS) else proof.NOT_PROVEN
+
+
 def signal_rows(table: list[dict]) -> list[dict]:
     out = []
     for r in table:
@@ -122,10 +131,10 @@ def signal_rows(table: list[dict]) -> list[dict]:
                 "hit": None if hit in (None, "") else float(hit),
                 "vs_cal": None if r.get("VsCal") in (None, "") else float(r["VsCal"]),
                 "thin": str(r.get("Thin", "")).lower() == "true",
-                "trust": "Proven" if name.startswith(PROVEN_SIGNALS) else "Shadow",
+                "trust": signal_trust(name),
             }
         )
-    return sorted(out, key=lambda r: (r["trust"] != "Proven", -r["n"], r["signal"]))
+    return sorted(out, key=lambda r: (r["trust"] != proof.PROVEN, -r["n"], r["signal"]))
 
 
 def payload(scored: pd.DataFrame | None, cash_rows: list[dict], signal_table: list[dict]) -> dict:
@@ -144,11 +153,6 @@ def headline(p: dict | None) -> str:
     if proj:
         better = sum(r["calpts"] < r["tffb"] for r in proj)
         bits.append(f"CalPts beat TFFB's error in {better} of {len(proj)} weeks")
-    cash = (p.get("cash") or {}).get("all")
-    if cash:
-        bits.append(
-            f"Cash % shown {cash['shown'] * 100:.0f}% vs {cash['cashed'] * 100:.0f}% cashed (n={cash['n']})"
-        )
     sig = p.get("signals") or []
     if sig:
         bits.append(f"{len(sig)} signals scored")

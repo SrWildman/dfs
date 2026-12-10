@@ -279,7 +279,7 @@ def stage_scorecards(season: int, week: int) -> list[StageResult]:
                 ship_bar=(
                     f"Proven = ahead of its simple baseline by {scorecard.BAR_SE:g} SE, weeks as the "
                     f"unit; New under {scorecard.MIN_WEEKS} weeks; Overstated (calibration) = the cash "
-                    "chance shown above the cash rate by 2 SE"
+                    "chance shown above the cash rate by as many"
                 ),
                 headline=[
                     f"This week: {card['week']}.",

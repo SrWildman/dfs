@@ -312,7 +312,9 @@ def season_line_from_csv(path: Path, season: int) -> str:
 
 PROVEN, NOT_PROVEN, OVERSTATED, NEW = "Proven", "Not proven", "Overstated", "New"
 MIN_WEEKS = 3  # fewer weeks than this: New
-BAR_SE = 2.0  # the registry's bar for one variant: above zero at 2 SE by week
+# "Proven" needs this many standard errors, by week (expert review, item 18: some 53 things are scored every
+# week, and at 2 about two of them would read Proven by luck). A label only: nothing turns a model on or off.
+BAR_SE = 3.0
 
 
 def _mean_se(xs: list[float]) -> tuple[float | None, float | None]:
@@ -402,13 +404,29 @@ def ownership_card(scores: list[dict], week: int) -> dict:
     }
 
 
+STATUS_WHY = {
+    NEW: f"Under {MIN_WEEKS} weeks: too few to call.",
+    OVERSTATED: "It shows more than it cashes.",
+}
+
+
+def status_words(status: str) -> tuple[str, str]:
+    """(the label a card's status shows as, the hover that says why it is not Proven, when there is one)."""
+    from dfs import proof
+
+    why = STATUS_WHY.get(status, "")
+    if status.startswith(WITHIN_NOISE):
+        why = "Too few builds to tell."
+    return proof.label(status), why
+
+
 DETECT_GAP = 0.05  # the calibration card says Proven only once it could see a 5-point gap (December batch A)
 WITHIN_NOISE = "Within noise"
 
 
 def detect_n(cashed: float, gap: float = DETECT_GAP) -> int:
     """The builds needed before a `gap` (in share) would stand out at `BAR_SE` binomial standard errors at
-    this cash rate: `BAR_SE * sqrt(c (1 - c) / n) <= gap`. About 400 at a 50% cash rate."""
+    this cash rate: `BAR_SE * sqrt(c (1 - c) / n) <= gap`. About 900 at a 50% cash rate."""
     c = min(max(cashed, 0.05), 0.95)
     return math.ceil(c * (1 - c) * (BAR_SE / gap) ** 2)
 

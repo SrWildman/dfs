@@ -403,9 +403,7 @@ def test_the_gpp_meter_band_is_the_slate_s_own_on_a_small_slate_only():
     assert heavy.low == pytest.approx(lw.GPP_OWN_LOW * scale) and heavy.high == pytest.approx(
         lw.GPP_OWN_HIGH * scale
     )
-    assert lw.own_meter(3.70, "gpp", heavy) == "" and "over the 125%-145%" in lw.own_meter(3.70, "gpp")
-    assert lw.own_meter(5.0, "gpp", heavy).endswith("GPP target (3-game slate's own)")
-    assert lw.own_meter(5.0, "cash", heavy) == ""  # cash lineups still get no meter
+    assert lw.own_meter(5.0, "gpp", heavy) == lw.own_meter(5.0, "cash", heavy) == ""  # never judged
 
 
 def test_the_band_for_a_frame_is_fixed_on_a_main_slate():

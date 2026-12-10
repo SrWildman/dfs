@@ -14,7 +14,7 @@ import html
 import json
 import re
 
-from dfs import proof, week_charts, week_explorer, week_likes, week_plays, week_shade, week_today
+from dfs import proof, week_charts, week_explorer, week_gpp, week_likes, week_plays, week_shade, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import caption, chip_html, how_html
@@ -340,8 +340,36 @@ def decision_text(d: wb.Decision, now) -> str:
 
 
 def stack_html(d: wb.Decision, live: bool, now, rules_read: bool) -> str:
-    """The two top stacks inside the GPP fold, as information with its optional buttons (usability audit, fix
-    10: stacks are untested, so it is not one of the week's decisions). `.dec` keeps the page's handlers."""
+    """The top stacks inside the GPP fold, one row a game, as information with its optional buttons (usability
+    audit, fix 10: stacks are not proven, so it is not one of the week's decisions). A button names its stack
+    ("Goff + St. Brown"); two saved stacks of one game are one row, and its button takes both. `.dec` keeps
+    the page's handlers."""
+    games = _stack_games(d.stacks)
+    rows = "".join(
+        f'<div><b>{e(week_gpp.stack_label(names))}</b> <span class="meta">{e(game)}</span></div>'
+        for game, names, _ in games
+    )
+    if d.answer:
+        picked = next((week_gpp.stack_label(n) for _, n, key in games if key == d.answer), "Both games")
+        undo = f' <button type="button" class="undo" data-key="{e(d.key)}">Undo</button>' if live else ""
+        controls = (
+            f'<span class="answer" data-key="{e(d.key)}">{e(picked)}: steered on Max exposure (GPP builds)'
+            f"</span>{undo if d.undo else ''}"
+        )
+    else:
+        options = [(key, week_gpp.stack_label(names)) for _, names, key in games]
+        if len(games) > 1:
+            options.append(("both", "Both games"))
+        controls = "".join(
+            f'<button type="button" class="opt" data-key="{e(d.key)}" data-opt="{e(key)}">{e(label)}</button>'
+            if live
+            else f'<button type="button" disabled>{e(label)}</button>'
+            for key, label in options
+        )
+        if not live:
+            controls += (
+                ' <span class="note">say ' + " or ".join(say(x) for x in d.say.split(" / ")) + "</span>"
+            )
     foot = (
         '<p class="note">A button writes <code>more Name</code> on Max exposure (GPP builds only) and adds the QB '
         "and mates to your pool as GPP; Undo takes back both.</p>"
@@ -350,7 +378,19 @@ def stack_html(d: wb.Decision, live: bool, now, rules_read: bool) -> str:
     )
     if live and not rules_read:
         foot += '<p class="warn">The rules box could not be read, so a choice already made is not shown.</p>'
-    return f'<div class="dec" id="stack-pick"><ul>{_decision_item(d, live, now, None)}</ul>{foot}</div>'
+    return (
+        f'<div class="dec" id="stack-pick"><ul><li class="{"answered" if d.answer else ""}" '
+        f'data-key="{e(d.key)}"><div><p>Steer the GPP builds toward a stack, if you want to:</p>{rows}</div>'
+        f'<div class="opts">{controls}</div></li></ul>{foot}</div>'
+    )
+
+
+def _stack_games(stacks: list[dict]) -> list[tuple[str, list[str], str]]:
+    """The decision's stacks as one row a game: (game, the names, the button's option: a, b or both)."""
+    named = [(str(s.get("game") or ""), wb.stack_names(s)) for s in stacks]
+    if len(named) == 2 and named[0][0] == named[1][0] and named[0][1][:1] == named[1][1][:1]:
+        return [(named[0][0], list(dict.fromkeys([*named[0][1], *named[1][1]])), "both")]
+    return [(game, names, key) for (game, names), key in zip(named, ("a", "b"), strict=False)]
 
 
 def _decision_item(d: wb.Decision, live: bool, now, pool_by_id: dict[str, str] | None) -> str:

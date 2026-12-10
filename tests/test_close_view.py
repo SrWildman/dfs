@@ -159,7 +159,7 @@ def test_money_is_the_net_by_group():
 # -- the scorecards ----------
 
 
-def test_a_scorecard_is_new_under_three_weeks_and_proven_two_se_ahead():
+def test_a_scorecard_is_new_under_three_weeks_and_proven_three_se_ahead():
     two = [{"week": 8, "calpts": 4.5, "tffb": 5.0}, {"week": 9, "calpts": 4.6, "tffb": 5.0}]
     assert scorecard.projection_card(two, 9)["status"] == scorecard.NEW
     steady = [{"week": w, "calpts": 4.5, "tffb": 5.0 + 0.01 * w} for w in range(4, 10)]
@@ -168,6 +168,17 @@ def test_a_scorecard_is_new_under_three_weeks_and_proven_two_se_ahead():
     assert card["week"] == "MAE 4.50 vs 5.09" and "better 6 of 6" in card["baseline"]
     noisy = [{"week": w, "calpts": 5.0, "tffb": 5.0 + (0.5 if w % 2 else -0.5)} for w in range(4, 10)]
     assert scorecard.projection_card(noisy, 9)["status"] == scorecard.NOT_PROVEN
+    # 2.5 standard errors was Proven until expert review item 18: 3 now
+    two_and_a_half = [1.0 + d for d in (-0.98, 0.98, -0.98, 0.98, -0.98, 0.98)]
+    m, se = scorecard._mean_se(two_and_a_half)
+    assert 2 < m / se < 3 and scorecard._status(two_and_a_half) == scorecard.NOT_PROVEN
+
+
+def test_the_page_shows_only_the_three_label_words():
+    for status in (scorecard.NEW, scorecard.OVERSTATED, scorecard.NOT_PROVEN, "Within noise (n=33)"):
+        assert scorecard.status_words(status)[0] == "Not proven"
+    assert scorecard.status_words(scorecard.PROVEN) == ("Proven", "")
+    assert "Under 3 weeks" in scorecard.status_words(scorecard.NEW)[1]
 
 
 def test_ownership_takes_the_weaker_format_and_each_against_its_own_baseline():
@@ -186,7 +197,7 @@ def test_ownership_takes_the_weaker_format_and_each_against_its_own_baseline():
     assert scorecard.ownership_card(rows, 9)["status"] == scorecard.NOT_PROVEN
 
 
-def test_calibration_is_overstated_when_the_shown_chance_runs_two_se_high():
+def test_calibration_is_overstated_when_the_shown_chance_runs_three_se_high():
     rows = [{"week": w, "shown": 0.75, "cashed": str(i % 4 == 0)} for w in (7, 8, 9) for i in range(12)]
     card = scorecard.calibration_card(rows, 9)
     assert card["status"] == scorecard.OVERSTATED and card["gap"] == pytest.approx(0.75 - 9 / 36, abs=1e-4)
@@ -195,12 +206,12 @@ def test_calibration_is_overstated_when_the_shown_chance_runs_two_se_high():
 
 def test_calibration_says_within_noise_until_it_could_see_a_five_point_gap():
     """December batch A item 4: 36 fair builds are not proof; "Proven" waits until a 5-point gap would stand
-    out at 2 SE (400 builds at a 50% cash rate). Overstated is unchanged."""
-    assert scorecard.detect_n(0.5) == 400 and scorecard.detect_n(0.42) == 390
+    out at 3 SE (900 builds at a 50% cash rate). Overstated is unchanged."""
+    assert scorecard.detect_n(0.5) == 900 and scorecard.detect_n(0.42) == 877
     fair = [{"week": w, "shown": 0.5, "cashed": str(i % 2 == 0)} for w in (7, 8, 9) for i in range(12)]
     assert scorecard.calibration_card(fair, 9)["status"] == "Within noise (n=36)"
-    many = [{"week": w, "shown": 0.5, "cashed": str(i % 2 == 0)} for w in range(1, 10) for i in range(45)]
-    assert scorecard.calibration_card(many, 9)["status"] == scorecard.PROVEN  # 405 builds
+    many = [{"week": w, "shown": 0.5, "cashed": str(i % 2 == 0)} for w in range(1, 10) for i in range(101)]
+    assert scorecard.calibration_card(many, 9)["status"] == scorecard.PROVEN  # 909 builds
 
 
 def test_the_four_cards_in_order():
@@ -249,7 +260,7 @@ def one(**over):
         "fun_by_week": [10.0] * 4,
         "fun_per_week": 20.0,
     } | over
-    return close_view.one_thing([], **args)
+    return close_view.one_thing(args.pop("cards", []), **args)
 
 
 def test_most_weeks_the_one_thing_is_nothing_and_each_trigger_fires_alone():
@@ -259,7 +270,11 @@ def test_most_weeks_the_one_thing_is_nothing_and_each_trigger_fires_alone():
     assert "cash ownership has trailed the double-up curve" in one(ownership_gains={"cash": [-0.01] * 4})
     said = one(edge_by_week=[5, 0, -1, 2, -3])
     assert "Edge at lock, on paper, was at or under zero in 3 of the last 4" in said and "projected" in said
-    assert "17 points above the cash rate" in one(calibration_gap=0.17)
+    # the cash word fires only past its own scorecard's bar, and quotes no retired percentage
+    assert one(calibration_gap=0.17).startswith("Nothing.")
+    over = [{"model": close_view.CALIBRATION_MODEL, "status": scorecard.OVERSTATED}]
+    said = one(calibration_gap=0.17, cards=over)
+    assert "by more than luck" in said and "%" not in said and "points above" not in said
     assert "Fun line was over your $20 3 weeks" in one(fun_by_week=[5, 25, 30, 21])
 
 
@@ -274,7 +289,7 @@ def close_block(page):
 def test_the_close_view_shows_the_closed_week_on_one_screen(tmp_path):
     page = render(inputs(tmp_path, slate_rows(), now=TUE, close=close_input()))
     text = re.sub(r"\s+", " ", page_text(close_block(page)))
-    assert "133.0 pts against double-up lines of 132.6-135.1" in text and "3 of 6" in text and "-$48" in text
+    assert "Cash: you 133.0. 3 of 6 double-ups cashed (lines 132.6-135.1)" in text and "-$48" in text
     assert "What decided it" in text and "a choice" in text and "58%" in text
     assert "You against the nearest build" in text and "+48.9 pts" in text and "too few to call" in text
     for model in (

@@ -200,8 +200,8 @@ def test_signals_leave_out_baselines_and_unfired_and_carry_their_chip():
         {"Signal": "Never", "n": "0", "HitCal": "", "VsCal": "", "Thin": "False"},
     ]
     rows = numbers.signal_rows(table)
-    assert [r["signal"] for r in rows] == ["FADE↓", "USAGE↑", "Props ▼"]
-    assert rows[0]["trust"] == "Proven" and rows[1]["trust"] == "Shadow" and rows[2]["thin"]
+    assert [r["signal"] for r in rows] == ["USAGE↑", "FADE↓", "Props ▼"]
+    assert {r["trust"] for r in rows} == {"Not proven"} and rows[2]["thin"]  # none past 3 SE
 
 
 def test_the_cash_file_replaces_a_rerun_week(tmp_path):

@@ -27,8 +27,7 @@ from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import (
     BUILD_BUTTON,
     CAP_ASOF,
-    SHADOW,
-    UNTESTED,
+    NOT_PROVEN,
     Section,
     builds_of,
     chip_html,
@@ -373,11 +372,30 @@ def stacks_trust(inp: WeekInputs) -> tuple[str, str]:
     if verdict in ("tested", "weak"):
         zt = f"z {z:.2f}" if z is not None else ""
         return (
-            SHADOW,
-            f"The retro rates the leverage signal {verdict} ({zt}); the audit calls it weak but real: "
-            "information, not a rule.",
+            NOT_PROVEN,
+            f"Tested on past standings, the leverage signal is {verdict} ({zt}): information, not a rule.",
         )
-    return UNTESTED, "The stacks retro has not rated the leverage signal yet."
+    return NOT_PROVEN, "Tested on past standings: no better than stacks picked at random."
+
+
+def one_per_game(rows: list[dict] | None) -> list[dict]:
+    """The saved stacks with one a game, in their saved order: a game's best version with two pass catchers,
+    else its best."""
+    games: dict[str, list[dict]] = {}
+    for r in rows or []:
+        games.setdefault(str(r.get("game") or ""), []).append(r)
+
+    def rank(r: dict) -> tuple:
+        return (str(r.get("mates") or "").count(",") >= 1, num(r.get("lift")) or 0.0)
+
+    return [max(versions, key=rank) for versions in games.values()]
+
+
+def stack_label(names: list[str]) -> str:
+    """`Goff + St. Brown`: a stack's players by last name, the quarterback first."""
+    from dfs.week_board import short_name
+
+    return " + ".join(short_name(n) for n in names if n)
 
 
 def builds_html(inp: WeekInputs, stack_pick: str) -> tuple[str, int]:
@@ -426,14 +444,14 @@ def builds_html(inp: WeekInputs, stack_pick: str) -> tuple[str, int]:
                 e(f"{r['lift']:.1f}x") if num(r.get("lift")) is not None else "-",
                 e(pct(num(r.get("lev")), 1)) if r.get("lev") is not None else "-",
             ]
-            for r in stacks["rows"]
+            for r in one_per_game(stacks["rows"])
         ]
         body.append(
             table(
                 ["QB", "Teammates", "Game", "Top 1%", "Lift", "Lev"],
                 rows,
-                how="The Stacks tab's top rows: each stack's simulated top-1% rate against how much of the "
-                "field plays it.",
+                how="The Stacks tab's top rows, one a game: each stack's simulated top-1% rate against how "
+                "much of the field plays it.",
             )
         )
         body.append(note(why))

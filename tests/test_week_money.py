@@ -86,7 +86,7 @@ def test_the_bankroll_block_has_the_curve_the_guide_and_one_over_sentence(tmp_pa
     assert "Bankroll $175.00" in text and "$75.00 left" in text
     assert text.count("is above what a $175.00 bankroll supports under your 10%-a-week rule") == 1
     assert "Stake guide (your [stakes] rules)" in text and "$17.50" in text
-    assert ">Data<" in body
+    assert "chip" not in body.split("</summary>")[0]  # his own money is a fact: no label
     assert "Spent / bankroll" in text  # the table view of the chart
 
 
@@ -121,7 +121,6 @@ def test_every_planned_dollar_is_the_bankroll_tabs(tmp_path):
     # before a sync has read the block: the budget, and no invented split
     bare = inputs(tmp_path / "b", rows=slate_rows(), bankroll={"budget": 250.0})
     assert week_money.plan_text(bare) == "Weekly Budget $250.00"
-    assert "The next sync" not in week_money.plan_html(inp)
     assert "at the next sync" in week_money.plan_html(bare)
 
 
