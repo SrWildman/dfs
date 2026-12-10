@@ -452,7 +452,7 @@ def test_the_run_panel_is_the_weekly_buttons_curated_forms_and_recent_runs(page)
     assert first.locator("a", has_text="output").count() == 0  # Removal F7: no job-output viewer
 
 
-def test_every_name_carries_the_pool_chip_and_a_missing_player_is_one_click_away(page, served):
+def test_every_name_carries_the_pool_chip_and_the_data_likes_add_with_it(page, served):
     """Plan O item 2: every resolved `a.pl` outside a row that already has the control gets a chip with his
     pool value; the chip opens Cash / GPP / Both / none, which writes the same cell; "+ Cash" / "+ GPP" adds a
     player listed as missing from the pool in one click."""
@@ -481,18 +481,8 @@ def test_every_name_carries_the_pool_chip_and_a_missing_player_is_one_click_away
     until(page, f"document.querySelector('.pchip[data-id=\"{pid}\"]').dataset.pool === 'GPP'")
     page.keyboard.press("Escape")
     assert page.locator("#pool-pop").count() == 0
-    add = page.locator("button.addpool:visible").first
-    assert add.count(), "the fixture lists a player the data likes who is not in the pool"
-    aid, kind = add.get_attribute("data-id"), add.get_attribute("data-v")
-    aname = page.evaluate(f"window.dfsPool.name({aid!r})")
-    # what the add gives, by the page's own rule (GPP + Cash = Both), from the last read-back
-    want = page.evaluate(f"window.dfsPool.addKind(window.dfsPool.get({aid!r}), {kind!r})")
-    page.locator(f'button.addpool[data-id="{aid}"]').first.click()
-    read_back(page, aid, want)
-    assert served.pool(aname) == want
-    # hidden at once, then gone: the refreshed section no longer lists him as missing
-    gone = f"(b => !b || b.hidden)(document.querySelector('button.addpool[data-id=\"{aid}\"]'))"
-    until(page, gone)
+    # the data likes list adds with the same square: no buttons of its own (expert review, D5)
+    assert page.locator("#likes .pchip.psq").count() and page.locator("#likes button.addpool").count() == 0
 
 
 def read_back(pg, pid: str, value: str):
@@ -898,7 +888,7 @@ def test_the_stale_notice_is_one_line_at_both_widths_with_the_rest_behind_a_clic
         pg.goto(served.url)
         until(pg, "!!window.dfsViews")
         summary = pg.locator("#stale-note summary")
-        assert "dfs sync" in summary.inner_text() and "+2 more" in summary.inner_text()
+        assert "say “sync”" in summary.inner_text() and "+2 more" in summary.inner_text()
         box = summary.bounding_box()
         line = pg.evaluate(
             "parseFloat(getComputedStyle(document.querySelector('#stale-note summary')).lineHeight)"
@@ -968,9 +958,9 @@ def test_the_drop_zone_s_record_says_it_is_running_then_what_it_recorded(browser
 
 def test_a_form_opened_from_another_view_shows_the_run_view(page):
     """December batch item 3: the run form lives on More › Run a command; a form opened from a day view
-    (This week's Close, a drop's Close the week) switches to that view, so it is never filled in out of
+    (the status line's Close, a drop's Close the week) switches to that view, so it is never filled in out of
     sight."""
-    page.goto(page.url.split("#")[0] + "#build")
+    page.goto(page.url.split("#")[0] + "#close")
     until(page, "!!(window.dfsPool && window.dfsLive)")
     page.locator('#status-close button.runbtn[data-form="1"]').first.click()
     # `dfsViews.show` sets the hash at once; the view switches in the hashchange handler, a task later: wait
@@ -988,7 +978,7 @@ def test_a_form_clicked_before_the_command_list_lands_opens_when_it_does(page, s
     pg.on("pageerror", lambda e: errors.append(str(e)))
     held: list = []
     pg.route("**/api/commands*", lambda route: held.append(route))
-    pg.goto(served.url + "#build")
+    pg.goto(served.url + "#close")
     until(pg, "!!(window.dfsPool && window.dfsLive)")
     until(pg, "!!document.querySelector('#status-close button.runbtn[data-form=\"1\"]')")
     assert held, "the command list was not requested"
