@@ -318,7 +318,7 @@ def test_every_section_says_not_run_yet_on_an_empty_data_dir(tmp_path):
     page = week_page.render(inp, registered=set(commands_doc.all_commands()))
     for section_id in SECTION_IDS:
         assert f'id="{section_id}"' in page
-    assert 'id="progress"' in page and 'id="brief"' in page and 'id="tools"' in page
+    assert 'id="day-line"' in page and 'id="brief"' in page and 'id="tools"' in page
     assert page.count("Not run yet") >= len(SECTION_IDS)
     assert "Nothing is synced" in page  # the stale line says so too
     assert 'id="board"' in page and 'id="explorer-card"' in page  # both say "Not run yet"
@@ -532,7 +532,7 @@ def test_every_phrase_on_the_page_is_one_claude_code_knows_and_every_command_exi
                 assert spec.phrase is None  # D's commands get phrases in docs/SHORTCUTS.md when they land
 
 
-def test_the_progress_strip_and_the_next_step_come_from_the_real_state(full):
+def test_each_day_has_its_status_line_and_the_page_one_day_line(full):
     page = html.unescape(week_page.render(full, registered=set(commands_doc.all_commands())))
     # the design pass: each day has its own status line of five facts (Sam's answer 4, 2026-11-17)
     for day, labels in (
@@ -542,10 +542,9 @@ def test_the_progress_strip_and_the_next_step_come_from_the_real_state(full):
     ):
         line = re.search(rf'<section class="sline" id="status-{day}".*?</section>', page, re.S).group(0)
         assert re.findall(r'<div class="l">([^<]+)</div>', line) == labels, day
-    # the six steps sit in "This week" on the side, exactly one of them next
-    steps = re.search(r'<section class="card sec" id="progress".*?</section>', page, re.S).group(0)
-    assert steps.count("<li class=") == 6 and steps.count('<li class="next"') == 1
-    assert 'Say <code class="say">"' in page.split('id="brief"')[1].split("</section>")[0]
+    # the day's one line in place of both step lists (expert review, item 2), and no "next" in the brief
+    assert page.count('id="day-line"') == 1 and 'id="progress"' not in page
+    assert "Next:" not in page.split('id="brief"')[1].split("</section>")[0]
 
 
 def test_stale_items():
@@ -560,26 +559,18 @@ def test_stale_items():
     items = week_today.stale_items(
         now=now,
         manifest=manifest,
-        suggest_at=now - timedelta(hours=25),
         late_swap_at=now - timedelta(hours=30),
         season_at=now - timedelta(days=6),
         day=week_today.SUN,
     )
     text = " ".join(items)
-    assert "20 h old" in text and "tffb" in text and "builds on Suggested" in text
+    assert "20 h old" in text and "tffb" in text
     assert "Late swap last ran" in text and "season-long view" in text
     fresh = {"edge": {"synced_at": (now - timedelta(hours=1)).astimezone(UTC).isoformat(), "error": None}}
-    assert (
-        week_today.stale_items(
-            now=now, manifest=fresh, suggest_at=now, late_swap_at=None, season_at=None, day=0
-        )
-        == []
-    )
+    assert week_today.stale_items(now=now, manifest=fresh, late_swap_at=None, season_at=None, day=0) == []
     assert (
         "Nothing is synced"
-        in week_today.stale_items(
-            now=now, manifest={}, suggest_at=None, late_swap_at=None, season_at=None, day=0
-        )[0]
+        in week_today.stale_items(now=now, manifest={}, late_swap_at=None, season_at=None, day=0)[0]
     )
 
 
@@ -602,9 +593,7 @@ def test_a_pending_source_is_shown_as_pending_not_as_failed_or_synced():
         "tffb_gps": {"synced_at": stamp, "error": None, "pending": "GPS not published for Week 9 yet"},
         "tffb": {"synced_at": stamp, "error": "login expired"},
     }
-    items = week_today.stale_items(
-        now=now, manifest=manifest, suggest_at=None, late_swap_at=None, season_at=None, day=0
-    )
+    items = week_today.stale_items(now=now, manifest=manifest, late_swap_at=None, season_at=None, day=0)
     text = " ".join(items)
     assert "Failed their last sync: tffb." in text  # the real error is named alone
     assert "Pending (not published yet, not a failure): tffb_gps." in text

@@ -75,6 +75,7 @@ PLACES = {
     "status-build": "build",
     "status-lock": "lock",
     "status-close": "close",
+    "day-line": "build lock close everything",  # the day's one line, the same on each day view
     "chalk": "build everything",
     "decisions": "build everything",  # Phase A's cash board, the open spots, the other calls
     "digest": "build slate everything",
@@ -82,7 +83,7 @@ PLACES = {
     "likes": "build everything",
     "pool": "build everything",
     "side-build": "build everything",  # the cash lineup card
-    "side": "build lock close everything",  # This week and the drop zone
+    "side": "build lock close everything",  # the drop zone
     "board": "players everything",
     "charts": "players everything",
     "games": "slate everything",

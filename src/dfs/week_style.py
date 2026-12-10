@@ -107,20 +107,30 @@ background:var(--surface);color:var(--ink);font:inherit}
 details.stale summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:6px;min-width:0;
 white-space:nowrap}details.stale summary::-webkit-details-marker{display:none}
 details.stale .what{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
-details.stale code.fix{font-size:11.5px;color:inherit;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+details.stale .fix{color:inherit;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
 details.stale .more{color:var(--ink-3);text-decoration:underline;flex:none}
 details.stale ul{margin:4px 0 0;padding-left:18px;white-space:normal}details.stale li{margin:2px 0}
 .sline{display:flex;margin:12px 0 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;
-overflow-x:auto;scrollbar-width:none;padding:0}
-.sline::-webkit-scrollbar{display:none}
-.sfact{flex:1 0 auto;padding:8px 16px;border-right:1px solid var(--line);min-width:140px}
+padding:0}
+.sfact{flex:1 1 auto;padding:8px 14px;border-right:1px solid var(--line);min-width:0}
 .sfact:last-child{border-right:0}
-.sfact .l{font-size:12px;color:var(--ink-3)}.sfact .v{font-weight:600;white-space:nowrap}
-.sfact .n{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.sfact .l{font-size:12px;color:var(--ink-3)}.sfact .v{font-weight:600}
+.sfact .n{font-size:12px;color:var(--ink-3);overflow-wrap:break-word}
 .sfact.warn .v{color:var(--warn)}.sfact.ok .v{color:var(--good)}
 .sfact .a{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:4px}
-.sfact .a .runbtn{margin:0;font-size:12px;padding:2px 9px}.sfact .a .ran,.steps .ran{font-size:12px;color:var(--ink-3)}
-.steps .ran.bad{color:var(--bad)}.steps li>.actst{grid-column:2/-1;margin:0}
+.sfact .a .runbtn{margin:0;font-size:12px;padding:2px 9px}.sfact .a .ran{font-size:12px;color:var(--ink-3)}
+/* the day's one line */
+.ready{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;background:var(--surface);
+border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:0 0 16px}
+.ready .rh{font-weight:600;white-space:nowrap}
+.ready .ri{display:inline-flex;gap:6px;align-items:baseline;color:var(--ink-2)}
+.ready .ri i{font-style:normal;width:14px;text-align:center;color:var(--ink-3);flex:none}
+.ready .ri.on i{color:var(--good);font-weight:600}.ready .ri.off{color:var(--ink);font-weight:600}
+.ready .ri small{font-size:12px;font-weight:400;color:var(--ink-3)}
+.ready .re{margin-left:auto;font-size:13px;color:var(--ink-2)}.ready .cnt a{color:inherit}
+.ready.all{background:var(--good-soft);border-color:transparent}.ready.all :is(.rh,.re b){color:var(--good)}
+.ready.all :is(.ri small,.re){color:var(--ink-2)}
+@media(max-width:700px){.ready{flex-direction:column;align-items:flex-start;gap:5px}.ready .re{margin-left:0}}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .side{position:sticky;top:64px;display:flex;flex-direction:column;gap:0}
 .side>.vw>section,.side>section{margin-bottom:16px}
@@ -171,13 +181,6 @@ white-space:nowrap;background:var(--surface)}
 .prow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prow .r{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
 .prow .meta{display:block}
-.steps{list-style:none;margin:0;padding:4px 0}
-.steps li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 16px}
-.steps .i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line-2)}
-.steps .done .i{background:var(--good);border-color:var(--good)}
-.steps .next .i{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.steps .next .w{font-weight:600}.steps .w small{display:block;color:var(--ink-3);font-size:12px;font-weight:400}
-.steps .runbtn,.steps button{font-size:12px;padding:2px 9px}
 .morebar{margin:24px 0 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .morebar h2{font-size:16px;margin-right:4px}
 .morebar .grp{display:flex;gap:4px;flex-wrap:wrap}
@@ -242,6 +245,7 @@ class Fact:
     # when it last ran
     run: tuple[str, str] | None = None
     ran: str = ""
+    form: bool = False  # the command asks for its options first (the close)
 
 
 def _fact_run(f: Fact) -> str:
@@ -250,7 +254,7 @@ def _fact_run(f: Fact) -> str:
     from dfs.week_page import run_button  # the served page makes it a button; the static page shows none
 
     ran = f'<span class="ran">{e(f.ran)}</span>' if f.ran else ""
-    return f'<div class="a">{run_button(*f.run)}{ran}</div>'
+    return f'<div class="a">{run_button(*f.run, form=f.form)}{ran}</div>'
 
 
 def status_line(sid: str, facts: list[Fact]) -> str:

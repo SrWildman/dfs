@@ -1,5 +1,5 @@
 """The Week page's shell (design pass, PR 1): the sticky header with the three day views, the status line of
-each day, the side column's "This week" checklist, and the More bar.
+each day, and the More bar.
 
 - **The day views** (Build, Lock, Close, each with the slate's own day: `Sat · Build`, `Sun · Lock`,
   `Tue · Close` on a Sunday slate, `Wed · Build`, `Thu · Lock`, `Fri · Close` on Thanksgiving;
@@ -8,24 +8,24 @@ each day, the side column's "This week" checklist, and the More bar.
 - **The status line** changes by view (Sam, 2026-11-17): Build: Lock · Pool (by position) · Builds · News ·
   Entered. Lock: Lock · News (changes since the build his lineups came from) · Lineups (at risk) · Swaps open
   · Entered. Close: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An
-  item that waits on a step says what it waits for: "not run yet" never takes a row.
-- **This week** (the side): the six steps of the week as a checklist, each with its Run button; this is where a
-  step that has not run is listed.
+  item that waits on a step says what it waits for: "not run yet" never takes a row. The buttons a day needs
+  sit on it: Build has Build again and Sync; Lock has Sync, Late swap and Record; Close has Close the week. The
+  day's one line (`week_playbook`) sits right under it.
 - **More**: one row of pills, each a view of its own (`#name`), so every section the page has is one click away
   while the day view leads.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
-from dfs import kickoff, week_today
+from dfs import kickoff, week_playbook, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
-from dfs.week_page import builds_of, e, num, run_button, suggest_time
+from dfs.week_page import BUILD_BUTTON, builds_of, e, num
 from dfs.week_plays import POSITIONS
 from dfs.week_style import Fact, status_line
-from dfs.week_top import say as say_html
 
 VIEWS = ("build", "lock", "close")  # the day views; their labels are the slate's own days (`day_tabs`)
 # More: (view, label) groups; each is a view of its own (`week_views.VIEWS`)
@@ -164,20 +164,12 @@ def _entered_fact(lv, inp: WeekInputs | None = None) -> Fact:  # noqa: ANN001
     rec = (inp.entered if inp is not None else None) or {}
     n = len(rec.get("lineups") or [])
     at = parse_time(rec.get("recorded_at"))
-    recorded = (
-        f"{n} lineup{'s' if n != 1 else ''} recorded"
-        + (f" {kickoff.format_et(at, suffix=False)}" if at else "")
-        if n
-        else ""
-    )
+    lineups = f"{n} lineup{'s' if n != 1 else ''}"
+    recorded = f"{lineups} recorded" + (f" {kickoff.format_et(at, suffix=False)}" if at else "") if n else ""
     t = _tile(lv, "entered")
-    if t is None:
-        return Fact("Entered", f"{n} lineup{'s' if n != 1 else ''}" if n else "-", recorded)
-    if t.value == "not run yet":
-        if n:
-            return Fact("Entered", f"{n} lineup{'s' if n != 1 else ''}", f"{recorded} · no contest plan")
-        return Fact("Entered", "no plan yet", "contest plan not run", t.tone)
-    return Fact("Entered", t.value, recorded or t.note, t.tone)
+    if t is None or t.value == "not run yet":  # no plan to hold it against
+        return Fact("Entered", lineups if n else "nothing yet", recorded)
+    return Fact("Entered", t.value, recorded or "nothing on file", t.tone)
 
 
 def pool_counts(inp: WeekInputs, by_id: dict[str, str]) -> dict[str, int]:
@@ -196,20 +188,26 @@ def saturday_facts(inp: WeekInputs, lv, by_id: dict[str, str]) -> list[Fact]:  #
         f"{total} players" if total else "empty",
         " · ".join(f"{p} {n}" for p, n in counts.items()) if total else "add from the slate below",
     )
-    cash, gpp = builds_of(inp, "cash"), builds_of(inp, "gpp")
-    at = suggest_time(inp)
-    if cash or gpp:
-        builds = Fact(
-            "Builds",
-            f"round {(inp.suggest or {}).get('round', '?')}",
-            f"{len(cash)} cash · {len(gpp)} GPP"
-            + (f" · {kickoff.format_et(at, suffix=False)}" if at else ""),
-        )
-    else:
-        builds = Fact("Builds", "none yet", "say “build me lineups”")
+    builds = build_fact(inp)
+    at = week_playbook.built_at(inp)
     # one News count for Build and Lock once there is a build to count from (usability audit, fix 11)
     news = change_fact(lv) if lv is not None and lv.base.round is not None else news_fact(inp, at)
-    return [_lock_fact(lv), pool, builds, news, _entered_fact(lv, inp)]
+    return [_lock_fact(lv), pool, builds, replace(news, run=BUILD_SYNC), _entered_fact(lv, inp)]
+
+
+def build_fact(inp: WeekInputs) -> Fact:
+    """Builds: when the newest one ran, and whether the numbers have moved on since ("older than Wed's
+    sync"), with the button that builds."""
+    at = week_playbook.built_at(inp)
+    if at is None:
+        return Fact("Builds", "none yet", "", run=BUILD_BUTTON)
+    synced = week_playbook.last_sync(inp)
+    if synced is not None and at < synced:
+        note = f"older than {kickoff.format_et(synced, suffix=False).split(' ', 1)[0]}'s sync"
+    else:
+        cash, gpp = builds_of(inp, "cash"), builds_of(inp, "gpp")
+        note = f"{len(cash)} cash · {len(gpp)} GPP"
+    return Fact("Builds", kickoff.format_et(at, suffix=False), note, run=(BUILD_BUTTON[0], "Build again"))
 
 
 def change_fact(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
@@ -218,7 +216,12 @@ def change_fact(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
     rows = [*lv.changes.act, *lv.changes.none]
     earlier = sum(1 for r in rows if r.sticky)
     n = len(rows) - earlier + lv.changes.other
-    note = f"{lv.base.since} ({kickoff.format_et(lv.base.at, suffix=False)})"
+    note = lv.base.since
+    if lv.base.round is not None:
+        from zoneinfo import ZoneInfo
+
+        day = lv.base.at.astimezone(ZoneInfo(kickoff.KICKOFF_TIMEZONE)).weekday()
+        note = f"since {week_today.DAY_NAMES[day]}'s build"
     if earlier:
         note = f"+ {earlier} earlier · {note}"
     return Fact("News", f"{n} change{'s' if n != 1 else ''}", note)
@@ -242,14 +245,15 @@ def news_fact(inp: WeekInputs, since=None) -> Fact:  # noqa: ANN001 - datetime |
 
 # Sunday's two commands that run more than once (Sam's Week 11 note), on the status line: the final sync on
 # News, the late swap on Swaps open (`docs/SHORTCUTS.md`'s "final sync" and "late swap")
+BUILD_SYNC = ("dfs sync", "Sync")
 SUNDAY_SYNC = ("dfs sync --live", "Sync")
 SUNDAY_SWAP = ("dfs lineups late-swap --refresh-injuries", "Late swap")
+RECORD = ("dfs entries record", "Record")
+CLOSE_WEEK = ("dfs week close --research", "Close the week")
 
 
 def _with_run(f: Fact, inp: WeekInputs, run: tuple[str, str]) -> Fact:
     """`f` with its command: "<label> again" and when it last ran once it has run this week."""
-    from dataclasses import replace
-
     from dfs import nfl_calendar, runlog
 
     command, label = run
@@ -266,6 +270,7 @@ def sunday_facts(inp: WeekInputs, lv) -> list[Fact]:  # noqa: ANN001
     facts = _sunday_facts(inp, lv)
     facts[1] = _with_run(facts[1], inp, SUNDAY_SYNC)
     facts[3] = _with_run(facts[3], inp, SUNDAY_SWAP)
+    facts[4] = replace(facts[4], run=RECORD)
     return facts
 
 
@@ -333,7 +338,7 @@ def tuesday_facts(inp: WeekInputs) -> list[Fact]:
             Fact("Week net", "not closed", "say “close the week” after the games"),
             Fact("Cash", "-"),
             Fact("Scorecards", "-"),
-            Fact("Next", f"Week {inp.week + 1}", "after the close"),
+            Fact("Next", f"Week {inp.week + 1}", "after the close", run=CLOSE_WEEK, form=True),
         ]
     net = num(c.get("net"))
     cash = c.get("cash") or {}
@@ -357,7 +362,13 @@ def tuesday_facts(inp: WeekInputs) -> list[Fact]:
             f"{sum(cards.values())} models" if cards else "-",
             " · ".join(f"{n} {k.lower()}" for k, n in cards.items()),
         ),
-        Fact("Next", f"Week {inp.week + 1}", "say “start week " + str(inp.week + 1) + "”"),
+        Fact(
+            "Next",
+            f"Week {inp.week + 1}",
+            f"say “start week {inp.week + 1}”",
+            run=(CLOSE_WEEK[0], "Close again"),
+            form=True,
+        ),
     ]
 
 
@@ -369,7 +380,7 @@ def status_lines(inp: WeekInputs, lv, by_id: dict[str, str]) -> dict[str, str]: 
     }
 
 
-# -- this week (the side) ----------------------------------------------------------------------------------------
+# -- when things ran, and what is stale ------------------------------------------------------------------------
 
 
 def ran_text(at, failed: bool = False) -> str:  # noqa: ANN001 - datetime | None
@@ -379,47 +390,8 @@ def ran_text(at, failed: bool = False) -> str:  # noqa: ANN001 - datetime | None
     return f"last ran {kickoff.format_et(at, suffix=False)}" + (" (failed)" if failed else "")
 
 
-def rerun_button(command: str, label: str, live: bool, *, form: bool = False) -> str:
-    """A command that has run, to run once more: a button on the served page, the line to copy on the
-    static one (`run_button`)."""
-    if not live:
-        return run_button(command, label)
-    attr = ' data-form="1"' if form else ""
-    return f'<button type="button" class="runbtn again" data-command="{e(command)}"{attr}>{e(label)}</button>'
-
-
-def this_week_html(steps: list[wb.Step], live: bool) -> str:
-    """The six steps. A step not done has Run; one that has run has Run again and when it last ran (Sam's
-    Week 11 note: late swap above all is run more than once)."""
-    rows = []
-    for s in steps:
-        act, ran = "", ""
-        if s.command:
-            form = s.name == "Close"  # the close asks for its options first
-            if s.state != wb.DONE:
-                if live:
-                    attr = ' data-form="1"' if form else ""
-                    act = f'<button type="button" class="runbtn" data-command="{e(s.command)}"{attr}>Run</button>'
-                else:
-                    act = run_button(s.command, "Run")
-            else:
-                act = rerun_button(s.command, "Run again", live, form=form)
-                ran = ran_text(s.at, s.failed)
-        rows.append(
-            f'<li class="{e(s.state)}"><span class="i"></span><span class="w">{e(s.name)}'
-            f"<small>{e(s.status)}"
-            + (f' · <span class="ran{" bad" if s.failed else ""}">{e(ran)}</span>' if ran else "")
-            + (f" · say {say_html(s.say)}" if s.state == wb.NEXT and not live else "")
-            + f"</small></span>{act}</li>"
-        )
-    return (
-        '<section class="card sec" id="progress"><div class="sec-h"><h2>This week</h2></div>'
-        f'<ul class="steps">{"".join(rows)}</ul></section>'
-    )
-
-
 def stale_html(notes: list) -> str:  # noqa: ANN001 - list[week_today.Stale]
-    """The stale notice as one line (Sam, 2026-11-18): the most urgent thing and the one command that fixes it,
+    """The stale notice as one line (Sam, 2026-11-18): the most urgent thing and what to say to fix it,
     "+N more" when there is more, the full sentences behind the click. Amber, unless all of it is a source
     that has not published yet (nothing to fix: grey). Always a `section[id]`, so the served page's refresh
     replaces it (and keeps it open if Sam opened it)."""
@@ -428,10 +400,8 @@ def stale_html(notes: list) -> str:  # noqa: ANN001 - list[week_today.Stale]
     top = notes[0]
     more = len(notes) - 1
     tone = "warn" if any(n.fix for n in notes) else ""
-    fix = f' <code class="fix">{e(top.fix)}</code>' if top.fix else ""
-    full = "".join(
-        f"<li>{e(n.text)}" + (f" Fix: <code>{e(n.fix)}</code>" if n.fix else "") + "</li>" for n in notes
-    )
+    fix = f' <span class="fix">say “{e(top.fix)}”</span>' if top.fix else ""
+    full = "".join(f"<li>{e(n.text)}" + (f" Say “{e(n.fix)}”." if n.fix else "") + "</li>" for n in notes)
     return (
         '<section class="stalebox" id="stale-note">'
         f'<details class="wk-meta stale {tone}"><summary title="{e(" ".join(n.text for n in notes))}">'

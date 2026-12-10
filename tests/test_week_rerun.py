@@ -1,5 +1,5 @@
-"""Sam's Week 11 note (PR 1 item 4): a command that already ran had no easy rerun. Every step in This week
-that has run has Run again and when it last ran; Sunday's status line reruns the final sync and late swap."""
+"""Sam's Week 11 note (PR 1 item 4): a command that already ran had no easy rerun. Each day's status line has
+the buttons that day needs, and game day's say when they last ran."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dfs import runlog, week_board, week_inputs, week_live, week_shell
+from dfs import runlog, week_board, week_inputs, week_live, week_page, week_shell
 from dfs import week_board as wb
 
 NOW = datetime(2026, 11, 8, 20, 30, tzinfo=UTC)  # Week 9's Sunday, 3:30 pm ET
@@ -25,7 +25,7 @@ def steps_by_name(i, pool=None):
     return {s.name: s for s in week_board.progress(i, pool or {"id-a": "Cash"})}
 
 
-def test_a_step_that_ran_has_run_again_with_when_it_last_ran():
+def test_a_step_that_ran_says_when_it_last_ran():
     i = inp(
         [run("dfs lineups late-swap --refresh-injuries", 17)],
         late_swap={"saved_at": "2026-11-08T17:00:00+00:00"},
@@ -36,18 +36,6 @@ def test_a_step_that_ran_has_run_again_with_when_it_last_ran():
         2026, 11, 8, 17, tzinfo=UTC
     )
     assert steps["Builds"].at == datetime(2026, 11, 7, 23, tzinfo=UTC)  # no run logged: when it was saved
-    html = week_shell.this_week_html(list(steps.values()), live=True)
-    li = html[html.index("Late swap") :].split("</li>")[0]
-    assert 'class="runbtn again" data-command="dfs lineups late-swap --refresh-injuries">Run again<' in li
-    assert "last ran Sun 12:00 pm" in li
-    # a step not done keeps Run; the static page has the run slot, never a live button
-    assert 'class="runbtn" data-command="dfs entries record">Run<' in html
-    static = week_shell.this_week_html(list(steps.values()), live=False)
-    assert "runbtn again" not in static and 'data-label="Run again"' in static
-    # the served page turns the static slot into a button too
-    assert 'class="runbtn" data-command="dfs lineups late-swap --refresh-injuries">Run again<' in (
-        week_live.augment(static, token="t", nonce="n", read_only=False)
-    )
 
 
 def test_a_newer_failed_run_is_the_one_shown():
@@ -57,8 +45,6 @@ def test_a_newer_failed_run_is_the_one_shown():
     )
     s = steps_by_name(i)["Late swap"]
     assert s.at == datetime(2026, 11, 8, 19, tzinfo=UTC) and s.failed
-    html = week_shell.this_week_html([s], live=True)
-    assert '<span class="ran bad">last ran Sun 2:00 pm (failed)</span>' in html
 
 
 def test_a_run_from_last_week_is_not_this_weeks():
@@ -70,6 +56,7 @@ def test_sundays_status_line_reruns_the_sync_and_the_late_swap():
     facts = {f.label: f for f in week_shell.sunday_facts(inp(), None)}
     assert facts["News"].run == ("dfs sync --live", "Sync") and facts["News"].ran == ""
     assert facts["Swaps open"].run == ("dfs lineups late-swap --refresh-injuries", "Late swap")
+    assert facts["Entered"].run == ("dfs entries record", "Record")
     i = inp([run("dfs sync --live", 16), run("dfs lineups late-swap --refresh-injuries", 18)])
     facts = {f.label: f for f in week_shell.sunday_facts(i, None)}
     assert (
@@ -82,3 +69,21 @@ def test_sundays_status_line_reruns_the_sync_and_the_late_swap():
     assert '<span class="ran">last ran Sun 11:00 am</span>' in line
     served = week_live.augment(line, token="t", nonce="n", read_only=False)
     assert 'class="runbtn" data-command="dfs lineups late-swap --refresh-injuries">Late swap again<' in served
+
+
+def test_the_build_strip_syncs_and_builds_and_the_close_asks_for_its_options_first():
+    facts = {f.label: f for f in week_shell.saturday_facts(inp(), None, {})}
+    assert facts["News"].run == ("dfs sync", "Sync") and facts["Builds"].run == (
+        "dfs lineups suggest",
+        "Build",
+    )
+    close = week_shell.tuesday_facts(inp())[-1]
+    assert close.form and close.run == ("dfs week close --research", "Close the week")
+    token = week_page._LIVE.set(True)
+    try:
+        line = week_shell.status_lines(inp(), None, {})["close"]
+    finally:
+        week_page._LIVE.reset(token)
+    assert 'data-command="dfs week close --research" data-form="1">Close the week<' in line
+    # the static page shows no button, and nothing a click could run without its options
+    assert "dfs week close" not in week_shell.status_lines(inp(), None, {})["close"]

@@ -90,16 +90,7 @@ def pool_seg(row_id: str, name: str, value: str, live: bool) -> str:
     return f'<span class="seg" data-id="{e(row_id)}" data-name="{e(name)}" data-was="{e(value)}">{buttons}</span>'
 
 
-# -- progress and the next step ------------------------------------------------------------------------------
-
-
-def progress_html(steps: list[wb.Step]) -> str:
-    """The six steps of the week, compact, under the brief's "next" line (blueprint C2 moved them there)."""
-    cells = "".join(
-        f'<div class="step {s.state}"><b>{e(s.name)}</b><span>{e(s.status)}</span></div>' for s in steps
-    )
-    return f'<div class="prog" id="progress" aria-label="The week so far">{cells}</div>'
-
+# -- the strip ------------------------------------------------------------------------------------------------
 
 STRIP_CSS = """
 .strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 14px}
@@ -108,11 +99,9 @@ STRIP_CSS = """
 .tile b{display:block;font-size:20px;line-height:1.25;overflow-wrap:anywhere}
 .tile span{display:block;font-size:12.5px;color:var(--dim)}
 .tile.warn b{color:var(--warn)}.tile.ok b{color:var(--ok)}
-.brief .prog{grid-template-columns:repeat(6,minmax(0,1fr));margin:10px 0 0}.brief .step{padding:5px 7px}
-.brief .step span{font-size:12px}
 @media(max-width:760px){.strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.tile{padding:5px 7px}
 .tile small{font-size:9.5px}.tile b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile span{display:none}.brief .prog{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tile span{display:none}}
 """
 
 
@@ -125,23 +114,6 @@ def strip_html(tiles) -> str:  # noqa: ANN001 - lock_state.Tile
         for t in tiles
     )
     return f'<section class="strip" id="strip" aria-label="The week at a glance">{cells}</section>'
-
-
-def next_html(step: wb.Step | None, live: bool) -> str:
-    if step is None:
-        return '<p class="ok">Every step of the week is done.</p>'
-    if not live:
-        return f'<p class="nextline"><b>Next: {e(step.name.lower())}.</b> Say {say(step.say)}.</p>'
-    if step.name == "Pool":
-        return (
-            '<p><button type="button" class="next-btn" data-action="start-pool">Next: add the suggested starting '
-            "pool</button></p>"
-        )
-    form = ' data-form="1"' if step.name == "Close" else ""
-    return (
-        f'<p><button type="button" class="runbtn next-btn" data-command="{e(step.command)}"{form}>'
-        f"Next: {e(step.say)}</button></p>"
-    )
 
 
 # -- the brief -----------------------------------------------------------------------------------------------
@@ -158,18 +130,11 @@ def sentence_html(s: wb.Sentence) -> str:
     return "".join(link(re.match(r"\{(.+)\}", p)) if re.fullmatch(r"\{[^{}]+\}", p) else e(p) for p in parts)
 
 
-def brief_html(
-    sentences: list[wb.Sentence],
-    step: wb.Step | None,
-    live: bool,
-    day_word: str,
-    steps: list[wb.Step] | None = None,
-) -> str:
+def brief_html(sentences: list[wb.Sentence], day_word: str) -> str:
     items = "".join(f"<li>{sentence_html(s)}</li>" for s in sentences)
-    prog = progress_html(steps) if steps else ""
     return (
         f'<section class="card brief" id="brief"><div class="card-head"><h2>The brief</h2>'
-        f'<span class="asof">{e(day_word)}</span></div><ul>{items}</ul>{next_html(step, live)}{prog}</section>'
+        f'<span class="asof">{e(day_word)}</span></div><ul>{items}</ul></section>'
     )
 
 
