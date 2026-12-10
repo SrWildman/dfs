@@ -77,6 +77,9 @@ max-height:200px;overflow:auto;margin:6px 0}
 border:1px solid var(--accent);border-radius:10px;padding:8px 12px;box-shadow:var(--pop);display:flex;flex-wrap:wrap;
 gap:6px 12px;align-items:center;justify-content:space-between;font-size:13.5px}
 #cashbar[hidden]{display:none}#cashbar.bad{border-color:var(--bad)}
+#cashbar button{background:var(--accent);color:var(--on-fill);border-color:var(--accent)}
+main:has(#bulkbar:not([hidden])) #cashbar,main:has(#pool-issues:not([hidden])) #cashbar{bottom:72px}
+button.addpool[hidden]{display:none!important}
 /* added since the list was drawn: he keeps his place, greyed, until the next draw */
 table.likes tr:has(.pchip.in) td:not(.add){opacity:.45}
 #chat-input{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px;flex-direction:column}
