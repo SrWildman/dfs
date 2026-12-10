@@ -222,7 +222,8 @@ def kinds(
     process scorecard (`card`, the input `scorecard`; None when it is another week's). Cash: `lo` / `hi` (his
     points), `build` (the build's points), `name` ("Default" when that build is `default`, the week's Default
     cash lineup, else "the nearest build"), `paper` (his CalPts at lock, `paper`) and `build_paper` (the
-    Default's). GPP: `n`, `delta` (points his changes won or lost in all), `best`."""
+    Default's). GPP: `n`, `delta` (points his changes won or lost in all), `best`; not a cash
+    lineup's copy."""
     mine = [o for o in (card or {}).get("overrides") or [] if (card or {}).get("week") == c.get("week")]
     out: dict[str, dict | None] = {"cash": None, "gpp": None}
     cash = [o for o in mine if o.get("kind") == "cash" and o.get("build_points") is not None]
@@ -241,7 +242,10 @@ def kinds(
             "paper": [min(paper), max(paper)] if paper else None,
             "build_paper": _f((default or {}).get("projection")) if is_default else None,
         }
-    gpp = [o for o in mine if o.get("kind") == "gpp"]
+    # his cash lineup, or the cash build itself, put in a GPP is not one of his GPP lineups (the same nine, so
+    # the same score)
+    in_cash = {round(float(o[k]), 2) for o in cash for k in ("points", "build_points")}
+    gpp = [o for o in mine if o.get("kind") == "gpp" and round(float(o["points"]), 2) not in in_cash]
     if gpp:
         out["gpp"] = {
             "n": len(gpp),
@@ -298,7 +302,7 @@ def cash_text(c: Mapping, k: Mapping | None) -> str:
 
 
 def gpp_text(c: Mapping, k: Mapping | None) -> str:
-    """`GPP: 8 lineups, best 156.4; your changes +6.3 points in all against the builds.`; "" without one."""
+    """`GPP: 6 lineups, best 149.4; your changes +6.3 points in all against the builds.`; "" without one."""
     if not k:
         return ""
     n = k["n"]
