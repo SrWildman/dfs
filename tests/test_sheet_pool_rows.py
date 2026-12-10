@@ -23,7 +23,7 @@ def filled(count, block):
 def test_the_fold_starts_three_rows_under_the_last_player_and_a_full_block_has_none():
     block = (3, 19)  # 17 rows
     assert spr.spare_span(block, filled(9, block)) == (15, 19)  # players on 3-11, 12-14 open
-    assert spr.spare_span(block, []) == (9, 19)  # an empty block shows six rows
+    assert spr.spare_span(block, []) is None  # no player yet: every row shows (a new week)
     assert spr.spare_span(block, filled(1, block)) == (9, 19)
     for count in (14, 15, 16, 17):  # three or fewer spare rows: nothing to fold
         assert spr.spare_span(block, filled(count, block)) is None
@@ -114,12 +114,19 @@ def test_setting_it_up_hides_only_empty_rows_and_a_second_run_writes_nothing():
     assert [(g["start"], g["end"]) for g in sheet.groups] == [
         (15, 19), (34, 42), (65, 70), (86, 88), (103, 109),
     ]  # fmt: skip
+    spr.write_hidden_cells(sheet, "Player Pool")
     assert spr.refresh(sheet, "Player Pool") is None and len(sheet.sent) == 1
 
 
-def test_a_sync_shows_a_player_who_landed_in_a_folded_row():
-    sheet = Sheet()
+def set_up(sheet):
+    """`dfs setup pool-rows --write`."""
     spr.apply(sheet, spr.make_plan(sheet, "Player Pool"))
+    spr.write_hidden_cells(sheet, "Player Pool")
+    return sheet
+
+
+def test_a_sync_shows_a_player_who_landed_in_a_folded_row():
+    sheet = set_up(Sheet())
     for count in (12, 15, 17, 3, 0):  # more than the open rows, full, then fewer again
         sheet.names[0] = filled(count, BLOCKS[0])
         spr.refresh(sheet, "Player Pool")
@@ -127,9 +134,21 @@ def test_a_sync_shows_a_player_who_landed_in_a_folded_row():
         assert all(g["end"] <= 109 for g in sheet.groups)
 
 
+def test_a_new_week_from_an_empty_template_shows_every_row_until_the_first_sync_with_players():
+    sheet = set_up(Sheet(counts=(0, 0, 0, 0, 0)))
+    assert sheet.sent == [] and sheet.groups == []
+    for block, count in zip(range(5), (9, 10, 18, 11, 10), strict=True):
+        sheet.names[block] = filled(count, BLOCKS[block])
+    assert not sheet.hidden & sheet.player_rows()
+    assert "30 empty rows folded" in spr.refresh(sheet, "Player Pool")
+    assert not sheet.hidden & sheet.player_rows()
+    sheet.names = [filled(0, b) for b in BLOCKS]  # the next week's copy, cleared
+    spr.refresh(sheet, "Player Pool")
+    assert sheet.groups == [] and sheet.hidden == set()
+
+
 def test_a_fold_he_opened_stays_open_and_the_others_follow_the_pool():
-    sheet = Sheet()
-    spr.apply(sheet, spr.make_plan(sheet, "Player Pool"))
+    sheet = set_up(Sheet())
     sheet.groups[0]["collapsed"] = False
     sheet.hidden -= set(range(15, 20))
     assert spr.refresh(sheet, "Player Pool") is None  # the folds fit: nothing is written
