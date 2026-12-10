@@ -2,14 +2,15 @@
 blank rows; the rest of the block is one collapsed row group, whose + sits on the blank row under the block.
 
 **Never deletes a row and never hides a player.** The fold starts `SPARE_ROWS` below the block's last player
-(and never above its `MIN_OPEN_ROWS`th row), worked out from the names the sheet shows. `dfs sync` works it
-out again (`refresh`), so a player a sync brings in is always in sight, and leaves a fold Sam opened by hand
-open. Between syncs the blank rows take the players he adds; a block that outgrows them says so on the row
-under it (`hidden_formula`: "2 players hidden: press the + at the left").
+(and never above its `MIN_OPEN_ROWS`th row; a block with no players yet is not folded, so a new week fills up
+in sight), worked out from the names the sheet shows. `dfs sync` works it out again (`refresh`), so a player
+a sync brings in is always in sight, and leaves a fold Sam opened by hand open. Between syncs the blank rows
+take the players he adds; a block that outgrows them says so on the row
+under it (`hidden_formula`: "2 hidden: press the + at the left").
 
 `dfs setup pool-rows` sets it up (dry run until `--write`; `--undo` takes it off). `refresh` does nothing on a
-sheet that was never set up, so a sync never changes a sheet's layout by itself. Row groups Sam made himself
-(outside the blocks, or across two) are left alone."""
+sheet that was never set up (no `hidden_formula` under its first block), so a sync never changes a sheet's
+layout by itself. Row groups Sam made himself (outside the blocks, or across two) are left alone."""
 
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ SPARE_ROWS = 3  # blank rows left open under a block's last player: a player and
 MIN_OPEN_ROWS = 6  # a nearly empty block still shows this many rows
 NAME_HEADER = "Name"
 SALARY_HEADER = "DK Sal"
+HIDDEN_TEXT = " hidden: press the +"
 
 Span = tuple[int, int]
 
@@ -31,9 +33,12 @@ class PoolRowsError(ValueError):
 
 
 def spare_span(block: Span, names: list[str]) -> Span | None:
-    """The rows of one block to fold (first, last), from its names top to bottom; None when it is full."""
+    """The rows of one block to fold (first, last), from its names top to bottom; None when it is full or has
+    no player yet."""
     start, end = block
     used = max((i for i, name in enumerate(names, start=1) if str(name).strip()), default=0)
+    if not used:
+        return None
     first = start + max(used + SPARE_ROWS, MIN_OPEN_ROWS)
     return (first, end) if first <= end else None
 
@@ -43,7 +48,7 @@ def hidden_formula(block: Span, salary_col: str) -> str:
     rows that show; a player row always has a salary."""
     cells = f"${salary_col}${block[0]}:${salary_col}${block[1]}"
     hidden = f"COUNT({cells})-SUBTOTAL(102,{cells})"
-    return f'=IF({hidden}>0,{hidden}&" hidden: press the + at the left","")'
+    return f'=IF({hidden}>0,{hidden}&"{HIDDEN_TEXT} at the left","")'
 
 
 @dataclass
@@ -186,14 +191,23 @@ def apply(client, p: RowsPlan) -> None:  # noqa: ANN001
 def refresh(client, tab: str) -> str | None:  # noqa: ANN001
     """After a sync: fold to the pool as it is now. None when there is nothing to do (the sheet was never set
     up, or the folds already fit)."""
-    blocks = list(PLAYER_POOL_NAME_BLOCKS)
-    if not any(_inside(g, blocks) is not None for g in client.read_row_groups(tab)):
+    if not is_set_up(client, tab):
         return None
     p = make_plan(client, tab)
     if not p.changed:
         return p.notes[0] if p.notes else None
     apply(client, p)
     return p.line()
+
+
+def is_set_up(client, tab: str) -> bool:  # noqa: ANN001
+    """`dfs setup pool-rows --write` ran on this sheet: its line sits under the first block."""
+    header = _header(client, tab)
+    if NAME_HEADER not in header:
+        return False
+    cell = f"{column_letter(header.index(NAME_HEADER))}{PLAYER_POOL_NAME_BLOCKS[0][1] + 1}"
+    rows = client.read_formula(tab, f"{cell}:{cell}")
+    return bool(rows and rows[0] and HIDDEN_TEXT in str(rows[0][0]))
 
 
 def hidden_cells(client, tab: str) -> dict[str, str]:  # noqa: ANN001
@@ -214,7 +228,7 @@ def write_hidden_cells(client, tab: str, *, undo: bool = False) -> str:  # noqa:
     for cell in wanted:
         rows = client.read_formula(tab, f"{cell}:{cell}")
         text = str(rows[0][0]).strip() if rows and rows[0] else ""
-        if text and "hidden: press the +" not in text:
+        if text and HIDDEN_TEXT not in text:
             raise PoolRowsError(f"{tab!r}: {cell} holds {text!r}; nothing written there")
     client.update_ranges(tab, {cell: [["" if undo else formula]] for cell, formula in wanted.items()})
     if not undo:

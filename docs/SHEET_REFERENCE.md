@@ -395,7 +395,7 @@ build-columns`, looked up on EdgeRaw by player and column **header**, so they fo
 `Name`, `Pos.`, `Team`, `Opp.`, `DK Sal`, `CalPts`, `vs Price`, `CashOwn`, `GppOwn`, `Avail`, `Issues`
 (`lineup_columns.POOL_VISIBLE` / `VISIBLE`; both under 1,190 px). A sheet without the three columns keeps the earlier fold
 (`LEGACY_POOL_VISIBLE` / `LEGACY_VISIBLE`). **Player Pool's spare empty rows are folded too** (`dfs setup pool-rows`,
-`sheet_pool_rows`): three blank rows stay open under each position's last player (never fewer than six rows a block), a sync
+`sheet_pool_rows`): three blank rows stay open under each position's last player (never fewer than six rows a block; a position with no player yet is not folded), a sync
 refits the fold, nothing is deleted, and if a player lands in a folded row the blank row under his block says "N hidden:
 press the + at the left". On both, every other column is folded into a collapsed column group, found by header, never by letter
 (`lineup_columns.LINEUPS` / `POOL`, `fold_runs`), **one level deep**: the GAME / CEIL / MOVE / WX / USAGE label columns
