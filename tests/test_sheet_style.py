@@ -1472,7 +1472,7 @@ def test_polish_guardrails_writes_slot_and_totals_formulas_against_the_real_avai
         f'=IF($A9="","",IF(COUNTIF($A$9:$A$17,$A9)>1,"DUPLICATE",IF(${avail_col}9<>"",${avail_col}9,"")))'
     ]
     # Totals row (18): cap / completeness / OK against DK Sal's column, only what is broken. The row under it
-    # (19): the overuse check and the GPP ownership meter, as notes (the fixture has an Own% column).
+    # (19): the overuse check, as a note; a lineup's total ownership is never judged (expert review, 10).
     totals, notes = rows[-2][0], rows[-1][0]
     assert totals == (
         '=IF(COUNTA($A$9:$A$17)=0,"",'
@@ -1480,7 +1480,7 @@ def test_polish_guardrails_writes_slot_and_totals_formulas_against_the_real_avai
         'IF(COUNTA($A$9:$A$17)<9,"INCOMPLETE "&COUNTA($A$9:$A$17)&"/9","OK")))'
     )
     assert "Overused: " not in totals and "Own sum" not in totals
-    assert "notes: " in notes and "Overused: " in notes and "Own sum" in notes
+    assert "notes: " in notes and "Overused: " in notes and "Own sum" not in notes
 
 
 def test_polish_guardrails_puts_the_full_warnings_in_a_note_on_every_issues_cell():
@@ -2730,8 +2730,8 @@ def test_weak_cash_formula_reads_the_marker_and_the_cash_band_on_the_total_row()
 def test_the_notes_row_joins_only_the_nudges_that_fire_and_is_blank_without_one():
     from dfs.sheet_style import _notes_formula, _totals_check_formula
 
-    formula = _notes_formula(['"Weak for cash: under"', '"Own sum 150%"'])
-    assert 'TEXTJOIN(" · ",TRUE,"Weak for cash: under","Own sum 150%")' in formula
+    formula = _notes_formula(['"Weak for cash: under"', '"Overused: A 4/5"'])
+    assert 'TEXTJOIN(" · ",TRUE,"Weak for cash: under","Overused: A 4/5")' in formula
     assert '"notes: "' in formula
     assert _notes_formula([]) == ""
     totals = _totals_check_formula(9, 17, 18, "K", stack_check='"DST/QB"')

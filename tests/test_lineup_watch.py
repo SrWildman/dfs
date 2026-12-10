@@ -1,7 +1,7 @@
-"""Lineups in more than half of the set, and the GPP ownership meter."""
+"""Players in more than half of the set."""
 
 from dfs import lineup_watch as lw
-from dfs.sheet_style import _notes_formula, _overuse_formula, _own_meter_formula
+from dfs.sheet_style import _notes_formula, _overuse_formula
 
 
 def _lineup(*extra):
@@ -27,17 +27,12 @@ def test_exactly_half_is_not_over_half_and_too_few_lineups_is_not_judged():
     assert lw.overused(incomplete) == []  # only complete lineups count
 
 
-def test_a_lineups_total_ownership_is_never_judged():
-    """Expert review, item 10: "over the 125%-145% GPP target" is gone, for every lineup."""
-    for own in (2.07, 0.90, 1.30, 4.0, None, float("nan")):
-        assert lw.own_meter(own, "gpp") == "" and lw.own_meter(own, "cash") == ""
-
-
 def test_the_sheet_formulas_carry_the_same_thresholds_and_are_notes_under_the_total():
     blocks = [(2, 10), (15, 23), (28, 36)]
     over = _overuse_formula(2, 10, blocks)
     assert ">0.5" in over and "n<3" in over and "(COUNTA($A$15:$A$23)=9)" in over
-    meter = _own_meter_formula(11, "R")
-    assert '$A11="GPP"' in meter and "R11<1.25" in meter and "R11>1.45" in meter
-    notes = _notes_formula([over, meter])
-    assert over in notes and meter in notes and "notes: " in notes
+    notes = _notes_formula([over])
+    # with one note left it is still a whole formula: blank when the note is, "notes: ..." otherwise
+    joined = f'TEXTJOIN(" · ",TRUE,{over})'
+    assert notes == f'=IF({joined}="","","notes: "&{joined})'
+    assert notes.count("(") == notes.count(")")

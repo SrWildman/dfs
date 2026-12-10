@@ -154,7 +154,7 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
         "you have built, the digest leads. Lock: what changed since your build (Swap, Keep or Later), the "
         "checks before lock and the late window. Close: what the week cost or made and what decided it. "
         "Every player has a pool square (Cash, GPP, Both or none) and every name opens everything about "
-        "him. Trust chips (Proven, Shadow, Untested, Data) say how far to lean on a number; each links to "
+        "him. Labels (Proven, Not proven; none on a fact) say how far to lean on a number; each links to "
         "its record. A source that has not published yet shows as pending, not failed. dfs week page writes"
         " the same page as a file that changes nothing.",
     ),

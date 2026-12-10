@@ -2442,8 +2442,8 @@ paid double-up / GPP field this season. Cash is never flagged; a GPP lineup at `
 
 ## Entry plan checks (`entry_plan.py`; Plan K item 4)
 
-From the entered record: (1) a build's kind against the contest format (`series.CASH_FORMATS` = cash; a lineup of his own is
-not judged); (2) entries per contest (with the ones the file held empty) against `contest_tiers.entry_max_from_name`, an SE
+From the entered record: (1) a GPP build in a cash contest (`series.CASH_FORMATS`) is named; a cash build in a GPP is a plain
+note, never a problem; a lineup of his own is not judged; (2) entries per contest (with the ones the file held empty) against `contest_tiers.entry_max_from_name`, an SE
 GPP or H2H counting as 1; (3) fees by tier (`contest_tiers.classify_entered`) , shown and not judged;
 (4) entries with no lineup. Hint: `entries.suggest_pick` on the latest Suggested round (Cash %
 for cash formats, Top 1% for GPPs), Not proven.
@@ -2894,13 +2894,8 @@ everywhere below.
   Before the slate's ownership publishes, the fixed fallback line (the main slate's typed cash line) still ranks the
   builds, but it is said to be "small slate: line not calibrated", never shown as this slate's line
   (`sim_inputs.SMALL_FALLBACK_NOTE`).
-- **The GPP ownership meter** (`lineup_watch`) is off: a lineup's total `Own%` is shown and never called over or
-  under a target. What it was: on a main slate a GPP-marked lineup was warned outside 125%-145% summed `Own%`, a band
-  around the field's average lineup
-  (`field_own_sum` = `sum(Own%^2)`: 0.97-1.68 on the 2026 main slates, median `MAIN_FIELD_OWN_SUM` = 1.31). On a small
-  slate the band is the slate's own: both ends times `field_own_sum / 1.31`, never under the fixed band (`gpp_band`),
-  and the warning says "(3-game slate's own)". Week 11's 3-game afternoon slate: field lineup 270%, band 258%-299%.
-  The Lineups tab's `Issues` token is a sheet formula and keeps the fixed band.
+- **A lineup's total `Own%`** is shown and never called over or under a target, on any slate (the 125%-145% band was
+  never proven; removed, expert review item 10).
 - **Copies.** The same ownership-product estimate (`sim/dups.py`, fitted on main-slate standings), so it rises with the
   slate's ownership; each GPP build's copies and salary left are listed on the run ("a dupe lever": information, never a
   rule). Untested on small slates.

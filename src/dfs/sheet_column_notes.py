@@ -688,8 +688,7 @@ ISSUES_TOTAL_NOTE = (
     "Chalk: Name N% +k: a complete lineup holding none of the players projected at 16%+ owned (about 20% "
     "expected in a double-up; 25%+ if marked GPP), most owned first; double-up chalk runs above the "
     "projection (projected 31% is about 55% owned).\n"
-    "Overused: Name 9/14 +k: a player of this lineup who is in more than half of your built lineups.\n"
-    "Own sum N%: a lineup marked GPP whose total Own% is outside the 125%-145% GPP target (none for Cash)."
+    "Overused: Name 9/14 +k: a player of this lineup who is in more than half of your built lineups."
 )
 
 
@@ -716,13 +715,13 @@ FIELD_OWN_NOTES = {
         "the simulator's GPP field still read TFFB's Own%. Blank until TFFB publishes ownership."
     ),
     "CashOwn": (
-        "BEATS TFFB IN DOUBLE-UPS (6.3 points of miss a player against 9.2, 6 of 6 test weeks); not proven "
-        "against the simpler double-up curve. Predicted ownership in your double-ups, where the chalk is "
-        "much heavier. It builds the simulator's double-up field (the cash line behind the cash chance) and "
-        "is the Week page's chalk. Blank until TFFB publishes ownership."
+        "NOT PROVEN: better than TFFB's in double-ups (6.3 points of miss a player against 9.2, 6 of 6 test "
+        "weeks), not proven against the simpler double-up curve. Predicted ownership in your double-ups, "
+        "where the chalk is much heavier. It builds the simulator's double-up field (the cash line behind "
+        "the cash chance) and is the Week page's chalk. Blank until TFFB publishes ownership."
     ),
     "OurOwn": (
-        "UNTESTED: nothing reads it. What your GPPs would own if the field used CalPts instead of its own "
+        "NOT PROVEN: nothing reads it. What your GPPs would own if the field used CalPts instead of its own "
         "projection. OurOwn above GppOwn = the field is light on a player we like. Model Check's WHEN WE "
         "DISAGREE says whether that gap has come true."
     ),

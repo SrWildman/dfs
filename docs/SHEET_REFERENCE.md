@@ -572,7 +572,7 @@ Total or Remaining rows, so the markers survive it.
 `INCOMPLETE n/9`, `DST/QB`, `RB/GAME`, or `OK` (it clips at the 110 px Issues width, which Sam kept: every Issues cell has a note
 listing the full warnings of its kind, a roster row, the FLEX row or a Total row, as static text). On the row **under** each Total
 row, in grey after `notes:`, are the things to weigh that break nothing: `Weak for cash: under` (a lineup marked `Cash` whose cash
-chance reads `under`), `Chalk:`, `Overused:`, `Own sum`. On the **FLEX row**: **`Move Puka Nacua to FLEX (plays SNF)`** when a player of
+chance reads `under`), `Chalk:`, `Overused:`. On the **FLEX row**: **`Move Puka Nacua to FLEX (plays SNF)`** when a player of
 the flex position (the one position with a player more than its own slots hold) kicks off later than whoever is in FLEX. It stays quiet
 on a tie, when a kickoff is missing, and once either player's game has started (it reads `NOW()`, so the workbook's time zone must be
 `America/New_York`, the zone TFFB's kickoffs are written in). Rule and edge cases: `docs/CALCULATIONS.md` "The FLEX rule".
