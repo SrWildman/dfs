@@ -14,6 +14,10 @@ alike, read fresh by the served page on every refresh (else as the last sync rea
 records entries only at lock, so the recorded entries (`data/entered/`) are used only once a game has started
 and they exist. Nothing on this screen asks him to record them.
 
+**Cash or GPP** (expert review, C1 and G3): a lineup on the tab with no mark counts as cash only while no
+lineup is marked Cash (`inactives.sources_from_sheet`), in every check here, the chalk and the late window.
+`LockView.lineups` is every lineup he has started as `lineup_state` reads it (finished or not, marked or not).
+
 **The baseline** (`baseline`; Sam, 2026-11-17): the newest `lineups suggest` round his lineups came from (8 or
 more of 9 players in one of its builds, `entered.py`'s rule); none from a build, the latest round; no build
 this week, 9:00 pm ET the night before the slate's day (`Baseline.since`). The spec said "the latest round":
@@ -58,7 +62,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from dfs import flex_order, inactives
+from dfs import flex_order, inactives, lineup_state
 from dfs.derived import WIND_FLAG_THRESHOLD_MPH as WIND_MPH
 from dfs.kickoff import format_et, kickoff_label, parse_kickoff
 from dfs.models import ROSTER_SLOTS
@@ -786,8 +790,11 @@ def checklist(
             + tail,
         )
     )
-    moves, unknown = [], 0
+    moves, unknown, short = [], 0, []
     for src in sources:
+        if sum(1 for n in src.names if str(n).strip()) < len(ROSTER_SLOTS):
+            short.append(src.label)
+            continue
         seats = _seats(src, by_name)
         if seats is None:
             unknown += 1
@@ -802,9 +809,19 @@ def checklist(
     out.append(
         Check(
             "flex",
-            not moves,
+            False if moves else (None if len(short) == len(sources) else True),
             "Late-game players sit in FLEX-eligible slots",
-            ("every lineup keeps its latest player in the FLEX" if not moves else "; ".join(moves))
+            "; ".join(
+                [
+                    *(
+                        moves
+                        or [f"every {'finished ' if short else ''}lineup keeps its latest player in the FLEX"]
+                        if len(short) < len(sources)
+                        else []
+                    ),
+                    *([f"{lineup_state.and_list(short)} not finished yet"] if short else []),
+                ]
+            )
             + (
                 f"; {unknown} lineup{'s' if unknown != 1 else ''} not checked (a name or kickoff is missing)"
                 if unknown
@@ -851,8 +868,10 @@ def checklist(
     if not sal:
         out.append(Check("salary", None, "Salary sanity", "no lineup's salaries are known" + tail))
     else:
+        low, high = min(s for _, s in sal), max(s for _, s in sal)
+        kind = "finished lineups" if len(sal) < len(sources) else "lineups"
         detail = (
-            f"all {len(sal)} lineups between ${min(s for _, s in sal):,} and ${max(s for _, s in sal):,}"
+            f"all {len(sal)} {kind} between ${low:,} and ${high:,}"
             if not over and not slack
             else "; ".join(
                 [f"{lab}: ${s - SALARY_CAP:,} over the cap" for lab, s in over]
@@ -1120,26 +1139,29 @@ def time_tile(
         n = slots.get(k, 0)
         return f" ({n} of your slot{'s' if n != 1 else ''})"
 
-    def later(k: datetime, word: str) -> str:
-        times = sorted({clock(t) for t in starts if t > k})
-        return f" · {word} {' / '.join(times)}" if times else ""
+    def later(k: datetime) -> str:
+        times = sorted({t for t in starts if t > k})
+        return f", then {_clocks(times)}" if times else ""
 
     if now < first:
         return Tile(
-            "time",
-            "Time to lock",
-            _span(first - now),
-            f"first lock {when(first)} ET{mine(first)}{later(first, 'late')}",
+            "time", "Time to lock", _span(first - now), f"{when(first)} ET{mine(first)}{later(first)}"
         )
     nxt = next((k for k in starts if k > now), None)
     if nxt is None:
         return Tile("time", "Time to lock", "Locked", "every game has started")
-    return Tile(
-        "time",
-        "Time to lock",
-        f"{_span(nxt - now)}",
-        f"next lock {when(nxt)} ET{mine(nxt)} (late window open){later(nxt, 'then')}",
-    )
+    return Tile("time", "Time to lock", _span(nxt - now), f"next lock {when(nxt)} ET{mine(nxt)}{later(nxt)}")
+
+
+def _clocks(times: Sequence[datetime]) -> str:
+    """ "4:05 / 4:25 pm": each time once, the am / pm on the last of a run that shares it."""
+    out: list[str] = []
+    for text in dict.fromkeys(clock(t) for t in times):
+        half = text[-3:]
+        if out and out[-1].endswith(half):
+            out[-1] = out[-1][: -len(half)]
+        out.append(text)
+    return " / ".join(out)
 
 
 def entered_tile(ledger: dict | None) -> Tile:
@@ -1239,6 +1261,9 @@ class LockView:
     synced: datetime | None
     has_log: bool  # this week has rows in the change log
     sources: tuple = ()  # the lineups checked (`inactives.Source`), as `lineup_sources` chose them
+    default_names: tuple[str, ...] = ()  # the Default cash lineup's nine
+    lineups: tuple[lineup_state.LineupState, ...] = ()  # every lineup on the Lineups tab, finished or not
+    lineups_at: str = ""  # when the tab was read: "read now", "as of the last sync, Sun 12:46 pm"
 
 
 def last_sync(manifest: Mapping[str, dict]) -> datetime | None:
@@ -1274,6 +1299,18 @@ def lineup_sources(inp, live_lineups: list[dict] | None, started: bool):  # noqa
         when_ = f", {when(at)}" if at is not None else ""
         return inactives.sources_from_sheet(saved), f"the Lineups tab as the last sync read it{when_}", None
     return [], "", None
+
+
+def tab_lineups(inp, live_lineups: list[dict] | None):  # noqa: ANN001, ANN201 - WeekInputs
+    """(the Lineups tab's lineups as `lineup_state` reads them, when they were read): fresh on the served
+    page, else as the last sync saved them."""
+    from dfs import week_inputs
+
+    if live_lineups is not None:
+        return lineup_state.states(live_lineups, inp.edge), "read now"
+    saved = (inp.sheet_lineups or {}).get("lineups") or []
+    at = week_inputs.parse_time((inp.sheet_lineups or {}).get("saved_at"))
+    return lineup_state.states(saved, inp.edge), "as of the last sync" + (f", {when(at)}" if at else "")
 
 
 def week_over(season: int, week: int, now: datetime) -> datetime | None:
@@ -1318,6 +1355,7 @@ def view(  # noqa: ANN001 - WeekInputs
     late = late_window(inp.edge, sources, inp.now)
     synced = last_sync(inp.manifest)
     answered = answers(inp.decisions_log)
+    lineups, lineups_at = tab_lineups(inp, live_lineups)
     tiles = [
         time_tile(st, inp.now, starts, lock_slots(inp.edge, sources)),
         entered_tile(inp.ledger),
@@ -1326,7 +1364,20 @@ def view(  # noqa: ANN001 - WeekInputs
         health_tile(checks),
     ]
     return LockView(
-        st, base, changes, checks, late, tiles, where, answered, synced, bool(inp.changes), tuple(sources)
+        st,
+        base,
+        changes,
+        checks,
+        late,
+        tiles,
+        where,
+        answered,
+        synced,
+        bool(inp.changes),
+        tuple(sources),
+        tuple(str(n) for n in default if n),
+        tuple(lineups),
+        lineups_at,
     )
 
 

@@ -3706,7 +3706,8 @@ def _late_swap_sim_setup(
         + (
             f"swaps ranked by change in P({goal})."
             if goal
-            else "swaps ranked by P(cash) or P(GPP) as each lineup's Cash/GPP marker says (cash if blank)."
+            else "swaps ranked by P(cash) or P(GPP) as each lineup's Cash/GPP marker says (a lineup with no "
+            "marker is cash only while none is marked Cash)."
         )
         + "\n"
     )
@@ -3763,9 +3764,12 @@ def _late_swap_news(edge: pd.DataFrame, *, now: datetime, refresh: bool) -> tupl
     return edge, changes
 
 
-def _chalk_warnings(edge: pd.DataFrame, built: list[tuple[list[str], str]], now: datetime) -> None:
+def _chalk_warnings(
+    edge: pd.DataFrame, built: list[tuple[list[str], str]], now: datetime, unmarked: set[int] | None = None
+) -> None:
     """Heavy chalk (projected Own%) in none of the built cash lineups, or none of the GPP ones, and whose game
-    has not kicked off: a warning only (`chalk_watch`). A blank marker counts as cash (`resolve_goal`)."""
+    has not kicked off: a warning only (`chalk_watch`). A blank marker counts as cash only while no lineup
+    is marked Cash (`resolve_goal`)."""
     from dfs import chalk_watch as cw
     from dfs.kickoff import parse_kickoff
 
@@ -3784,13 +3788,15 @@ def _chalk_warnings(edge: pd.DataFrame, built: list[tuple[list[str], str]], now:
         )
         if line:
             console.print(escape(line.replace("your gpp", "your GPP")), style="yellow", highlight=False)
-    _lineup_set_warnings(edge, built)
+    _lineup_set_warnings(edge, built, unmarked)
 
 
-def _lineup_set_warnings(edge: pd.DataFrame, built: list[tuple[list[str], str]]) -> None:
+def _lineup_set_warnings(
+    edge: pd.DataFrame, built: list[tuple[list[str], str]], unmarked: set[int] | None = None
+) -> None:
     """Players in more than half of the built lineups, and each GPP-marked built lineup whose summed
     projected Own% is outside the GPP target band (`lineup_watch`). Warnings only: a Cash or blank marker
-    gets no meter."""
+    (`unmarked`, positions in `built`) gets no meter."""
     from dfs import lineup_watch as lw
 
     line = lw.overuse_line(lw.overused([names for names, _ in built]))
@@ -3802,6 +3808,8 @@ def _lineup_set_warnings(edge: pd.DataFrame, built: list[tuple[list[str], str]])
     by_name = dict(zip(edge["Name"], own, strict=True))
     band = lw.band_for(edge)
     for number, (names, goal) in enumerate(built, start=1):
+        if number - 1 in (unmarked or ()):
+            continue
         shares = [by_name.get(n) for n in names if n]
         if len(shares) == 9 and all(s is not None and s == s for s in shares):
             msg = lw.own_meter(sum(shares), goal, band)
@@ -3986,7 +3994,8 @@ def _run_late_swap(
 ) -> None:
     """Everything `dfs lineups late-swap` does. `now` is a parameter so a run can be replayed at a chosen
     point in the slate; the command passes the real clock. `goal` None reads each lineup's Cash/GPP marker
-    (column A of its Total row; blank means cash); an explicit goal overrides every marker."""
+    (column A of its Total row; blank means cash only while no lineup is marked Cash); an explicit goal
+    overrides every marker."""
     try:
         edge = store.load_current("edge")
     except FileNotFoundError as e:
@@ -4064,7 +4073,15 @@ def _run_late_swap(
         field_source = _live_scores_failed("no simulator, so there is nothing to score the scores with")
 
     any_shown = False
+    from dfs.lineup_state import any_cash_mark
+
+    cash_marked = any_cash_mark(  # among the lineups he has started: what a blank one means
+        marker
+        for marker, (start, _end) in zip(markers, LINEUPS_NAME_BLOCKS, strict=True)
+        if any(_sheet_cell(raw, start - 2 + i).strip() for i in range(len(ROSTER_SLOTS)))
+    )
     built_lineups: list[tuple[list[str], str]] = []  # (names, goal by marker)
+    unmarked: set[int] = set()  # positions in `built_lineups` with no Cash / GPP marker
     swap_results: list[late_swap_store.LineupResult] = []  # what the Week page shows afterwards
     for lineup_number, (start, _end) in enumerate(LINEUPS_NAME_BLOCKS, start=1):
         # Each block IS the 9 roster rows now (ROSTER_SLOTS order) --
@@ -4075,7 +4092,10 @@ def _run_late_swap(
         names = [_sheet_cell(raw, offset + i) for i in range(len(ROSTER_SLOTS))]
         if not any(n.strip() for n in names):
             continue  # lineup not built yet
-        built_lineups.append((names, resolve_goal(None, markers[lineup_number - 1])))
+        marker = markers[lineup_number - 1]
+        if not marker:
+            unmarked.add(len(built_lineups))
+        built_lineups.append((names, resolve_goal(None, marker, cash_marked=cash_marked)))
 
         statuses = lineup_slot_status(names, edge, now=now)
         if all(s.locked is True for s in statuses):
@@ -4113,7 +4133,11 @@ def _run_late_swap(
                 )
 
         state = lineup_state(statuses, edge, cap=cfg.lineups.salary_cap, metric=metric)
-        lineup_goal = resolve_goal(goal, markers[lineup_number - 1])
+        lineup_goal = resolve_goal(goal, marker, cash_marked=cash_marked)
+        if not goal and not marker:
+            kind = "cash" if lineup_goal == "cash" else "a GPP lineup"
+            why = "another lineup is marked Cash" if cash_marked else "no lineup is marked Cash"
+            console.print(f"Not marked Cash or GPP: treated as {kind} ({why}).", highlight=False)
         scored = False
         lineup_specs = None
         if sim_setup is not None:
@@ -4178,7 +4202,7 @@ def _run_late_swap(
             )
         )
 
-    _chalk_warnings(edge, built_lineups, now)
+    _chalk_warnings(edge, built_lineups, now, unmarked)
     if not any_shown:
         console.print("[dim]No lineup currently has an open (not-yet-locked) slot to check.[/dim]")
     _save_late_swap(
@@ -4207,7 +4231,8 @@ def lineups_late_swap(
         None,
         "--goal",
         help="Rank swaps by the simulator's change in P(cash) or P(GPP); both are shown. Default: each "
-        "lineup's Cash/GPP marker (column A of its Total row; cash if blank).",
+        "lineup's Cash/GPP marker (column A of its Total row; one with no marker is cash only while no "
+        "lineup is marked Cash).",
     ),
     fixed_lines: bool = typer.Option(False, "--fixed-lines", help=FIXED_LINES_HELP),
     field: list[str] = typer.Option(None, "--field", help=FIELD_HELP),

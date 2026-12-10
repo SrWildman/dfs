@@ -1,5 +1,6 @@
-"""The design pass's Sunday (Sam, 2026-11-18): what changed since Saturday night leads, "Chalk you're not on"
-reads the latest sync, the four checks one line each, the late window folded."""
+"""The Lock view (Sam, 2026-11-18; the expert review, December 2026): your lineups lead, the chalk your cash
+lineups lack reads the latest sync, what changed since your build, the checks and the late window folded to a
+line when there is nothing to act on."""
 
 from __future__ import annotations
 
@@ -50,15 +51,14 @@ def test_sunday_chalk_finds_week_9s_ceedee_lamb_from_the_latest_sync(tmp_path, s
     inp = _replay(tmp_path, stamp, at)
     l1 = json.loads((FIX / "lineup_l1.json").read_text())
     lv = lock_state.view(inp, live_lineups=[l1])
-    names, where = week_sunday.cash_lineup(inp, lv)
-    assert names == l1["names"] and "L1" in where
-    assert "CeeDee Lamb" not in names
+    assert week_sunday.cash_lineups(inp, lv) == [("L1", l1["names"])]
+    assert "CeeDee Lamb" not in l1["names"]
     card = html.unescape(week_sunday.chalk_html(inp, lv))
     row = re.search(r'<tr data-id="[^"]*">(?:(?!</tr>).)*CeeDee Lamb.*?</tr>', card, re.S)
     assert row, "CeeDee Lamb is not on Sunday's chalk card"
     cells = re.findall(r"<td[^>]*>(.*?)</td>", row.group(0), re.S)
     text = [re.sub(r"<[^>]+>", "", c).strip() for c in cells]
-    assert own in text and move in text  # his ownership now, and the move since Saturday night
+    assert f"{own} likely" in text and move in text  # his ownership now, and the move since Saturday night
     assert "<button" not in card  # no Play / Fade: Sunday writes no sheet
 
 
@@ -126,17 +126,19 @@ def _inp_stub():
     )
 
 
-def test_the_sunday_view_leads_with_what_changed_then_chalk_checks_and_a_folded_late_window(tmp_path):
+def test_the_sunday_view_leads_with_your_lineups_then_chalk_what_changed_checks_and_late(tmp_path):
     inp = inputs(tmp_path, slate_rows(), now=datetime(2026, 11, 8, 15, tzinfo=UTC).astimezone())
     lv = lock_state.view(inp, live_lineups=[{"label": "L1", "marker": "", "names": ["Qb Alpha", "Wr Star"]}])
     out = week_sunday.sunday_html(inp, lv, live=True)
-    order = [out.index(f'id="{sid}"') for sid in ("lock-card", "chalk-sun", "prelock", "late")]
+    order = [
+        out.index(f'id="{sid}"') for sid in ("your-lineups", "chalk-sun", "lock-card", "prelock", "late")
+    ]
     assert order == sorted(order)
     assert out.count('<li class="chk1') == 6  # the six checks, one line each
     late = out[out.index('id="late"') :]
     assert "<details" in late and " open" not in late.split(">", 2)[1]  # folded to its one line
     page = week_page.render(inp)
-    assert page.index('id="status-lock"') < page.index('id="lock-card"') < page.index('id="chalk-sun"')
+    assert page.index('id="status-lock"') < page.index('id="your-lineups"') < page.index('id="lock-card"')
 
 
 def test_the_lock_view_carries_the_retired_cockpits_dk_upload_count_and_slots(tmp_path):
@@ -155,4 +157,137 @@ def test_the_lock_view_carries_the_retired_cockpits_dk_upload_count_and_slots(tm
     assert "1 of 2 DK Upload entries have no lineup picked (GPP $5 x1; $5 in fees)" in card
     assert "No open slot in a 15+ mph wind" in card
     fact = week_shell._lock_fact(lv)
-    assert re.search(r"first lock Sun 1:00 pm ET \(\d+ of your slots?\)", fact.note), fact.note
+    assert re.search(r"Sun 1:00 pm ET \(\d+ of your slots?\)", fact.note), fact.note
+
+
+# -- Week 13 at 12:46 pm, the expert review's acceptance test -----------------------------------------------
+
+FIX13 = Path(__file__).parent / "fixtures" / "week13_sunday"
+
+
+def _week13(tmp_path: Path, lineups: list[dict] | None = None, now=None):
+    """Week 13's real state 14 minutes before lock: the last sync before it (12:38 pm ET, trimmed to his
+    players and the chalk) and the Lineups tab as it stood at 12:46 pm."""
+    d = tmp_path / "wk13"
+    (d / "current").mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIX13 / "edge_1238.csv", d / "current" / "edge.csv")
+    inp = week_inputs.gather(2026, 13, now or datetime(2026, 12, 6, 17, 46, tzinfo=UTC), d)
+    tab = lineups if lineups is not None else json.loads((FIX13 / "lineups_1246.json").read_text())
+    return inp, lock_state.view(inp, live_lineups=tab)
+
+
+def _cells(card: str, name: str) -> list[str]:
+    row = re.search(rf'<tr data-id="[^"]*">(?:(?!</tr>).)*{re.escape(name)}.*?</tr>', card, re.S)
+    assert row, f"{name} is not on the chalk card"
+    return [
+        " ".join(re.sub(r"<[^>]+>", "", c).split())
+        for c in re.findall(r"<td[^>]*>(.*?)</td>", row.group(0), re.S)
+    ]
+
+
+def test_week_13_lock_opens_with_three_of_six_lineups_unfinished_and_four_unmarked(tmp_path):
+    inp, lv = _week13(tmp_path)
+    out = html.unescape(week_sunday.sunday_html(inp, lv, live=True))
+    assert out.index('id="your-lineups"') < out.index('id="chalk-sun"') < out.index('id="lock-card"')
+    rows = dict(
+        re.findall(r'<div class="lr" data-lineup="(L\d)">(.*?)</div>(?=<div class="lr"|</div>)', out, re.S)
+    )
+    assert list(rows) == ["L2", "L3", "L5", "L6", "L7", "L8"]
+    text = {k: " ".join(re.sub(r"<[^>]+>", " ", v).split()) for k, v in rows.items()}
+    assert text["L2"].startswith("L2 Cash Spencer Rattler") and text["L2"].endswith("9 of 9 $100")
+    assert "L3 Cash Jared Goff + St. Brown, LaPorta" in text["L3"]
+    assert "L5 not marked Josh Allen + Shakir, Moore" in text["L5"] and "8 of 9, FLEX empty" in text["L5"]
+    assert "8 of 9, FLEX empty" in text["L6"] and "7 of 9, WR and FLEX empty" in text["L8"]
+    assert "not marked" in text["L7"] and "9 of 9" in text["L7"]
+    assert [k for k, v in rows.items() if 'class="st todo"' in v] == ["L5", "L6", "L8"]  # amber, never grey
+    facts = {f.label: f for f in week_shell.sunday_facts(inp, lv)}
+    assert (facts["Lineups"].value, facts["Lineups"].note, facts["Lineups"].tone) == (
+        "3 of 6 finished",
+        "4 have no Cash or GPP mark",
+        "warn",
+    )
+
+
+def test_week_13_chalk_is_checked_against_the_two_marked_cash_lineups(tmp_path):
+    inp, lv = _week13(tmp_path)
+    card = html.unescape(week_sunday.chalk_html(inp, lv))
+    assert "in L2</th>" in card and "in L3</th>" in card and "in L5" not in card
+    assert [_cells(card, n)[-3:] for n in ("Mike Evans", "Amon-Ra St. Brown", "Jahmyr Gibbs")] == [
+        ["33% likely", "no", "no"],
+        ["30% likely", "no", "✓"],
+        ["47% chalk", "✓", "no"],
+    ]
+    assert len(re.findall(r'<tr data-id="', card)) == 4  # those three and Hockenson
+    assert "London, Irving and Robinson are in both" in card
+
+
+def test_week_13_raises_no_cash_pair_flag_about_a_lineup_that_is_not_cash(tmp_path):
+    inp, lv = _week13(tmp_path)
+    pair = next(c for c in lv.checks if c.key == "pair")
+    assert pair.ok is True and "none of 2 cash lineups" in pair.detail
+    flex = next(c for c in lv.checks if c.key == "flex")
+    assert "L5, L6 and L8 not finished yet" in flex.detail
+    salary = next(c for c in lv.checks if c.key == "salary")
+    assert salary.detail.startswith("all 3 finished lineups")
+    # nothing is wrong, so the checks and what changed are one line each
+    out = week_sunday.sunday_html(inp, lv, live=True)
+    for sid in ("lock-card", "prelock"):
+        block = out[out.index(f'id="{sid}"') :][:200]
+        assert '<details class="dfold">' in block, sid
+
+
+def test_finished_marked_lineups_say_so_and_more_than_four_cash_lineups_list_who_lacks_him(tmp_path):
+    tab = json.loads((FIX13 / "lineups_1246.json").read_text())
+    full = [{**lu, "marker": "Cash", "names": tab[0]["names"]} for lu in tab[:5]]
+    inp, lv = _week13(tmp_path, full)
+    facts = {f.label: f for f in week_shell.sunday_facts(inp, lv)}
+    assert (facts["Lineups"].value, facts["Lineups"].tone) == ("5 of 5 finished", "")
+    card = html.unescape(week_sunday.chalk_html(inp, lv))
+    assert "Missing from</th>" in card and _cells(card, "Mike Evans")[-1] == "L2, L3, L5, L6, L7"
+
+
+def test_a_lineup_tags_a_player_out_until_his_game_starts(tmp_path):
+    inp, _ = _week13(tmp_path)
+    for r in inp.edge:
+        if r["Name"] in ("Drake London", "Christian Watson"):
+            r["Avail"] = {"Drake London": "OUT"}.get(r["Name"], "Q")
+    tab = json.loads((FIX13 / "lineups_1246.json").read_text())
+    out = week_sunday.lineups_html(inp, lock_state.view(inp, live_lineups=tab))
+    assert out.count('<span class="tag out">OUT</span> Drake London') == 4  # L2, L3, L7, L8
+    assert out.count('<span class="tag q">Q</span> Christian Watson') == 1  # L6
+    later = replace(inp, now=datetime(2026, 12, 7, 2, tzinfo=UTC))
+    assert "OUT</span>" not in week_sunday.lineups_html(later, lock_state.view(later, live_lineups=tab))
+
+
+def test_no_lineups_compares_the_chalk_with_the_default_and_the_static_page_says_when_it_read_them(tmp_path):
+    inp, _ = _week13(tmp_path)
+    default = json.loads((FIX13 / "lineups_1246.json").read_text())[0]["names"]
+    inp = replace(inp, cash_core={"default": {"names": default}})
+    lv = lock_state.view(inp, live_lineups=[])
+    assert "No lineup on the Lineups tab yet" in week_sunday.lineups_html(inp, lv)
+    card = html.unescape(week_sunday.chalk_html(inp, lv))
+    assert "Chalk your cash lineup lacks" in card and "in the Default</th>" in card
+    saved = {
+        "lineups": [{"label": "L2", "marker": "Cash", "names": default}],
+        "saved_at": "2026-12-06T17:38:00+00:00",
+    }
+    lv = lock_state.view(replace(inp, sheet_lineups=saved))
+    assert "as of the last sync, Sun 12:38 pm" in week_sunday.lineups_html(inp, lv)
+
+
+# -- players at risk (expert review, 11) --------------------------------------------------------------------
+
+
+def test_with_no_lineup_on_file_only_the_defaults_own_nine_are_at_risk():
+    """Week 14 said 3: two of them were teammates of players in the Default."""
+    rows = [
+        _row("DeVonta Smith", "Q", touches=("Default",)),
+        _row("Darren Waller", "OUT", touches=("Default",)),  # his teammate is in it, he is not
+        _row("Jahmyr Gibbs", "Q", touches=("Default",), pooled=True),
+    ]
+    lv = replace(_view(rows), default_names=("DeVonta Smith", "Somebody Else"))
+    assert [r.name for r in week_sunday.at_risk(lv)] == ["DeVonta Smith"]
+    assert week_sunday.lineups_holding(lv, week_sunday.at_risk(lv)) == ["Default"]
+    facts = {f.label: f for f in week_shell.sunday_facts(_inp_stub(), lv)}
+    assert facts["Lineups"].value == "1 player at risk"
+    assert week_sunday.at_risk(replace(lv, default_names=())) == []

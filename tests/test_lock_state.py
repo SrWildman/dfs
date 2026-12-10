@@ -434,9 +434,9 @@ def test_the_next_lock_says_how_many_of_your_slots_lock_then_and_the_later_locks
     slots = ls.lock_slots(edge(), [lineup("L1"), lineup("L2", "gpp")])
     assert sorted(slots.values()) == [6, 12]  # 3 early and 6 late players, in two lineups
     before = ls.time_tile("lock", MORNING, starts, slots)
-    assert "(6 of your slots)" in before.note and "· late 4:25 pm" in before.note
+    assert "(6 of your slots)" in before.note and "), then 4:25 pm" in before.note
     late = ls.time_tile("lock", KICK + timedelta(minutes=10), starts, slots)
-    assert "4:25 pm ET (12 of your slots) (late window open)" in late.note
+    assert late.note == "next lock Sun 4:25 pm ET (12 of your slots)"
     assert "of your slots" not in ls.time_tile("lock", MORNING, starts, ls.lock_slots(edge(), [])).note
     assert ls.lock_slots(edge(), []) is None
 

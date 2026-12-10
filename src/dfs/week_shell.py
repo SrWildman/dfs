@@ -6,8 +6,8 @@ each day, the side column's "This week" checklist, and the More bar.
   `week_today.slate_days`) are reachable on any day; the clock (`lock_state.state`) only picks which one opens
   first (it carries the dot).
 - **The status line** changes by view (Sam, 2026-11-17): Build: Lock · Pool (by position) · Builds · News ·
-  Entered. Lock: Lock · News (changes since the build his lineups came from) · Lineups (at risk) · Swaps open
-  · Entered. Close: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An
+  Entered. Lock: Lock · News (changes since the build his lineups came from) · Lineups (finished, marked, at
+  risk) · Swaps open · Entered. Close: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An
   item that waits on a step says what it waits for: "not run yet" never takes a row.
 - **This week** (the side): the six steps of the week as a checklist, each with its Run button; this is where a
   step that has not run is listed.
@@ -278,34 +278,52 @@ def _sunday_facts(inp: WeekInputs, lv) -> list[Fact]:  # noqa: ANN001
             Fact("Swaps open", "-"),
             _entered_fact(lv, inp),
         ]
-    ch = lv.changes
-    news = change_fact(lv)
-    # players at risk (Sam, 2026-11-18): each OUT / D / Q player in a lineup once, with the lineups he is in
-    from dfs import week_sunday
-
-    risky = week_sunday.at_risk(lv)
-    players = {r.player_id for r in risky}
-    held = week_sunday.lineups_holding(lv, risky)
-    health = _tile(lv, "health")
-    if players:
-        lineups = Fact(
-            "Lineups",
-            f"{len(players)} player{'s' if len(players) != 1 else ''} at risk",
-            f"OUT / D / Q, in {', '.join(held)}",
-            "warn",
-        )
-    elif health is not None and health.value != "-":
-        lineups = Fact("Lineups", "none at risk", "no OUT / D / Q player in them")
-    else:
-        lineups = Fact("Lineups", "none yet", "the Lineups tab or your entries")
-    swaps = sum(1 for r in ch.act if r.key not in lv.answered)
+    swaps = sum(1 for r in lv.changes.act if r.key not in lv.answered)
     return [
         _lock_fact(lv),
-        news,
-        lineups,
-        Fact("Swaps open", str(swaps), "changes with a better swap" if swaps else "nothing to take or leave"),
+        _short_news(lv),
+        _lineups_fact(lv),
+        Fact("Swaps open", str(swaps), "changes with a better swap" if swaps else "nothing to take"),
         _entered_fact(lv, inp),
     ]
+
+
+def _short_news(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
+    """`change_fact` with a note that fits Lock's strip."""
+    from dataclasses import replace
+
+    return replace(change_fact(lv), note=f"{lv.base.since}, {kickoff.format_et(lv.base.at, suffix=False)}")
+
+
+def _lineups_fact(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
+    """His lineups in one tile (expert review, 1): unfinished or unmarked ones first, else the players at risk
+    (Sam, 2026-11-18: each OUT / D / Q player in a lineup once, with the lineups he is in), else all clear."""
+    from dfs import lineup_state, week_sunday
+
+    risky = week_sunday.at_risk(lv)
+    players = len({r.player_id for r in risky})
+    held = week_sunday.lineups_holding(lv, risky)
+    risk = f"{players} player{'s' if players != 1 else ''} at risk"
+    found = (
+        lv.lineups if lv.where or not lv.sources else ()
+    )  # once the entries are what is checked, not the tab
+    unmarked = len(lineup_state.unmarked(found))
+    no_mark = f"{unmarked} {'has' if unmarked == 1 else 'have'} no Cash or GPP mark" if unmarked else ""
+    done = f"{len(found) - len(lineup_state.unfinished(found))} of {len(found)} finished"
+    if lineup_state.unfinished(found):
+        note = " · ".join(x for x in (no_mark, risk if players else "") if x)
+        return Fact("Lineups", done, note or "the rest have an empty spot", "warn")
+    if players:
+        note = f"OUT / D / Q, in {', '.join(held)}" + (f" · {no_mark}" if no_mark else "")
+        return Fact("Lineups", risk, note, "warn")
+    if no_mark:
+        return Fact("Lineups", done, no_mark, "warn")
+    if found:
+        return Fact("Lineups", done, "all marked, nobody OUT / D / Q")
+    health = _tile(lv, "health")
+    if health is not None and health.value != "-":
+        return Fact("Lineups", "none at risk", "no OUT / D / Q player in them")
+    return Fact("Lineups", "none yet", "the Lineups tab or your entries")
 
 
 def tuesday_facts(inp: WeekInputs) -> list[Fact]:

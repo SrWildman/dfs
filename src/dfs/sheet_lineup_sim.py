@@ -23,8 +23,9 @@ sit about twenty columns to the right (after `Min Unique`); those columns are re
 (`sheet_reorder.retire_lineup_sim_columns`) and the portfolio line moved to the Board's Pool summary.
 
 **The type marker.** Column A of every Total row is a pale-yellow input dropdown, `Cash` / `GPP` (blank =
-both). The number that matches the lineup's type is highlighted, and `dfs lineups late-swap` reads it as
-that lineup's default `--goal` (the flag still overrides it, and both deltas are still shown).
+not marked). The number that matches the lineup's type is highlighted, and `dfs lineups late-swap` reads it
+as that lineup's default `--goal` (`resolve_goal`: an unmarked lineup is cash only while none is marked Cash;
+the flag still overrides it, and both deltas are still shown).
 
 - **Cash line**: the median of every typed `Cash Line` in Results this season (`sim_inputs`), read only; the
   cash chance label's note says which ("cash line 141.3 (season median, 4 weeks)").
@@ -44,7 +45,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dfs import perf
+from dfs import lineup_state, perf
 from dfs.sheets import SheetsClient, column_letter
 
 if TYPE_CHECKING:  # the simulator stack (numpy, scipy) is imported only when a simulation actually runs
@@ -452,12 +453,11 @@ def format_sim_columns(
     return f"{tab}: lineup simulator scoreboard formats applied ({len(name_blocks)} lineups)"
 
 
-def resolve_goal(explicit: str | None, marker: str) -> str:
+def resolve_goal(explicit: str | None, marker: str, *, cash_marked: bool = False) -> str:
     """The late-swap goal for one lineup: an explicit `--goal` wins; otherwise its marker (`Cash` -> cash,
-    `GPP` -> gpp); a blank marker (both) defaults to cash."""
-    if explicit:
-        return explicit
-    return {"Cash": "cash", "GPP": "gpp"}.get(marker, "cash")
+    `GPP` -> gpp). An unmarked lineup is cash only while no lineup is marked Cash (`cash_marked`): once one
+    is, it is swapped as a GPP's (`lineup_state.kind_of`)."""
+    return explicit or lineup_state.kind_of(marker, cash_marked)
 
 
 def lineup_types(client: SheetsClient, tab: str, name_blocks: list[tuple[int, int]]) -> list[str]:
