@@ -1,6 +1,6 @@
 """nflverse's free, unauthenticated play-by-play release -- Part C, C7.
 
-Fetches two full-season parquet files every sync (the current season, plus
+Reads two full-season parquet files every sync (the current season, plus
 the prior season for the early-week blend -- see `team_metrics.
 PBP_PRIOR_WEIGHT_GAMES`) and reduces them to one small per-team table
 (Pace/PROE/Expl%). All the real math -- the neutral-script filter, the
@@ -13,10 +13,12 @@ Release-asset URLs only, per PROMPT_PART_C.md's own warning:
 against this exact pattern (`sources/nflverse_games.py`/`nflverse_snaps.py`
 already use the same release-asset host for their own files). Verified
 live (2026-09-25): the current (2026) file, three weeks into the season,
-is 2.5MB; the completed 2025 season is 19MB -- both fetched fresh on every
-sync, same as every other Part C source (no source-specific caching here,
-matching TFFB/Sleeper/FantasyPros' own "refetch in full every time"
-pattern) -- see `sources/__init__.py`'s own note on why "pbp" is excluded
+is 2.5MB; the completed 2025 season is 19MB. The current one is fetched
+fresh on every sync; **the completed one is kept** once it has come down
+whole (`_prior_pbp`, 2026-12-10): it never changes, and a slow or cut-off
+download of it used to drop Pace/PROE/Expl% to one season for that sync.
+Only a file that holds the whole season (`complete_season`) is ever kept
+-- see `sources/__init__.py`'s own note on why "pbp" is excluded
 from `cli.py`'s `LIVE_SYNC_SOURCES` the same way sleeper/fantasypros/snaps
 already are.
 
@@ -37,11 +39,14 @@ Sleeper/FantasyPros.
 from __future__ import annotations
 
 import io
+import os
+from pathlib import Path
 
 import httpx
 import pandas as pd
 
 from dfs.log import get_logger
+from dfs.paths import DATA_DIR
 from dfs.sources.base import Source, SyncContext
 from dfs.sources.nflverse_games import NFLVERSE_TO_DK_TEAM
 from dfs.team_metrics import (
@@ -66,6 +71,10 @@ PBP_URL_TEMPLATE = (
     "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{season}.parquet"
 )
 
+# A completed season's file, kept (gitignored, like the model's own history files).
+CACHE_DIR = DATA_DIR / "model_cache"
+REG_GAMES, REG_WEEKS, TEAMS, POST_GAMES = 271, 18, 32, 13  # 272, less one a season may lose (2022)
+
 # Round 5 item 9 appended the four defensive/matchup columns; the usage work (2026-10-02)
 # appended `OffEPA/Pass`/`OffEPA/Rush` so Slate Grid's TEAMS section can show an offence's
 # own pass/rush efficiency beside the opponent's.
@@ -87,7 +96,14 @@ class NflversePbpFetchError(Exception):
     pass
 
 
-def _fetch_pbp(season: int) -> pd.DataFrame:
+def _parse_pbp(content: bytes, season: int) -> pd.DataFrame:
+    try:
+        return pd.read_parquet(io.BytesIO(content))
+    except Exception as e:  # pyarrow raises its own exception types, not one common base
+        raise NflversePbpFetchError(f"Could not parse season {season} play-by-play parquet: {e}") from e
+
+
+def _download_pbp(season: int) -> bytes:
     url = PBP_URL_TEMPLATE.format(season=season)
     try:
         resp = httpx.get(url, timeout=90, follow_redirects=True)
@@ -96,10 +112,56 @@ def _fetch_pbp(season: int) -> pd.DataFrame:
         raise NflversePbpFetchError(
             f"Request to nflverse for season {season} play-by-play failed: {e}"
         ) from e
+    return resp.content
+
+
+def _fetch_pbp(season: int) -> pd.DataFrame:
+    return _parse_pbp(_download_pbp(season), season)
+
+
+def complete_season(pbp: pd.DataFrame) -> bool:
+    """The file holds a whole, finished season: every team, all 18 weeks, every regular-season game and the
+    playoffs through the Super Bowl. Anything else is not kept."""
+    if not {"season_type", "week", "game_id", "home_team"} <= set(pbp.columns):
+        return False
+    reg, post = pbp[pbp["season_type"] == "REG"], pbp[pbp["season_type"] == "POST"]
+    return (
+        reg["game_id"].nunique() >= REG_GAMES
+        and set(range(1, REG_WEEKS + 1)) <= {int(w) for w in reg["week"].dropna().unique()}
+        and reg["home_team"].nunique() == TEAMS
+        and post["game_id"].nunique() >= POST_GAMES
+    )
+
+
+def prior_path(season: int) -> Path:
+    return CACHE_DIR / f"play_by_play_{season}.parquet"
+
+
+def _prior_pbp(season: int) -> pd.DataFrame:
+    """A finished season's play-by-play: the kept copy when there is a whole one, else downloaded, and kept
+    if it is whole. A copy that does not read or is not whole is ignored and replaced."""
+    path = prior_path(season)
     try:
-        return pd.read_parquet(io.BytesIO(resp.content))
-    except Exception as e:  # pyarrow raises its own exception types, not one common base
-        raise NflversePbpFetchError(f"Could not parse season {season} play-by-play parquet: {e}") from e
+        kept = _parse_pbp(path.read_bytes(), season) if path.exists() else None
+    except (OSError, NflversePbpFetchError) as e:
+        log.warning("the kept %s play-by-play does not read (%s): downloading it again", season, e)
+        kept = None
+    if kept is not None and complete_season(kept):
+        return kept
+    content = _download_pbp(season)
+    frame = _parse_pbp(content, season)
+    if complete_season(frame):
+        part = path.with_suffix(f".{os.getpid()}.part")
+        try:  # whole or not at all: written beside it, then renamed over it
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part.write_bytes(content)
+            os.replace(part, path)
+        except OSError as e:
+            part.unlink(missing_ok=True)
+            log.warning("could not keep the %s play-by-play: %s", season, e)
+    else:
+        log.warning("the %s play-by-play is not a whole season yet: used, not kept", season)
+    return frame
 
 
 def build_team_metrics(current_pbp: pd.DataFrame, prior_pbp: pd.DataFrame | None) -> pd.DataFrame:
@@ -156,7 +218,7 @@ class NflversePbpSource(Source):
         log.info("fetching nflverse play-by-play for season %s", ctx.season)
         current_pbp = _fetch_pbp(ctx.season)
         try:
-            prior_pbp = _fetch_pbp(ctx.season - 1)
+            prior_pbp = _prior_pbp(ctx.season - 1)
         except NflversePbpFetchError as e:
             log.warning(
                 "prior-season play-by-play unavailable (%s) -- Pace/PROE/Expl%% blend with the "
