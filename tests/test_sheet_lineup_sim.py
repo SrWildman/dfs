@@ -317,7 +317,9 @@ def test_lineup_types_reads_column_a_of_each_total_row_and_blank_means_both():
 
 def test_the_late_swap_goal_is_the_flag_else_the_lineups_marker_else_cash():
     assert sls.resolve_goal(None, "GPP") == "gpp" and sls.resolve_goal(None, "Cash") == "cash"
-    assert sls.resolve_goal(None, "") == "cash"  # a blank marker means both: the long-standing default
+    assert sls.resolve_goal(None, "") == "cash"  # no lineup is marked Cash: a blank one still is
+    assert sls.resolve_goal(None, "", cash_marked=True) == "gpp"  # one is: a blank one is not (expert review)
+    assert sls.resolve_goal("cash", "", cash_marked=True) == "cash"  # the flag still wins
     assert sls.resolve_goal("cash", "GPP") == "cash" and sls.resolve_goal("gpp", "") == "gpp"  # the flag wins
 
 

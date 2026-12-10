@@ -98,7 +98,9 @@ def test_worst_status_first_and_a_clean_lineup_is_left_out():
     assert [f.status for f in found[0].flags] == ["OUT", "Q"]
 
 
-def test_the_kind_comes_from_the_build_then_the_contests_then_the_marker():
+def test_an_entered_lineup_is_cash_when_any_of_its_contests_is():
+    """Expert review C1: his cash lineup also went in a GPP and read as GPP; a copy of a cash build entered
+    only in GPPs read as cash."""
     record = {
         "lineups": [
             {"names": ["a"], "source": {"kind": "gpp", "number": 3}, "contests": [{"format": "Double Up"}]},
@@ -107,19 +109,23 @@ def test_the_kind_comes_from_the_build_then_the_contests_then_the_marker():
                 "contests": [{"name": "c", "format": "Double Up"}, {"name": "d", "format": "SE GPP"}],
             },
             {"names": ["c"], "contests": [{"name": "c", "format": "H2H"}]},
+            {"names": ["d"], "source": {"kind": "cash", "number": 1}, "contests": [{"format": "SE GPP"}]},
+            {"names": ["e"], "source": {"kind": "gpp", "number": 2}, "contests": []},
         ]
     }
-    kinds = [s.kind for s in ina.sources_from_entered(record)]
-    assert kinds == ["gpp", "gpp", "cash"]
-    assert [s.label for s in ina.sources_from_entered(record)][0] == "Gpp build 3"
-    sheet = ina.sources_from_sheet(
-        [
-            {"label": "L1", "marker": "GPP", "names": ["a"]},
-            {"label": "L2", "marker": "", "names": ["b"]},
-            {"label": "L3", "marker": "Cash", "names": ["", ""]},
-        ]  # fmt: skip
-    )
-    assert [(s.label, s.kind) for s in sheet] == [("L1", "gpp"), ("L2", "cash")]
+    assert [s.kind for s in ina.sources_from_entered(record)] == ["cash", "cash", "cash", "gpp", "gpp"]
+
+
+def test_an_unmarked_lineup_is_cash_only_while_none_is_marked_cash():
+    def kinds(*marks):
+        rows = [{"label": f"L{i}", "marker": m, "names": ["a"]} for i, m in enumerate(marks, 1)]
+        return [(s.label, s.kind) for s in ina.sources_from_sheet(rows)]
+
+    assert kinds("GPP", "") == [("L1", "gpp"), ("L2", "cash")]  # nobody marked Cash: blank is cash
+    assert kinds("Cash", "", "GPP") == [("L1", "cash"), ("L2", "gpp"), ("L3", "gpp")]
+    empty = {"label": "L3", "marker": "Cash", "names": ["", ""]}  # a mark on an empty lineup says nothing
+    rows = [{"label": "L2", "marker": "", "names": ["b"]}, empty]
+    assert [(s.label, s.kind) for s in ina.sources_from_sheet(rows)] == [("L2", "cash")]
 
 
 def test_an_unknown_salary_still_lists_pivots_up_to_his_own_salary():

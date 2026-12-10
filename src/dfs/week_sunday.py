@@ -1,52 +1,69 @@
-"""The design pass's Sunday (Sam, 2026-11-17 and 2026-11-18): the Week page's Lock view, in the order he reads it
-on the slate's morning (Sunday's, or its own day's on a secondary slate).
+"""The design pass's Sunday (Sam, 2026-11-17 and 2026-11-18; the expert review's order, December 2026): the Week
+page's Lock view, in the order he reads it on the slate's morning (Sunday's, or its own day's on a secondary
+slate).
 
-1. **What changed since your build** (`#lock-card`; since the night before the slate when there is no build):
-   the high-priority inactives first (an OUT / D / Q player in a lineup, the Default or the pool, listed while
-   he is there, whatever the time of the change), then the week's movement that has a better swap, by points
-   at stake. The rest of what moved sits in one fold, "No
-   action needed". Every rule is blueprint C2's (`lock_state`): before lock the lineups are the Lineups tab
-   (read fresh on the served page, no recording needed), swaps are the inactives check's pivots, and Swap /
-   Keep / Later record to the decision log (`/api/lock`) and never write a sheet.
-2. **Chalk you're not on** (`#chalk-sun`): every 30%+ CashOwn player, from the latest sync, who is in none of
-   his cash lineups, with the move since that baseline. Week 9's CeeDee Lamb (20% Saturday night, 36% at
-   11:57 am and 41% at 12:40 pm Sunday) is the case it must catch. Information: no button writes the rules box.
-3. **Before lock** (`#prelock`): the six checks, one line each (the DK Upload count and the open-slot wind are
-   the retired Cockpit tab's, December batch F10).
-4. **Late window** (`#late`): folded to one line.
+1. **Your lineups** (`#your-lineups`): every lineup on the Lineups tab (read fresh on the served page, else as of
+   the last sync), one row each: its Cash / GPP mark or "not marked", the quarterback and his stack, "9 of 9" or
+   "8 of 9, FLEX empty", the salary left, and anyone in it OUT, Doubtful or Questionable (`lineup_state`). An
+   unfinished or unmarked lineup is amber. Week 13's 12:46 pm, three of six unfinished and the page all clear, is
+   the case it must catch.
+2. **Chalk your cash lineups lack** (`#chalk-sun`): every 30%+ CashOwn player, from the latest sync, missing from
+   at least one cash lineup, a column per cash lineup. Week 9's CeeDee Lamb (20% Saturday night, 36% at 11:57 am
+   and 41% at 12:40 pm Sunday) is the case it must catch. Information: no button writes the rules box.
+3. **What changed since your build** (`#lock-card`; since the night before the slate when there is no build):
+   one line when nothing that changed touches a lineup, open otherwise: the high-priority inactives first (an
+   OUT / D / Q player in a lineup, the Default or the pool, listed while he is there, whatever the time of the
+   change), then the week's movement that has a better swap, by points at stake. The rest sits in one fold, "No
+   action needed". Every rule is blueprint C2's (`lock_state`): before lock the lineups are the Lineups tab (no
+   recording needed), swaps are the inactives check's pivots, and Swap / Keep / Later record to the decision
+   log (`/api/lock`) and never write a sheet.
+4. **Before lock** (`#prelock`): the six checks, one line each (the DK Upload count and the open-slot wind are
+   the retired Cockpit tab's, December batch F10); one line in all when none is wrong.
+5. **Late window** (`#late`): folded to one line.
 
 Pure: it renders a `lock_state.LockView` and the week's inputs. Layout and type come from `week_style`."""
 
 from __future__ import annotations
 
+from dfs import inactives, lineup_state, small_slate, week_plays, week_saturday, week_today
 from dfs import lock_state as ls
-from dfs import week_saturday
+from dfs import week_board as wb
+from dfs.player_join import normalize_name
 from dfs.week_inputs import WeekInputs
-from dfs.week_page import num
+from dfs.week_page import num, pct
 from dfs.week_style import card, e, fold
 
+LINEUPS_ID = "your-lineups"
 LOCK_ID = "lock-card"  # the id the Lock state's buttons, tests and links already use
 CHALK_ID = "chalk-sun"
 CHECKS_ID = "prelock"
 LATE_ID = "late"
 
+MAX_COLUMNS = 4  # cash lineups with a column each on the chalk card; more, and one "missing from" column
+
+LINEUPS_HOW = (
+    "The Lineups tab: each lineup's nine Name cells and the Cash or GPP mark on its Total row, read when this "
+    "page was drawn (the served page) or by the last sync. The stack is his quarterback's own RB / WR / TE. "
+    "Salary left is under the $50,000 cap. OUT, D and Q are the "
+    "latest sync's, for players whose game has not started."
+)
 LOCK_HOW = (
     "The news change log (data/news/changes.csv) netted from the baseline (the build your lineups came from, "
     "else 9 pm ET the night before the slate). First: every OUT / D / Q player in a lineup, the Default or your pool, listed while "
     "he is there whatever the time of the change. Then what moved (a status, CalPts by 1+ pt, ownership by 5+ "
     "points) and has a better swap. Sorted by points at stake. Best swap = the inactives check's pivot (same "
-    "slot, the salary he frees plus what the lineup leaves, game not started, clean status; CalPts for cash, "
-    f"Leverage for GPP), offered when it gains {ls.MIN_SWAP_GAIN:g}+ pts. Before lock the lineups are the "
+    "slot, the salary he frees plus what the lineup leaves, game not started, clean status), the most CalPts "
+    "(a GPP lineup's tie goes to the lower GppOwn), offered when it gains "
+    f"{ls.MIN_SWAP_GAIN:g}+ pts. Before lock the lineups are the "
     "Lineups tab; after it, the entries you recorded. From: changes.csv, EdgeRaw Avail / CalPts / CashOwn / "
     "GppOwn / GameStart / Salary."
 )
 CHALK_SUN_HOW = (
-    "Every player with CashOwn 30% or more in the latest sync (the double-up field's projected ownership) who is "
-    "in none of your cash lineups (the Lineups tab's cash lineups before lock, your recorded entries after; "
-    "the Default when there are none) and is not OUT or IR. The last column is his move since the "
-    "baseline (the build your lineups came from, else the night before the slate: the news change log's cash "
-    "ownership then). From: EdgeRaw CashOwn / CalPts / Salary / Avail, "
-    "changes.csv."
+    "Every player with CashOwn 30% or more in the latest sync (the double-up field's projected ownership; a "
+    "small slate's own cut) who is missing from at least one of your cash lineups and is not OUT or IR. Your cash "
+    "lineups: those marked Cash on the Lineups tab (with none marked, the unmarked ones); once the games start, "
+    "your recorded entries in a cash contest; the Default when there are none. Chalk = 45% and up, likely = 30% "
+    "to 44%. From: EdgeRaw CashOwn / CalPts / Salary / Avail, changes.csv."
 )
 CHECKS_HOW = (
     "Six checks on the lineups (the Lineups tab before lock): no OUT / IR / Doubtful player, the latest player "
@@ -57,42 +74,111 @@ CHECKS_HOW = (
 )
 
 
+# -- your lineups ------------------------------------------------------------------------------------------
+
+
+def _flagged(st: lineup_state.LineupState, by_name: dict[str, dict], now) -> list[tuple[str, str]]:  # noqa: ANN001
+    """(name, OUT / IR / D / Q) for each player in the lineup whose game has not started."""
+    out = []
+    for n in st.names:
+        r = by_name.get(normalize_name(n)) if n else None
+        if r is not None and (status := inactives.status(r)) in ls.LIVE and not inactives.started(r, now):
+            out.append((str(r.get("Name") or n), status))
+    return out
+
+
+def _last(name: str) -> str:
+    """The last name for a list ("St. Brown", where `week_board.short_name` alone says "Brown")."""
+    words, last = str(name).split(), wb.short_name(name)
+    return f"St. {last}" if "St." in words[1:-1] else last
+
+
+def _stack(st: lineup_state.LineupState) -> str:
+    if not st.qb:
+        return '<span class="meta">no quarterback yet</span>'
+    out = f"<b>{e(st.qb)}</b>"
+    if st.mates:
+        out += " + " + e(", ".join(_last(n) for n in st.mates))
+    return out
+
+
+def _lineup_row(st: lineup_state.LineupState, by_name: dict[str, dict], now) -> str:  # noqa: ANN001
+    cls = {"Cash": "tag cashk", "GPP": "tag gppk"}.get(st.mark, "tag q")
+    flags = "".join(
+        f'<span class="fl"><span class="tag {"q" if status == "Q" else "out"}">{e(status)}</span> {e(name)}</span>'
+        for name, status in _flagged(st, by_name, now)
+    )
+    if st.left is None:
+        left = "-"
+    elif st.left < 0:
+        left = f'<span class="todo">${-st.left:,} over</span>'
+    else:
+        left = f"${st.left:,}"
+    return (
+        f'<div class="lr" data-lineup="{e(st.label)}"><span class="lb">{e(st.label)}</span>'
+        f'<span><span class="{cls}">{e(st.mark or "not marked")}</span></span>'
+        f'<span class="who1">{_stack(st)}{f"<div>{flags}</div>" if flags else ""}</span>'
+        f'<span class="st {"ok9" if st.finished else "todo"}">{e(st.text)}</span>'
+        f'<span class="r lf">{left}</span></div>'
+    )
+
+
+def lineups_html(inp: WeekInputs, lv: ls.LockView | None) -> str:
+    """Lock's first card: every lineup he has started, finished or not."""
+    title = "Your lineups"
+    found = lv.lineups if lv is not None else ()
+    if not found:
+        return card(LINEUPS_ID, title, '<p class="empty">No lineup on the Lineups tab yet.</p>')
+    by_name = ls._by_name(inp.edge or [])
+    head = (
+        '<div class="lr h"><span>Lineup</span><span>Type</span><span class="who1">Quarterback and his stack</span>'
+        '<span class="st">Players in</span><span class="r lf">Salary left</span></div>'
+    )
+    foot = "Type is the Cash or GPP mark on each lineup's Total row."
+    if lineup_state.unmarked(found):
+        foot += (
+            " A lineup with no mark is not counted as cash."
+            if lineup_state.any_cash_mark(s.mark for s in found)
+            else " None is marked Cash, so the ones with no mark are checked as cash."
+        )
+    body = head + "".join(_lineup_row(st, by_name, inp.now) for st in found)
+    return card(
+        LINEUPS_ID,
+        title,
+        f'<div class="lrs">{body}</div>',
+        sub=e(f"from the Lineups tab, {lv.lineups_at}"),
+        foot=e(foot),
+        how=LINEUPS_HOW,
+    )
+
+
 # -- what changed ------------------------------------------------------------------------------------------
 
 
 def holders(lv: ls.LockView | None) -> set[str]:
-    """Every name in a lineup the Lock state checks (normalised): a row's `touches` also counts lineups a
-    teammate's news reaches, so "in a lineup" is asked here."""
-    from dfs.player_join import normalize_name
-
-    return {
-        normalize_name(n) for s in (lv.sources if lv is not None else ()) for n in s.names if str(n).strip()
-    }
+    """Every name in a lineup the Lock state checks (normalised), or the Default's own nine when there is no
+    lineup: a row's `touches` also counts lineups a teammate's news reaches, so "in a lineup" is asked here."""
+    if lv is None:
+        return set()
+    names = [n for s in lv.sources for n in s.names] if lv.sources else lv.default_names
+    return {normalize_name(n) for n in names if str(n).strip()}
 
 
 def at_risk(lv: ls.LockView | None) -> list[ls.Row]:
     """The OUT / D / Q players in a lineup (or the Default, when no lineup is on file), game not started."""
-    from dfs.player_join import normalize_name
-
     if lv is None:
         return []
     mine = holders(lv)
     return [
-        r
-        for r in lv.changes.all
-        if r.status in ls.LIVE
-        and not r.started
-        and (normalize_name(r.name) in mine or (not mine and ls.DEFAULT_LABEL in r.touches))
+        r for r in lv.changes.all if r.status in ls.LIVE and not r.started and normalize_name(r.name) in mine
     ]
 
 
 def lineups_holding(lv: ls.LockView, rows: list[ls.Row]) -> list[str]:
     """The labels of the lineups that hold any of `rows`' players (the Default's label when none is on file)."""
-    from dfs.player_join import normalize_name
-
     keys = {normalize_name(r.name) for r in rows}
     labels = {s.label for s in lv.sources if keys & {normalize_name(n) for n in s.names}}
-    if not labels and any(ls.DEFAULT_LABEL in r.touches for r in rows):
+    if not lv.sources and keys & holders(lv):
         labels = {ls.DEFAULT_LABEL}
     return sorted(labels, key=lambda x: (len(x), x))
 
@@ -145,8 +231,6 @@ def _row(r: ls.Row, lv: ls.LockView, live: bool, mine: set[str]) -> str:
     when = e(ls.clock(r.seen)) if r.seen else '<span title="before this week\'s log">earlier</span>'
     sub = f"{r.position} · {r.team}" + (f" · proj {wv._signed(r.d_points)}" if r.d_points is not None else "")
     started = " · <b>game started</b>" if r.started else ""
-    from dfs.player_join import normalize_name
-
     via = (
         '<span class="meta">through his teammates: </span>'
         if r.touches and ls.DEFAULT_LABEL not in r.touches and normalize_name(r.name) not in mine
@@ -164,6 +248,24 @@ def _row(r: ls.Row, lv: ls.LockView, live: bool, mine: set[str]) -> str:
         f'<div class="swap">{wv._swap_cell(r)}</div>'
         f'<div class="btns">{_buttons(r, lv, live)}</div></div>'
     )
+
+
+def changed_line(lv: ls.LockView, lead: list[ls.Row]) -> str:
+    """The card's one line when nothing that changed touches a lineup."""
+    if not lv.has_log and not lead:
+        return "no change logged this week yet"
+    line = "nothing that touches your lineups"
+    groups: dict[str, list[str]] = {}
+    for r in lead:
+        if is_inactive(r):
+            groups.setdefault(ls.STATUS_WORD.get(r.status, r.status), []).append(r.name)
+    said = []
+    for word, names in groups.items():
+        names = names if len(names) <= 3 else [*names[:2], f"{len(names) - 2} more"]
+        said.append(f"{lineup_state.and_list(names)} {word}")
+    if said:
+        line += f"; in your pool: {', '.join(said)}"
+    return line
 
 
 def changed_html(inp: WeekInputs, lv: ls.LockView | None, live: bool) -> str:
@@ -200,32 +302,29 @@ def changed_html(inp: WeekInputs, lv: ls.LockView | None, live: bool) -> str:
             f'<ul class="noact">{items}{other}</ul></details>'
         )
     body = f'<div class="sec-b">{"".join(parts)}</div>'
-    head = card(
-        LOCK_ID,
-        title,
-        body,
-        sub=sub,
-        foot="Swap, Keep and Later record your choice in the decision log and name the swap; you make it on "
-        "DraftKings. Nothing here writes a sheet.",
-        how=LOCK_HOW,
+    foot = (
+        "Swap, Keep and Later record your choice in the decision log and name the swap; you make it on "
+        "DraftKings. Nothing here writes a sheet."
     )
+    if any(r.in_lineup for r in lv.changes.all):  # a card, so a refresh never folds it away
+        head = card(LOCK_ID, title, body, sub=sub, foot=foot, how=LOCK_HOW)
+    else:
+        line = changed_line(lv, lead)
+        head = fold(LOCK_ID, title, line, f'{body}<div class="sec-f">{foot}</div>', how=LOCK_HOW)
     return head.replace(f'id="{LOCK_ID}"', f'id="{LOCK_ID}" data-state="{e(lv.state)}"', 1)
 
 
-# -- chalk you're not on, Sunday ------------------------------------------------------------------------------
+# -- chalk your cash lineups lack -------------------------------------------------------------------------------
 
 
-def cash_lineup(inp: WeekInputs, lv: ls.LockView | None) -> tuple[list[str], str]:
-    """His cash lineup(s) as the Lock state reads them: the cash lineups among `lv.sources` (the Lineups tab
-    before lock, the recorded entries after), every name in any of them; else Saturday's choice (the Default,
-    the newest cash build, the entered cash lineup)."""
-    cash = [s for s in (lv.sources if lv is not None else ()) if s.kind == "cash"]
+def cash_lineups(inp: WeekInputs, lv: ls.LockView | None) -> list[tuple[str, list[str]]]:
+    """His cash lineups as (label, names): the cash ones among the lineups the Lock state reads (the Lineups
+    tab before lock, the recorded entries after), else Saturday's one (the Default, the newest cash build)."""
+    cash = ls.unique_labels([s for s in (lv.sources if lv is not None else ()) if s.kind == inactives.CASH])
     if cash:
-        names = list(dict.fromkeys(str(n) for s in cash for n in s.names if str(n).strip()))
-        labels = ", ".join(s.label for s in cash)
-        many = "s" if len(cash) > 1 else ""
-        return names, f"your cash lineup{many} ({labels})"
-    return week_saturday.your_cash_lineup(inp)
+        return [(s.label, [str(n) for n in s.names if str(n).strip()]) for s in cash]
+    names, where = week_saturday.your_cash_lineup(inp)
+    return [("the Default" if "Default" in where else where, names)] if names else []
 
 
 def own_at_baseline(inp: WeekInputs, lv: ls.LockView | None) -> dict[str, float]:
@@ -239,17 +338,88 @@ def own_at_baseline(inp: WeekInputs, lv: ls.LockView | None) -> dict[str, float]
     return out
 
 
+def _all_have(names: list[str], many: int) -> str:
+    """ "London, Irving and Robinson are in both": the chalk every cash lineup already holds."""
+    if not names:
+        return ""
+    if len(names) > 5:
+        return f"; {len(names)} more are in {'both' if many == 2 else 'all of them' if many > 2 else 'it'}"
+    where = "it" if many == 1 else "both" if many == 2 else f"all {many}"
+    return f"; {lineup_state.and_list([_last(n) for n in names])} {'is' if len(names) == 1 else 'are'} in {where}"
+
+
 def chalk_html(inp: WeekInputs, lv: ls.LockView | None) -> str:
-    return week_saturday.chalk_html(
-        inp,
-        sid=CHALK_ID,
-        prev=own_at_baseline(inp, lv),
-        lineup=cash_lineup(inp, lv),
-        controls=False,
-        foot="Information: the double-up field is expected to play them and your cash lineup does not. A swap "
-        "is yours to make on DraftKings; nothing here writes a sheet.",
+    cash = cash_lineups(inp, lv)
+    one = len(cash) == 1
+    title = f"Chalk your cash lineup{'' if one else 's'} lack{'s' if one else ''}"
+    if not cash:
+        return card(
+            CHALK_ID, title, '<p class="empty">No cash lineup yet: it compares the chalk with one.</p>'
+        )
+    rows = week_saturday.chalk_not_on(inp, [])  # every chalk player, most owned first
+    if rows is None:
+        text = f"Ownership is not published yet ({week_today.own_publishes()})."
+        return card(CHALK_ID, title, f'<p class="empty">{e(text)}</p>')
+    held = [(label, {normalize_name(n) for n in names}) for label, names in cash]
+    lack = [r for r in rows if not all(normalize_name(r.get("Name")) in has for _, has in held)]
+    line = small_slate.percent(week_plays.slate_cut(inp.edge))
+    against = "" if not one else f", against {cash[0][0]}"
+    has_all = [str(r.get("Name")) for r in rows if r not in lack]
+    sub = f"{line} or more of the double-up field{against}{_all_have(has_all, len(cash))}"
+    if not lack:
+        words = "No player is expected to be that popular." if not rows else (
+            f"Nothing missing: every player expected in {line} or more of the double-up field is in "
+            f"{'it' if one else 'every one'}."
+        )  # fmt: skip
+        return card(CHALK_ID, title, f'<p class="empty">{e(words)}</p>', sub=e(sub), how=CHALK_SUN_HOW)
+    base = own_at_baseline(inp, lv)
+
+    def moved(r: dict) -> float:
+        before = base.get(str(r.get("Name")))
+        return 0.0 if before is None else ((num(r.get("CashOwn")) or 0) - before) * 100
+
+    moves = any(abs(moved(r)) >= 1 for r in lack)
+    columns = len(held) <= MAX_COLUMNS
+    body = []
+    for r in lack:
+        key, own = normalize_name(r.get("Name")), num(r.get("CashOwn")) or 0
+        word = lineup_state.chalk_word(own)
+        if columns:
+            cells = "".join(
+                '<td class="n"><span class="yes">✓</span></td>'
+                if key in has
+                else '<td class="n"><span class="no">no</span></td>'
+                for _, has in held
+            )
+        else:
+            cells = f"<td>{e(', '.join(label for label, has in held if key not in has))}</td>"
+        body.append(
+            f'<tr data-id="{e(wb.pid(r))}"><td class="who">{week_saturday.player(r, week_saturday.game_meta(r))}</td>'
+            f'<td class="n hm">{week_saturday._money(r.get("Salary"))}</td>'
+            f'<td class="n hm">{week_saturday._f(r.get("CalPts"))}</td>'
+            f'<td class="n"><b>{pct(own)}</b>{f" <span class=meta>{word}</span>" if word else ""}</td>'
+            + (f'<td class="n hm">{f"{moved(r):+.0f}" if abs(moved(r)) >= 1 else ""}</td>' if moves else "")
+            + cells
+            + "</tr>"
+        )
+    heads = (
+        "".join(f'<th class="n">in {e(label)}</th>' for label, _ in held)
+        if columns
+        else "<th>Missing from</th>"
+    )
+    head = (
+        '<tr><th>Player</th><th class="n hm">Salary</th><th class="n hm">CalPts</th><th class="n">CashOwn</th>'
+        + (f'<th class="n hm">{e(lv.base.since)}</th>' if moves else "")
+        + heads
+        + "</tr>"
+    )
+    return card(
+        CHALK_ID,
+        title,
+        f'<div class="sec-b flush"><table class="t">{head}{"".join(body)}</table></div>',
+        sub=e(sub),
+        foot="Information only. The swap is yours to make.",
         how=CHALK_SUN_HOW,
-        since=lv.base.since if lv is not None else "since your build",
     )
 
 
@@ -268,10 +438,20 @@ def checks_html(lv: ls.LockView | None) -> str:
             f'<b>{e(c.text)}</b><span class="meta">{e(c.detail)}</span></li>'
         )
     bad = sum(1 for c in lv.checks if c.ok is False)
-    sub = f"{bad} to look at" if bad else "grey when fine, amber only when wrong"
-    return card(
-        CHECKS_ID, "Before lock", f'<ul class="chk1s">{"".join(items)}</ul>', sub=e(sub), how=CHECKS_HOW
+    body = f'<ul class="chk1s">{"".join(items)}</ul>'
+    if bad:  # a card, so a refresh never folds it away
+        return card(CHECKS_ID, "Before lock", body, sub=f"{bad} to look at", how=CHECKS_HOW)
+    fine = sum(1 for c in lv.checks if c.ok)
+    unknown = len(lv.checks) - fine
+    line = "; ".join(
+        x
+        for x in (
+            f"{fine} check{'s' if fine != 1 else ''} fine" if fine else "",
+            f"{unknown} can't be checked yet" if unknown else "",
+        )
+        if x
     )
+    return fold(CHECKS_ID, "Before lock", line, body, how=CHECKS_HOW)
 
 
 # -- the late window --------------------------------------------------------------------------------------------
@@ -284,7 +464,7 @@ def late_line(lv: ls.LockView | None) -> str:
     swaps = sum(1 for lu in lv.late for i in lu.items if i.alt is not None)
     return (
         f"{len(players)} player{'s' if len(players) != 1 else ''} in later games across {len(lv.late)} "
-        f"lineup{'s' if len(lv.late) != 1 else ''}; {swaps} could still swap for more"
+        f"lineup{'s' if len(lv.late) != 1 else ''}; {swaps or 'no'} spot{'s' if swaps != 1 else ''} could swap for more"
     )
 
 
@@ -298,17 +478,32 @@ def late_html(lv: ls.LockView | None) -> str:
         late_line(lv),
         f'<div class="sec-b">{body}</div>',
         how="Your players whose games start after the first kickoff, by lineup, with the best pivot still "
-        "open for each (same slot, salary he frees plus what the lineup leaves; CalPts for cash, Leverage for "
-        "GPP). From: EdgeRaw GameStart / Salary / CalPts.",
+        "open for each (same slot, salary he frees plus what the lineup leaves; the most CalPts, and in a GPP "
+        "lineup the lower GppOwn on a tie). From: EdgeRaw GameStart / Salary / CalPts.",
     )
 
 
 def sunday_html(inp: WeekInputs, lv: ls.LockView | None, live: bool) -> str:
     """The Sunday view's main column, in order."""
-    return changed_html(inp, lv, live) + chalk_html(inp, lv) + checks_html(lv) + late_html(lv)
+    return (
+        lineups_html(inp, lv)
+        + chalk_html(inp, lv)
+        + changed_html(inp, lv, live)
+        + checks_html(lv)
+        + late_html(lv)
+    )
 
 
 CSS = """
+.lrs{padding-bottom:4px}
+.lr{display:grid;grid-template-columns:44px 84px minmax(0,1fr) 190px 84px;gap:4px 10px;align-items:baseline;
+padding:8px 16px;border-top:1px solid var(--line)}
+.lr.h{font-size:12px;color:var(--ink-3);border-top:0;padding-top:0}
+.lr .lb{font-weight:600}.lr .r{text-align:right;font-variant-numeric:tabular-nums}
+.lr .ok9{color:var(--ink-2)}.lr .todo{color:var(--warn);font-weight:600}
+.lr .fl{display:inline-block;margin:2px 12px 0 0;font-size:13px}
+.tag.cashk{background:var(--accent-soft);color:var(--cash)}.tag.gppk{background:var(--gpp-soft);color:var(--gpp)}
+.yes{color:var(--good);font-weight:600}.no{color:var(--ink-3)}
 .chgs{display:flex;flex-direction:column}
 .chg{display:grid;grid-template-columns:64px minmax(0,1.4fr) minmax(0,1fr) auto;gap:4px 12px;align-items:start;
 padding:10px 0;border-top:1px solid var(--line)}
@@ -330,6 +525,8 @@ border-top:1px solid var(--line);color:var(--ink-3)}
 .chk1 b{font-weight:500;color:var(--ink-2);white-space:nowrap}
 .chk1.bad{color:var(--warn)}.chk1.bad b{color:var(--warn)}.chk1.bad .meta,.chk1.unk .meta{white-space:normal}
 @media(max-width:700px){
+.lr{grid-template-columns:36px minmax(0,1fr) auto;row-gap:2px}.lr.h{display:none}
+.lr .who1{grid-column:2/-1;grid-row:2}.lr .st{grid-column:2/-1;grid-row:3}.lr .lf{grid-column:3;grid-row:1}
 .chg{grid-template-columns:52px minmax(0,1fr)}.chg .swap,.chg .btns{grid-column:2}
 .chg .btns .lockbtns{justify-content:flex-start}
 .chk1{grid-template-columns:18px minmax(0,1fr)}.chk1 .meta{grid-column:2;white-space:normal}.chk1 b{white-space:normal}}

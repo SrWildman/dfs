@@ -133,6 +133,54 @@ def test_a_lineup_with_every_slot_locked_is_skipped(cfg, capsys, monkeypatch):
     assert len(LINEUP) == len(ROSTER_SLOTS)
 
 
+class TwoLineups(StubClient):
+    """L1 with no mark and L2 marked `second`, the same nine names in both."""
+
+    def __init__(self, lineup, pool, second):
+        super().__init__(lineup, pool)
+        self.second = second
+
+    def batch_read_ranges(self, specs):
+        cells = [[] for _ in specs]
+        cells[1] = [[self.second]] if self.second else []
+        return cells
+
+    def read_range(self, tab, a1):
+        rows = super().read_range(tab, a1)
+        if tab == "Lineups" and len(rows) > 1:
+            for i, name in enumerate(self.lineup):
+                rows[LINEUPS_NAME_BLOCKS[1][0] - 2 + i] = [name]
+        return rows
+
+
+@pytest.mark.parametrize(
+    "second,goal,said",
+    [
+        ("Cash", "gpp", "treated as a GPP lineup (another lineup is marked Cash)"),
+        ("", "cash", "treated as cash (no lineup is marked Cash)"),
+        ("GPP", "cash", "treated as cash (no lineup is marked Cash)"),
+    ],
+)
+def test_an_unmarked_lineup_says_what_it_was_taken_for(cfg, capsys, second, goal, said):
+    """Expert review G3: four GPP lineups with no mark were swapped as cash in Week 12."""
+    from dfs import late_swap_store
+
+    client = TwoLineups(LINEUP, ["Better RB"], second)
+    cli._run_late_swap(cfg, top=3, metric="ProjPts", all_players=False, now=NOW, client=client)
+    out = " ".join(capsys.readouterr().out.split())
+    assert out.count(said) == (2 if not second else 1)
+    assert late_swap_store.load().lineups[0].goal == goal
+
+
+def test_an_explicit_goal_still_wins_over_the_mark_rule(cfg, capsys):
+    from dfs import late_swap_store
+
+    client = TwoLineups(LINEUP, ["Better RB"], "Cash")
+    cli._run_late_swap(cfg, top=3, metric="ProjPts", all_players=False, now=NOW, client=client, goal="cash")
+    assert "Not marked" not in capsys.readouterr().out
+    assert [r.goal for r in late_swap_store.load().lineups] == ["cash", "cash"]
+
+
 def test_the_run_is_saved_for_the_week_page(cfg, capsys):
     from dfs import late_swap_store
 

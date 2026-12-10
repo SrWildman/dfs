@@ -16,8 +16,9 @@ there is nothing to swap). Grouped by lineup.
   with his `GppOwn` shown (Dec batch: `Leverage` no longer ranks). Before ownership publishes `GppOwn` is
   blank, so a GPP lineup ranks by `CalPts` alone and says so.
 
-A lineup's kind is the build it came from (`source.kind`), else its contests (a cash format makes it cash, any
-GPP makes it GPP), else its Lineups-tab marker (blank counts as cash, as on the Cockpit).
+**A lineup's kind** (expert review, C1). On the Lineups tab: its Cash / GPP mark; with no mark it is cash only
+while no lineup is marked Cash (`lineup_state.kind_of`). Once entered: cash when any contest it is in is a
+double-up, 50/50 or head-to-head, GPP when it is in none; with no contest named, the build it came from.
 
 Making the swap stays manual in DraftKings. Pure: rows in, dataclasses out.
 """
@@ -28,6 +29,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from dfs import lineup_state
 from dfs.contests import series as series_mod
 from dfs.kickoff import kickoff_label, parse_kickoff
 from dfs.models import ROSTER_SLOTS
@@ -96,13 +98,13 @@ class LineupCheck:
     left: int | None  # salary left under the cap (None: a salary is unknown)
 
 
-def kind_from(source_kind: str, formats: Iterable[str], marker: str = "") -> str:
-    if source_kind in (CASH, GPP):
-        return source_kind
+def kind_from(source_kind: str, formats: Iterable[str]) -> str:
+    """An entered lineup's kind: cash when any of its contests is a cash one (his cash lineup often goes in a
+    GPP too), GPP when none is, else the kind of the build it came from (cash when that is not known)."""
     fmts = [f for f in formats if f]
     if fmts:
-        return GPP if any(f not in series_mod.CASH_FORMATS for f in fmts) else CASH
-    return GPP if marker == "GPP" else CASH
+        return CASH if any(f in series_mod.CASH_FORMATS for f in fmts) else GPP
+    return source_kind if source_kind in (CASH, GPP) else CASH
 
 
 def sources_from_entered(record: dict) -> list[Source]:
@@ -121,15 +123,17 @@ def sources_from_entered(record: dict) -> list[Source]:
 
 
 def sources_from_sheet(lineups: Iterable[dict]) -> list[Source]:
-    """The Lineups tab's built lineups (`{"label", "marker", "names"}`), blank marker as cash."""
+    """The Lineups tab's started lineups (`{"label", "marker", "names"}`), an unmarked one as cash only while
+    none is marked Cash (`lineup_state.kind_of`)."""
+    built = [lu for lu in lineups if any(str(n).strip() for n in lu.get("names") or [])]
+    cash_marked = lineup_state.any_cash_mark(lu.get("marker", "") for lu in built)
     return [
         Source(
             str(lu.get("label") or ""),
-            kind_from("", (), str(lu.get("marker") or "")),
+            lineup_state.kind_of(str(lu.get("marker") or ""), cash_marked),
             tuple(lu.get("names") or []),
         )
-        for lu in lineups
-        if any(str(n).strip() for n in lu.get("names") or [])
+        for lu in built
     ]
 
 
