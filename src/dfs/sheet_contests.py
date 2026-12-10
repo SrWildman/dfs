@@ -656,7 +656,16 @@ def _add_winners(b: _Builder, winners: pd.DataFrame) -> None:
     lay.money_cells += [_range(c, r, r) for r in money for c in "BCD"]
 
 
-def build_layout(tables: Tables, season: int) -> Layout:
+def as_of(tables: Tables, season: int) -> str:
+    """ "As of Week 13. ": the latest week of `season` with an entry on the tab, so a new week's sheet (a copy
+    of one built weeks ago) says how old it is; "" with none."""
+    typed = tables.typed
+    weeks = typed.loc[typed["season"] == season, "week"].dropna() if len(typed) else []
+    return f"As of Week {int(max(weeks))}. " if len(weeks) else ""
+
+
+def build_layout(tables: Tables, season: int, *, decisions: bool = True) -> Layout:
+    """The whole tab. `decisions` False leaves out the closed week's own block (a new week's sheet)."""
     b = _Builder()
     lay = b.layout
     typed = tables.typed
@@ -665,12 +674,14 @@ def build_layout(tables: Tables, season: int) -> Layout:
     files = int(len(tables.profiles))
     b.add(
         [
-            f"{len(typed):,} entries logged ({entries_now} in {season}), {files} standings file(s). "
+            f"{as_of(tables, season)}{len(typed):,} entries logged ({entries_now} in {season}), "
+            f"{files} standings file(s). "
             "Rebuilt by dfs week close; nothing here is typed."
         ]
     )
 
-    _add_decisions(b, tables, season)
+    if decisions:
+        _add_decisions(b, tables, season)
 
     # 1. series
     b.section(f"SERIES YOU PLAY, {season}  -  by format")
@@ -987,3 +998,15 @@ def write_contests(client: SheetsClient, layout: Layout, tab: str = CONTESTS_TAB
     )
     fit_tab_widths(client, tab)
     return f"{tab}: built ({len(layout.rows)} rows, {notes} header note(s))"
+
+
+def refresh_new_week(client: SheetsClient, season: int, tab: str = CONTESTS_TAB) -> str:
+    """A new week's copy of the tab rebuilt from what is saved (no history export, no DraftKings file),
+    without the closed week's decisions block, which `dfs week new` takes off."""
+    from dfs import slate
+    from dfs.paths import CONTESTS_DIR
+
+    if not client.tab_exists(tab):
+        return f"{tab}: not present -- skipped"
+    tables = load_tables(slate.data_path(CONTESTS_DIR))
+    return write_contests(client, build_layout(tables, season, decisions=False), tab)

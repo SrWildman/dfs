@@ -61,6 +61,27 @@ def test_sections_come_in_the_decided_order(tables):
     assert layout.rows[0][0] == "Contests"
 
 
+def test_the_tab_says_which_week_it_is_as_of(tables, monkeypatch):
+    """Expert review, item 14: a new week's copy of the tab says how old it is, and can be rebuilt without
+    the closed week's decisions block."""
+    week = int(tables.typed.loc[tables.typed["season"] == SEASON, "week"].max())
+    assert sc.build_layout(tables, SEASON).rows[1][0].startswith(f"As of Week {week}. ")
+    empty = sc.Tables(*[pd.DataFrame()] * 6)
+    assert sc.build_layout(empty, SEASON).rows[1][0].startswith("0 entries logged")
+    monkeypatch.setattr(sc, "load_tables", lambda folder: tables)
+    written = {}
+    monkeypatch.setattr(sc, "write_contests", lambda c, lay, tab: written.update({tab: lay}) or "built")
+
+    class Client:
+        def tab_exists(self, tab):
+            return tab == sc.CONTESTS_TAB
+
+    assert sc.refresh_new_week(Client(), SEASON) == "built"
+    text = " ".join(_text(written[sc.CONTESTS_TAB]))
+    assert f"As of Week {week}" in text and "YOUR DECISIONS" not in text
+    assert "skipped" in sc.refresh_new_week(Client(), SEASON, "Elsewhere")
+
+
 def test_the_series_table_has_one_row_per_series_with_roi_and_cash_rate(tables):
     series = sc.series_rows(tables, SEASON).set_index("series")
     fair = series.loc["NFL $8K Fair Catch [Single Entry]"]

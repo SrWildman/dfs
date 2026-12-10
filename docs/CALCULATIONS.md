@@ -1244,7 +1244,9 @@ highest first: `Team`, `Opp`, `Implied`, `Pace`, `PROE`, `Expl%`, `Off EPA/play`
 
 `dfs results update` scores every completed week against what actually happened and rebuilds the `Model Check`
 tab from `data/results/` (it also runs at the end of `dfs week close`, and never fails that command). Nothing on
-the tab is typed, and nothing is part of `dfs sync`.
+the tab is typed, and nothing is part of `dfs sync`. Its second row opens "As of Week N" (the latest week it scored), and the
+Contests tab's does too (the latest week with an entry of this season on it): a new week's sheet is a copy, so a tab not
+rebuilt since says how old it is.
 
 **Which projection.** Each player's projection is the **last TFFB snapshot taken before his own kickoff**
 (`GameStart`), not before the Sunday 1 pm games; `Snapshot` in `data/results/scored_<season>_wNN.csv` records which.
@@ -1473,7 +1475,7 @@ that nothing at or after `k` (its actuals, its later weeks) moves an offset, and
 byte-identical.
 
 **Walk-forward evidence** (Weeks 2, 4-9, 11, 12; MAE of CalPts against DK points, weeks as the unit, gain = plain minus the
-step; the scorecard's own bar is more than 2 SE):
+step; the bar it was judged by was more than 2 SE):
 
 | Signals | MAE | gain a week | SE | z | better / worse / tied weeks |
 |---|---|---|---|---|---|
@@ -2391,10 +2393,18 @@ baseline's error minus ours (positive: ours better), weeks as the unit; with `m`
 Edge at lock's status comes from the **realized** margin (Sam, 2026-11-17); the projected edge on the consensus and its
 percentile are the card's text ("on paper: +5.8 pts, 85th percentile").
 
-Calibration's status: **Overstated** when `gap > 2 se`; when `|gap| <= 2 se`, **Proven** only once the builds are
-enough to see a 5-point gap (`n >= c (1 - c) (2 / 0.05)^2`, `scorecard.detect_n`: about 400 at a 50% cash rate), else
+**The bar is 3 standard errors** (`scorecard.BAR_SE`; expert review item 18; it was 2): Proven is a mean gain past 3 SE, and the
+signals' FADE↓ dropped to Not proven with it (-2.21 points a play, 2.8 SE). It sets labels and scorecards only: no model is
+switched on or off by it and no shown number moves.
+
+Calibration's status: **Overstated** when `gap > 3 se`; when `|gap| <= 3 se`, **Proven** only once the builds are
+enough to see a 5-point gap (`n >= c (1 - c) (3 / 0.05)^2`, `scorecard.detect_n`: about 900 at a 50% cash rate), else
 **Within noise (n=30)**, which means it cannot tell yet (December batch A: "Proven" on 30 builds meant that); New
 under 3 weeks; else Not proven.
+
+**Three labels** (`proof.label`, the one source for the page and the sheet; expert review item 8): **Proven**, **Not proven**, or
+no label on a fact. Every older word (Shadow, Untested, New, Within noise, Overstated) shows as Not proven, and its hover
+says which (`scorecard.STATUS_WHY`).
 
 **The tiles**: edge at lock, labelled "on paper" (the projected edge above: an early warning, never the proof; the
 scorecard's status is the realized margin); avoidable errors = blank entries (`data/entered/*.json` `blank`), this week and the season's
@@ -2402,7 +2412,16 @@ recorded weeks; the calibration gap; the cash percentile by week (the median sha
 
 **The one thing** (`close_view.one_thing`), the first of blueprint 13.3's triggers that fires, else "Nothing": CalPts behind TFFB 4
 weeks running; our cash or GPP ownership behind its baseline 4 weeks running; edge at lock ON PAPER (the projected edge, said as such) at or under 0 in 3 of the last 4 weeks;
-the calibration gap over 10 points; the Fun group's fees over `[ledger] fun_per_week` 3 weeks running. Information only.
+the cash word too high (the calibration gap over 10 points AND its own scorecard Overstated, so a gap within noise changes
+nothing; it quotes no percentage, because the cash chance is no longer shown); the Fun group's fees over `[ledger] fun_per_week` 3 weeks running. Information only. A
+close saved before this (Week 13's "The cash chance shown runs 15 points above...") reads through `one_thing_text`: Nothing,
+unless its saved scorecard says Overstated.
+
+**Tuesday's lines** (`close_view.kinds`, `cash_text`, `gpp_text`): cash and GPP apart, from the process scorecard's `overrides`
+for the closed week. Cash: his points against the build they came from, called the Default when its nine are the week's
+Default cash lineup; "on paper" is his CalPts at lock (`data/contests/edge_at_lock.csv`) against the Default's projection.
+Week 13: "you 101.3, Default 108.7; on paper 133.7 against 138.7". GPP: the lineups, the best score, and the points his
+changes won or lost in all against the nearest saved builds.
 
 ## Consensus lineup and expected copies (`consensus.py`, `sim/dup_calibration.py`; Plan K item 3)
 
@@ -2426,7 +2445,7 @@ From the entered record: (1) a build's kind against the contest format (`series.
 not judged); (2) entries per contest (with the ones the file held empty) against `contest_tiers.entry_max_from_name`, an SE
 GPP or H2H counting as 1; (3) fees by tier (`contest_tiers.classify_entered`) , shown and not judged;
 (4) entries with no lineup. Hint: `entries.suggest_pick` on the latest Suggested round (Cash %
-for cash formats, Top 1% for GPPs), Untested.
+for cash formats, Top 1% for GPPs), Not proven.
 
 ## Practice trends (`practice.py`; Plan K item 5)
 
@@ -2477,9 +2496,9 @@ less (a player the field owns at 15%+ that he has none of is included at 0%).
 - **Cash % shown vs cashed**: each distinct cash build of a closed week (`cash_postmortem.cash_builds_of`), its
   shown Cash % (`p_cash`) and whether the sum of its nine actual scores reached that week's lowest double-up cash
   line (`cash_postmortem.postmortem`); `data/contests/cash_shown.csv`. Shown = mean `p_cash`, cashed = share. The
-  page flags a gap of 10 points or more.
+  page flags a gap of 10 points or more that is also past 3 SE.
 - **Signals**: `results/signal_table_<season>.csv` without the `Unflagged` baselines or signals that never fired;
-  hit = `HitCal` (else `HitProj`); chip Proven for FADE↓, Shadow for the rest; thin = Model Check's `Thin`.
+  hit = `HitCal` (else `HitProj`); label Not proven for every one (none is past 3 SE); thin = Model Check's `Thin`.
 
 ## Salary watch (`salary_watch.py`; Plan K item 10)
 

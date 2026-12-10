@@ -257,6 +257,12 @@ def _weeks_text(weeks: list[int]) -> str:
     return ", ".join(str(w) for w in weeks) if weeks else "none"
 
 
+def as_of(weeks: list[int]) -> str:
+    """ "As of Week 13. ": how old the tab is, from the weeks it scored, so a new week's sheet (a copy of one
+    built weeks ago) says so; "" before the first."""
+    return f"As of Week {max(weeks)}. " if weeks else ""
+
+
 def build_layout(
     scored: pd.DataFrame,
     *,
@@ -281,7 +287,7 @@ def build_layout(
     joined = (counts["scored"] + counts["dnp"]) / total if total else 0.0
     b.add(["MODEL CHECK  —  projections scored against what actually happened"])
     status = (
-        f"Weeks scored: {_weeks_text(weeks)}  |  rosterable pool: {counts['scored']} scored, "
+        f"{as_of(weeks)}Weeks scored: {_weeks_text(weeks)}  |  rosterable pool: {counts['scored']} scored, "
         f"{counts['dnp']} did not play, {counts['unmatched']} not found ({joined:.1%} joined)"
     )
     b.add([status])
