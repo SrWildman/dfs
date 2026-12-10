@@ -13,6 +13,7 @@ selection (`results_loop.py`). Reading the column as UTC anywhere else reintrodu
 from __future__ import annotations
 
 from datetime import datetime
+from functools import lru_cache
 
 import pandas as pd
 
@@ -31,9 +32,23 @@ def kickoff_utc(values: pd.Series) -> pd.Series:
 
 
 def parse_kickoff(value: object) -> datetime | None:
-    """One `GameStart` value as a timezone-aware UTC datetime, or None when it is blank or unparseable."""
+    """One `GameStart` value as a timezone-aware UTC datetime, or None when it is blank or unparseable.
+
+    A string is parsed once and remembered: a slate has a dozen kickoffs, and one draw of the Week page asks
+    for them about 7,000 times (most of its time, before this)."""
+    if isinstance(value, str):
+        return _parse_text(value)
     if value is None or (isinstance(value, float) and pd.isna(value)) or not str(value).strip():
         return None
+    return _parse(value)
+
+
+@lru_cache(maxsize=4096)
+def _parse_text(value: str) -> datetime | None:
+    return _parse(value) if value.strip() else None
+
+
+def _parse(value: object) -> datetime | None:
     parsed = kickoff_utc(pd.Series([value])).iloc[0]
     return None if pd.isna(parsed) else parsed.to_pydatetime()
 
