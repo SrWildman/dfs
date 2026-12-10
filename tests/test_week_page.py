@@ -566,6 +566,10 @@ def test_stale_items():
     text = " ".join(items)
     assert "20 h old" in text and "tffb" in text
     assert "Late swap last ran" in text and "season-long view" in text
+    played = week_today.stale_items(
+        now=now, manifest=manifest, late_swap_at=None, season_at=None, day=1, played=True
+    )
+    assert "20 h old" not in " ".join(played)  # Monday and Tuesday: that slate is over
     fresh = {"edge": {"synced_at": (now - timedelta(hours=1)).astimezone(UTC).isoformat(), "error": None}}
     assert week_today.stale_items(now=now, manifest=fresh, late_swap_at=None, season_at=None, day=0) == []
     assert (

@@ -216,4 +216,4 @@ def test_a_core_row_has_its_game_beside_the_name_and_the_why_on_hover(tmp_path):
     board = page[start : page.index("</section>", start)]
     assert "<h2>Cash core</h2>" in board
     assert re.search(r'<td class="who" title="[^"]*"><span class="posl">', board)
-    assert re.search(r'<span class="near">in \d+ of 12</span>', board)
+    assert re.search(r'<span class="near"><span class="inword">in </span>\d+ of 12</span>', board)

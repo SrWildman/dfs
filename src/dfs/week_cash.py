@@ -276,7 +276,7 @@ def _against(state: lineup_state.LineupState, default: dict, rows: dict[str, dic
     keys = {normalize_name(n) for n in yours}
     theirs = {normalize_name(n) for n in default["names"]}
     body = []
-    for pos in POSITIONS:
+    for pos in (*POSITIONS, ""):  # "" is a player of his the slate file does not have
         left = [n for n in yours if normalize_name(n) not in theirs and position(n) == pos]
         right = [n for n in default["names"] if normalize_name(n) not in keys and position(n) == pos]
         for mine, his in zip_longest(left, right, fillvalue=""):

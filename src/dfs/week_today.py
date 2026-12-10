@@ -65,13 +65,13 @@ class SlateDays:
 
 def own_publishes(gpp: bool = False) -> str:
     """When ownership usually publishes, for a "not out yet" line: TFFB's main-slate days (double-up
-    ownership Thursday to Friday, GPP Friday or Saturday); on a secondary slate no day is named, since its
+    ownership Wednesday or Thursday, GPP Friday or Saturday); on a secondary slate no day is named, since its
     schedule is its own."""
     from dfs import slate
 
     if not slate.is_main():
         return "before the slate locks"
-    return "~Fri/Sat" if gpp else "usually Thursday to Friday"
+    return "~Fri/Sat" if gpp else "usually Wednesday or Thursday"
 
 
 def slate_days(edge: list[dict] | None = None) -> SlateDays:
@@ -334,10 +334,11 @@ def stale_notes(
     late_swap_at: datetime | None,
     season_at: datetime | None,
     day: int,
+    played: bool = False,
 ) -> list[Stale]:
     """What is out of date, most urgent first (a pending source, which nothing fixes, last). Empty when every
-    thing the page reads is fresh. Builds older than the sync say so in their own tile
-    (`week_shell.build_fact`), not here."""
+    thing the page reads is fresh. Once the slate is `played` its data's age says nothing: no sync is asked
+    for. Builds older than the sync say so in their own tile (`week_shell.build_fact`), not here."""
     notes: list[Stale] = []
     stamps = {}
     for name, v in manifest.items():
@@ -366,7 +367,7 @@ def stale_notes(
                     f"Failed their last sync: {', '.join(failed)}.",
                 )
             )
-        if newest and now - newest > timedelta(hours=launcher.STALE_HOURS):
+        if newest and not played and now - newest > timedelta(hours=launcher.STALE_HOURS):
             age = ago(now, newest).replace(" ago", "")
             notes.append(
                 Stale(f"Data {age} old", "sync", f"Data is {age} old (last sync {when(now, newest)}).")
