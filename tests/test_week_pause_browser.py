@@ -70,7 +70,7 @@ def test_pool_clicks_draw_the_page_again_only_once_you_pause(browser, tmp_path):
         assert draws == [] and before and pg.evaluate("window.dfsLive.pausing()")
         row = f"document.querySelector('table.likes tr[data-id=\"{ids[0]}\"]')"
         assert pg.evaluate(f"!!{row}")  # still in his place...
-        assert pg.evaluate(f"getComputedStyle({row}.querySelector('td.nm')).opacity") == "0.45"  # ...greyed
+        assert pg.evaluate(f"getComputedStyle({row}.querySelector('td.who')).opacity") == "0.45"  # ...greyed
         # a command ending waits for the pause too
         pg.evaluate("window.dfsLive.refresh()")
         pg.wait_for_timeout(200)

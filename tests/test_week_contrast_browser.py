@@ -159,7 +159,7 @@ def test_a_table_row_is_highlighted_on_hover_in_both_themes(browser, pages, them
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=theme)
     try:
         pg = ctx.new_page()
-        pg.goto(next(iter(pages.values())) + "#everything")
+        pg.goto(list(pages.values())[1] + "#everything")  # the first state with a slate
         pg.wait_for_timeout(150)
         row = pg.locator("tbody tr:visible").first
         before = row.evaluate("(r) => getComputedStyle(r).backgroundColor")

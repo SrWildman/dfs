@@ -42,7 +42,7 @@ LINE = """(k) => { const l = document.querySelector('.actst[data-act="' + k + '"
 def test_a_run_button_shows_running_with_elapsed_time_then_done_with_its_last_line(browser, tmp_path):
     s = Served(tmp_path, job_script=JOB)
     try:
-        ctx, pg, errors = open_page(browser, s)
+        ctx, pg, errors = open_page(browser, s, "#build")
         sel = "#status-build button.runbtn:not([data-form])"
         command = pg.evaluate(f"document.querySelector({sel!r}).dataset.command")
         label = pg.evaluate(f"document.querySelector({sel!r}).textContent")
