@@ -22,6 +22,12 @@ more, `near` from 1% to 10%, `behind` below 1% (by the gap in the line's own spr
 points); the late-swap retro (removed, last on main at `42e3362`) reported, per bucket, how often the swap
 that maximises Top 1% is a LEVERAGE one.
 
+**The line that pays** (expert review G8): the top 1% is not what a 22%-paid single-entry GPP or a Double Up
+pays, so `paid_standing` reads the lineup against the line that does: the cash line for a cash lineup, and for
+a GPP lineup the score at the share its contests pay (`paid_share`: those contests' own history, else his GPPs
+this season), from the real field's order statistics when there is an export, else from the same measured
+offsets, marked "about".
+
 Pure: the draws, the lines and the ownership come in as arguments.
 """
 
@@ -30,7 +36,8 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from statistics import median
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -195,3 +202,72 @@ def position_text(p: Position) -> str:
         else "on the top-1% line"
     )
     return f"{finish}, {where} (Top 1% {p.p_top1:.1%})"
+
+
+# ---------------------------------------------------------------------------------------------------------
+# The line that pays (expert review G8)
+# ---------------------------------------------------------------------------------------------------------
+
+GPP_FORMATS = ("SE GPP", "N-max GPP")  # `contests` formats that pay a share of the field
+TYPICAL_PAID = 0.22  # with no history at all: what his small GPPs pay
+
+
+@dataclass(frozen=True)
+class PaidStanding:
+    gap: float  # median (lineup score - the line that pays) over the draws, in points; negative = behind
+    p: float  # the share of draws the lineup is at or above it
+    line: str  # "the cash line" / "the top 22% that pay"
+    exact: bool  # True: from a real field's export; False: an estimated line
+
+
+def paid_share(names: Sequence[str], log: Any, season: int) -> float:
+    """The share of the field that gets paid in the GPPs called `names` (`contests.history.typed` rows of the
+    same series, the middle one), else over his GPPs this season, else `TYPICAL_PAID`. `log` may be None."""
+    if log is None or not len(log):
+        return TYPICAL_PAID
+    gpps = log[log["format"].isin(GPP_FORMATS) & (log["season"] == season) & (log["payout_ratio"] > 0)]
+    gpps = gpps.drop_duplicates("contest_key")
+    shares = [
+        float(same["payout_ratio"].median())
+        for name in names
+        if len(same := gpps[gpps["series"] == str(name).strip()])
+    ]
+    if not shares and len(gpps):
+        shares = [float(gpps["payout_ratio"].median())]
+    return float(median(shares)) if shares else TYPICAL_PAID
+
+
+def line_at(live: LiveLines, share: float) -> tuple[np.ndarray, bool]:
+    """`(the score at the top `share` of the GPP field in every draw, from a real field)`: between the two
+    nearest rungs of the export's ladder, else the top-1% line less the measured distance down to `share`."""
+    if live.ladder is not None and live.ladder_fractions:
+        at = [float(np.interp(share, live.ladder_fractions, rung)) for rung in np.asarray(live.ladder).T]
+        return np.array(at), True
+    anchors = finish_anchors()
+    logs, below = [math.log(f) for _, f in anchors], [d for d, _ in anchors]
+    return live.top_line - float(np.interp(math.log(share), logs, below)), False
+
+
+def paid_standing(
+    live: LiveLines, lineup: Sequence[PlayerSpec], goal: str, share: float = TYPICAL_PAID
+) -> PaidStanding:
+    """Where `lineup` stands against the line that pays its kind (see the module docstring). A player the
+    draws do not hold raises KeyError."""
+    if goal == "cash":
+        line, exact, what = live.cash_line, live.source.startswith("field: real"), "the cash line"
+    else:
+        line, exact = line_at(live, share)
+        what = f"the top {100 * share:.0f}% that pay"
+    gap = live.scores(lineup) - line
+    return PaidStanding(float(np.median(gap)), float((gap >= 0).mean()), what, exact)
+
+
+def paid_text(p: PaidStanding) -> str:
+    """Words: "about 6 pts behind the top 22% that pay (31% to get there)"."""
+    about = "" if p.exact else "about "
+    if abs(p.gap) < 0.5:
+        where = f"{about}level with {p.line}"
+    else:
+        where = f"{about}{abs(p.gap):.0f} pts {'behind' if p.gap < 0 else 'ahead of'} {p.line}"
+    pct = "under 1%" if p.p < 0.01 else "over 99%" if p.p > 0.99 else f"{100 * p.p:.0f}%"
+    return f"{where} ({pct} to {'get there' if p.gap < 0 else 'stay there'})"

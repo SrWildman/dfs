@@ -207,3 +207,26 @@ def test_the_run_saves_the_lineups_tab_for_the_week_page(cfg, capsys, monkeypatc
     monkeypatch.setattr(cli, "_save_sheet_lineups", lambda config, client, *, now=None: seen.update(now=now))
     _run(cfg, capsys, pool=["Better RB"])
     assert seen["now"] == NOW
+
+
+def test_the_share_that_pays_comes_from_the_contests_the_lineup_was_entered_in(monkeypatch):
+    """Expert review G8: the entered record says which contests, the contest log what they pay."""
+    from dfs import entered, late_swap_position
+    from dfs.contests import history
+
+    gpp = entered.Contest("1", "NFL $6K Pylon [Single Entry]", "$3", "SE GPP", ["e1"])
+    cash = entered.Contest("2", "NFL GIANT $10 Double Up", "$10", "Double Up", ["e2"])
+    record = SimpleNamespace(lineups=[entered.EnteredLineup(names=LINEUP, contests=[gpp, cash])])
+    weeks = []
+    monkeypatch.setattr(entered, "load", lambda season, week: weeks.append((season, week)) or record)
+    monkeypatch.setattr(history, "read_log", lambda path: "raw")
+    monkeypatch.setattr(history, "typed", lambda raw: "log")
+    asked = []
+    monkeypatch.setattr(
+        late_swap_position, "paid_share", lambda names, log, season: asked.append((names, log)) or 0.26
+    )
+    shares = cli._PaidShares(NOW)
+    swapped = ["Better RB" if n == "Open RB" else n for n in LINEUP]
+    assert shares.of(swapped) == 0.26 and shares.of(["Someone Else"] * 9) == 0.26
+    assert asked == [(["NFL $6K Pylon [Single Entry]"], "log"), ([], "log")]
+    assert len(weeks) == 1 and weeks[0][0] == 2026  # read once
