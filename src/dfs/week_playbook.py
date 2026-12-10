@@ -203,7 +203,7 @@ def _named(rows: list[dict]) -> str:
     bits = []
     for r in rows:
         status = week_board.avail(r)
-        bits.append(f"{week_board.short_name(str(r.get('Name', '')))} {words.get(status, status)}")
+        bits.append(f"{week_board.last_name(str(r.get('Name', '')))} {words.get(status, status)}")
     more = f" and {len(bits) - 3} more" if len(bits) > 3 else ""
     return ", ".join(bits[:3]) + more
 
@@ -266,7 +266,7 @@ def _health_item(inp: WeekInputs, found: list[lineup_state.LineupState], synced:
     if out:
         names = list(dict.fromkeys(str(r.get("Name", "")) for r, _ in out))
         where = lineup_state.and_list(list(dict.fromkeys(label for _, label in out)))
-        who = lineup_state.and_list([week_board.short_name(n) for n in names])
+        who = lineup_state.and_list([week_board.last_name(n) for n in names])
         return Item("health", f"{who} out, in {where}", False)
     last = last_sync(inp)
     note = f"as of {clock_or_day(last, inp.now)}" if last is not None and not synced else ""

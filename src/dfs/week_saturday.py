@@ -224,7 +224,7 @@ def maybe_line(inp: WeekInputs, names: list[str]) -> str:
     found.sort(key=lambda r: -(num(r.get("CashOwn")) or 0))
     right, of = CHALK_RECORD["maybe"]
     record = f" ({right} of {of} were right)" if _main_cut(inp) else ""
-    last = [wb.short_name(str(r.get("Name", ""))) for r in inp.edge or []]
+    last = [wb.last_name(str(r.get("Name", ""))) for r in inp.edge or []]
     shown = " · ".join(f"{e(_label(r, last))} {pct(num(r.get('CashOwn')))}" for r in found[:MAYBE_MAX])
     more = f" and {len(found) - MAYBE_MAX} more" if len(found) > MAYBE_MAX else ""
     return f"{CHALK_GROUP['maybe']}{record}: {shown}{more}"
@@ -233,7 +233,7 @@ def maybe_line(inp: WeekInputs, names: list[str]) -> str:
 def _label(row: dict, last: list[str]) -> str:
     """His last name, or the whole name when another player on the slate shares it (`last`: every last name)."""
     name = str(row.get("Name", ""))
-    short = wb.short_name(name)
+    short = wb.last_name(name)
     return short if last.count(short) == 1 else name
 
 
@@ -259,7 +259,7 @@ def early_chalk_html(
     elif not rows:
         line, body = early, '<p class="empty">Nobody else is at the chalk line yet.</p>'
     else:
-        last = [wb.short_name(str(r.get("Name", ""))) for r in inp.edge or []]
+        last = [wb.last_name(str(r.get("Name", ""))) for r in inp.edge or []]
         line = " · ".join(f"{_label(r, last)} {pct(num(r.get('CashOwn')))}" for r in rows[:4])
         line += f". {early}"
         body = _chalk_table(inp, rows, ds=ds, live=live)
@@ -403,7 +403,7 @@ def fades_html(inp: WeekInputs, board: wb.Board) -> str:
     )
     head = '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">CalPts</th></tr>'
     rec = week_plays.record_line(wb.FADE, inp.signal_table, inp.scored_weeks)
-    line = ", ".join(wb.short_name(r.name) for r in found[:4]) + (
+    line = ", ".join(wb.last_name(r.name) for r in found[:4]) + (
         f" and {len(found) - 4} more" if len(found) > 4 else ""
     )
     body = f'<div class="sec-b flush"><table class="t">{head}{rows}</table></div><div class="sec-f">{e(rec)}</div>'

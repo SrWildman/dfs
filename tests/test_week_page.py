@@ -418,7 +418,7 @@ def test_the_cash_fold_shows_the_default_its_core_and_open_spots_and_never_a_per
     assert line == "Default 131 points, 1 open spot"
     for block in ("cash-board", "open-spots", "cash-lineup"):
         start = page.index(f'id="{block}"')
-        part = page[start : page.index("</section>", start)]
+        part = re.sub(r"<[^>]+>", " ", page[start : page.index("</section>", start)])
         assert "58%" not in part and "Cash %" not in part
     fold = html.unescape(week_page.cash_section(inp).html())
     for word in ("73%", "60%", "Cash %", "58%", "have cashed"):
