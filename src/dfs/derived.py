@@ -135,6 +135,9 @@ SHOWN_CEILING_FACTOR: dict[str, float] = {"TE": 1.20}
 # ProjOwn is now 0-1, not 0-100, to share one stored scale with
 # PlayerPoolRaw's native Own%/Rstr%): 20% is 0.20, not 20.0.
 CHALK_OWNERSHIP_THRESHOLD = 0.20
+# What `CHALK` means, on the Week page and in `Flags` (2026-12-10): owned in this much of the double-up field
+# (`CashOwn`). `rebase_chalk` sets the flag; `week_plays.CHALK` is the page's copy (a test keeps them equal).
+CHALK_CASH_OWN = 0.30
 
 # SPLIT rework (2026-09-25): the original C5b rule (raw gap vs. a fixed
 # floor/percentage-of-ProjPts threshold) fired almost entirely on backups,
@@ -917,6 +920,38 @@ def vs_price(points: pd.Series, salary: pd.Series, position: pd.Series, pool_mas
     fitted on `pool_mask` within each position, `_val_adj_residual_within_position`), in points to 0.1:
     +3.1 = projected 3.1 more than his price says. Blank where `points` is blank."""
     return _val_adj_residual_within_position(points, salary, position, pool_mask).round(1)
+
+
+def rebase_chalk(frame: pd.DataFrame) -> pd.DataFrame:
+    """`CHALK` in `Flags` (and `Flag`) by the page's definition: `CashOwn` at `CHALK_CASH_OWN` or more (a
+    small slate: its own top 10%, never under it, `small_slate.column_cut`). It was TFFB's `Own%` at 20%.
+    Where the frame has no `CashOwn` at all (nothing fitted yet, or ownership not published) the flags come
+    back as they were: the base frame's own rule is the fallback. Every other flag stays, in its place."""
+    if frame.empty or "CashOwn" not in frame.columns or "Flags" not in frame.columns:
+        return frame
+    own = pd.to_numeric(frame["CashOwn"], errors="coerce")
+    if own.isna().all():
+        return frame
+    cut = small_slate.column_cut(frame, "CashOwn", CHALK_CASH_OWN)
+    after = {
+        "LEVERAGE",
+        SPLIT_TFFB_HIGH,
+        SPLIT_TFFB_LOW,
+    }  # the flags that come after CHALK (`_flags_for_row`'s order)
+
+    def flags(text: object, chalk: bool) -> list[str]:
+        out = [t for t in str(text).split() if t != "CHALK"] if pd.notna(text) else []
+        if chalk:
+            at = next((i for i, t in enumerate(out) if t in after), len(out))
+            out.insert(at, "CHALK")
+        return out
+
+    lists = [flags(t, bool(o >= cut)) for t, o in zip(frame["Flags"], own, strict=True)]
+    out = frame.copy()
+    out["Flags"] = [" ".join(tokens) for tokens in lists]
+    if "Flag" in out.columns:
+        out["Flag"] = [tokens[0] if tokens else "" for tokens in lists]
+    return out
 
 
 def rebase_val_adj(frame: pd.DataFrame) -> pd.DataFrame:

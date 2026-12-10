@@ -52,6 +52,7 @@ from dfs.derived import (
     SOURCE_PTS_COLUMNS,
     _rosterable_pool_mask,
     attach_edge_finder_columns,
+    rebase_chalk,
     rebase_val_adj,
 )
 from dfs.kickoff import format_et, kickoff_utc, parse_kickoff
@@ -228,6 +229,10 @@ def _enrich(
             field_own.shadow(enriched, model).to_csv(folder / field_own.SHADOW_FILE, index=False)
     except Exception as e:  # noqa: BLE001 - shadow columns must never fail the Edge Finder
         log.warning("Field ownership columns skipped: %s", e)
+    try:  # CHALK in Flags by CashOwn, as the Week page says it; the base frame's flags on any failure
+        enriched = rebase_chalk(enriched)
+    except Exception as e:  # noqa: BLE001 - the base flags stay
+        log.warning("CHALK by double-up ownership skipped: %s", e)
 
     try:  # EdgeRaw's one-place columns: blank on any failure, never a failed sync
         enriched = _attach_one_place(enriched, df, data, ctx, notes)

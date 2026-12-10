@@ -275,9 +275,9 @@ BOARD_CHALK_FIRST_ROW = BOARD_CHALK_COLHEADER_ROW + 1
 BOARD_CHALK_POSITION_ROWS = {"QB": 4, "RB": 8, "WR": 8, "TE": 4, "DST": 4}  # Sam, 2026-10-08
 BOARD_CHALK_ROWS = sum(BOARD_CHALK_POSITION_ROWS.values())
 BOARD_CHALK_LAST_ROW = BOARD_CHALK_FIRST_ROW + BOARD_CHALK_ROWS - 1
-BOARD_CHALK_COLHEADER = [BOARD_POOL_HEADER, "Player", "Pos", "Team", "Sal", "Own%", "CalPts", "Hit3x%"]
+BOARD_CHALK_COLHEADER = [BOARD_POOL_HEADER, "Player", "Pos", "Team", "Sal", "CashOwn", "CalPts", "Hit3x%"]
 BOARD_CHALK_EMPTY = "Ownership isn't published yet; the chalk fills in when it is."
-BOARD_CHALK_STATS = ("Salary", "Own%", "CalPts", "Hit3x%")  # EdgeRaw columns behind Sal..Hit3x%, in order
+BOARD_CHALK_STATS = ("Salary", "CashOwn", "CalPts", "Hit3x%")  # EdgeRaw columns behind Sal..Hit3x%, in order
 
 BOARD_STACK_HEADER_ROW = BOARD_CHALK_LAST_ROW + 2
 BOARD_STACK_COLHEADER_ROW = BOARD_STACK_HEADER_ROW + 1
@@ -511,9 +511,9 @@ def build_board(
     - **Pool summary** (live formulas, no sync needed): per position how many are pooled for Cash and for GPP
       (Both counts for each), what is missing to fill a lineup, the portfolio line (written by the sync from
       the Lineups simulator), each pooled QB's stack, and the salary spread and cheapest play.
-    - **Chalk map** (formulas, once ownership has published): the highest-owned players per position
-      (`BOARD_CHALK_POSITION_ROWS`) with salary, `Own%`, `CalPts` and `Hit3x%`, a live `Pool`
-      dropdown each; one line says so until ownership is out.
+    - **Chalk map** (formulas, once ownership has published): the players most owned in double-ups per
+      position (`BOARD_CHALK_POSITION_ROWS`) with salary, `CashOwn` (30%+ is chalk, as everywhere), `CalPts`
+      and `Hit3x%`, a live `Pool` dropdown each; one line says so until ownership is out.
     - **Stack candidates**: the highest-total games' QB + top pass catchers (formulas).
 
     Every EdgeRaw-derived panel is regenerated against the CURRENT `EDGE_COLUMNS` layout via `_rng`/`_col`
@@ -1018,14 +1018,15 @@ def build_board(
         row = BOARD_STACKS_FIRST_ROW + i
         _set(row, _stack_pool_row(row), start_col=BOARD_STACKS_COLHEADER.index("Pass catchers"))
 
-    # Chalk map: per position, the highest-owned players who are not listed OUT / IR. One spill per position
-    # block (sized by BOARD_CHALK_POSITION_ROWS), the DK ids spilled beside it into the hidden Id column.
-    own, stat_ranges = _rng(edge_tab, "Own%"), [_rng(edge_tab, c) for c in BOARD_CHALK_STATS]
+    # Chalk map: per position, the highest `CashOwn` players who are not listed OUT / IR. One spill per
+    # position block (sized by BOARD_CHALK_POSITION_ROWS), the DK ids spilled beside it into the hidden Id
+    # column.
+    own, stat_ranges = _rng(edge_tab, "CashOwn"), [_rng(edge_tab, c) for c in BOARD_CHALK_STATS]
     unpublished = f'COUNTIF({basis},"real")=0'
     edge_id = _rng(edge_tab, "Id")
     _set(
         BOARD_CHALK_HEADER_ROW,
-        ["CHALK MAP  —  the highest-owned players at each position (pick Pool)"],
+        ["CHALK MAP  —  the most owned in double-ups at each position; 30%+ is chalk (pick Pool)"],
     )
     _set(BOARD_CHALK_COLHEADER_ROW, BOARD_CHALK_COLHEADER)
     _set(BOARD_CHALK_COLHEADER_ROW, [BOARD_ID_HEADER], start_col=BOARD_ID_COL_INDEX)
