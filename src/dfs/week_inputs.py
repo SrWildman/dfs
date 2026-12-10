@@ -111,7 +111,11 @@ def parse_time(value: Any) -> datetime | None:
 # -- what commands leave ----------------------------------------------------------------------------
 
 
-def stacks_summary(layout: Any, top: int = 3) -> dict | None:
+TOP_STACKS = 3  # the stacks called "the top stacks" on the page
+SAVED_STACKS = 10  # how many rows it keeps, so other games' stacks are there to show
+
+
+def stacks_summary(layout: Any, top: int = SAVED_STACKS) -> dict | None:
     """The first `top` rows of the Stacks tab's table, from the layout `stacks_tab.build_layout` returns."""
     try:
         if not layout.header_rows:

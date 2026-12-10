@@ -719,7 +719,7 @@ def test_last_week_is_nfl_paid_entries_of_the_newest_week(tmp_path):
 
 def test_stacks_summary_takes_the_top_rows_of_the_tab_layout():
     rows = [["", "title"], ["", "note"], ["", "QB", "Teammates"]]
-    for i in range(5):
+    for i in range(12):
         rows.append(
             [
                 "BUILD",
@@ -740,7 +740,8 @@ def test_stacks_summary_takes_the_top_rows_of_the_tab_layout():
     rows.append(["", "Top 1% = the chance ..."])  # the note under the table
     layout = SimpleNamespace(rows=rows, header_rows=[3], sort_label="leverage")
     summary = week_inputs.stacks_summary(layout)
-    assert [r["qb"] for r in summary["rows"]] == ["QB0", "QB1", "QB2"] and summary["sorted_by"] == "leverage"
+    assert [r["qb"] for r in summary["rows"]] == [f"QB{i}" for i in range(10)]  # other games' stacks too
+    assert summary["sorted_by"] == "leverage"
     assert week_inputs.stacks_summary(SimpleNamespace(rows=[], header_rows=[])) is None
     assert week_inputs.stacks_summary(None) is None
 

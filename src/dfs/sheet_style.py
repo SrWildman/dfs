@@ -2109,7 +2109,7 @@ def _weak_cash_formula(totals_row: int, cash_col: str) -> str:
 
 def _notes_formula(parts: list[str]) -> str:
     """The row under a Total row: "notes: ..." joining whichever nudges apply (weak for cash, missing chalk,
-    overused, ownership sum), blank when none does. None of them breaks a lineup, so none of them sits in the
+    overused), blank when none does. None of them breaks a lineup, so none of them sits in the
     Total row's Issues cell."""
     if not parts:
         return ""
@@ -2157,23 +2157,6 @@ def _overuse_formula(start: int, end: int, name_blocks: list[tuple[int, int]]) -
         f"COUNTIF({column},{mine})/n>{OVERUSE_SHARE:g}),"
         f'IF(n<{MIN_LINEUPS},"",IFERROR("Overused: "&INDEX(f,1)&" "&COUNTIF({column},INDEX(f,1))&"/"&n&'
         f'IF(ROWS(f)>1," +"&(ROWS(f)-1),""),""))))'
-    )
-
-
-def _own_meter_formula(totals_row: int, own_col: str) -> str:
-    """ "Own sum 207%: over the 125%-145% GPP target" for a lineup marked GPP (column A of its Total row),
-    whose summed Own% (the Total row's Own% cell) is outside `lineup_watch.GPP_OWN_LOW`..`GPP_OWN_HIGH`;
-    empty otherwise, so a Cash or blank marker never gets a meter."""
-    from dfs.lineup_watch import GPP_OWN_HIGH, GPP_OWN_LOW
-
-    cell = f"{own_col}{totals_row}"
-    text = f'"Own sum "&TEXT({cell},"0%")&": '
-    band = f"{GPP_OWN_LOW:.0%}-{GPP_OWN_HIGH:.0%} GPP target"
-    under = f'{text}under the {band}"'
-    over = f'{text}over the {band}"'
-    return (
-        f'IF(AND($A{totals_row}="GPP",ISNUMBER({cell})),'
-        f'IF({cell}<{GPP_OWN_LOW:g},{under},IF({cell}>{GPP_OWN_HIGH:g},{over},"")),"")'
     )
 
 
@@ -2489,7 +2472,7 @@ def polish_guardrails(
     block's totals row: OVER the cap, INCOMPLETE (fewer than 9 picks),
     Part 7.4's two stack-rule violations (DST/QB, RB/GAME -- see
     `_stack_check_formula`), any combination of those additively, or OK. Only what is broken. On the row
-    under it, in grey after "notes:" (`_notes_formula`): weak for cash, missing chalk, overused, own sum.
+    under it, in grey after "notes:" (`_notes_formula`): weak for cash, missing chalk, overused.
     The Avail/DK Sal/Pos./Team/Opp./GameID columns are all found by
     header name, never a hardcoded letter -- exactly the class of
     assumption that caused this feature's own prerequisite bug (see
@@ -2532,7 +2515,6 @@ def polish_guardrails(
     avail_col = column_letter(header.index("Avail"))
     salary_col = column_letter(header.index("DK Sal"))
     guardrails_col = column_letter(header.index(_GUARDRAILS_HEADER))
-    own_col = column_letter(header.index("Own%")) if "Own%" in header else None
     key_col = column_letter(header.index(LINEUP_KEY_HEADER)) if LINEUP_KEY_HEADER in header else "A"
 
     # Part 7.4: the two stack checks are additive, not required -- a
@@ -2595,7 +2577,6 @@ def polish_guardrails(
             _weak_cash_formula(totals_row, cash_col) if cash_col else None,
             _chalk_formula(start, end, totals_row, edge_tab) if client.tab_exists(edge_tab) else None,
             _overuse_formula(start, end, name_blocks),
-            _own_meter_formula(totals_row, own_col) if own_col else None,
         ]
         rows.append([_totals_check_formula(start, end, totals_row, salary_col, stack_check=stack_check)])
         rows.append([_notes_formula([n for n in nudges if n])])

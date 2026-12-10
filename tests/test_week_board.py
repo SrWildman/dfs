@@ -142,6 +142,15 @@ def test_the_stack_decision_is_between_two_qbs_and_reads_max_exposure(tmp_path):
     assert d.answer == "b" and d.undo
 
 
+def test_more_saved_stacks_never_mark_more_games(tmp_path):
+    from dfs import week_top
+
+    rows = [{"qb": f"Qb {i}", "mates": "Wr", "game": f"A{chr(65 + i)} v B{chr(65 + i)}"} for i in range(8)]
+    inp = inputs(tmp_path, slate_rows())
+    inp.stacks = {"rows": rows}
+    assert week_top.stack_games(inp) == {frozenset((f"A{c}", f"B{c}")) for c in "ABC"}
+
+
 # -- the progress strip --------------------------------------------------------------------------------------
 
 

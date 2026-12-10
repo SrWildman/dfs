@@ -16,7 +16,7 @@ import re
 
 from dfs import proof, week_charts, week_explorer, week_gpp, week_likes, week_plays, week_shade, week_today
 from dfs import week_board as wb
-from dfs.week_inputs import WeekInputs, parse_time
+from dfs.week_inputs import TOP_STACKS, WeekInputs, parse_time
 from dfs.week_page import caption, chip_html, how_html
 from dfs.week_plays import POSITIONS, num
 from dfs.week_style import card, fold, status_tag
@@ -1048,7 +1048,7 @@ def charts_html(edge: list[dict] | None, ownership_out: bool) -> str:
 def stack_games(inp: WeekInputs) -> set[frozenset[str]]:
     """The games of the saved top stacks, as team pairs ("MIA v DET")."""
     out = set()
-    for s in (inp.stacks or {}).get("rows") or []:
+    for s in ((inp.stacks or {}).get("rows") or [])[:TOP_STACKS]:
         teams = re.findall(r"[A-Z]{2,3}", str(s.get("game") or ""))
         if len(teams) >= 2:
             out.add(frozenset(teams[:2]))

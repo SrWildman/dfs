@@ -44,6 +44,7 @@ from dfs.week_page import (
 )
 
 LOW_OWN = 0.05  # "under 5%": GppOwn under this
+STACK_GAMES = 5  # the top-stacks table's rows, one a game
 WORDS_SE = 2.0  # the record table's "losing" / "winning": this many standard errors from zero
 # The stacking line: the share of lineups that made their contest's top 10%, those with the QB and 2+ of his
 # WR / TE against every other, over the standings saved for his 2026 GPPs (52 contests, Weeks 2, 4-9,
@@ -444,7 +445,7 @@ def builds_html(inp: WeekInputs, stack_pick: str) -> tuple[str, int]:
                 e(f"{r['lift']:.1f}x") if num(r.get("lift")) is not None else "-",
                 e(pct(num(r.get("lev")), 1)) if r.get("lev") is not None else "-",
             ]
-            for r in one_per_game(stacks["rows"])
+            for r in one_per_game(stacks["rows"])[:STACK_GAMES]
         ]
         body.append(
             table(
