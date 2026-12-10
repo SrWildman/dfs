@@ -227,4 +227,4 @@ def test_the_stacks_are_one_a_game_with_two_pass_catchers_first():
     other = {"qb": "S", "mates": "N", "game": "y", "lift": 0.02}
     assert week_gpp.one_per_game([alone | {"lift": 0.09}, goff, other]) == [goff, other]
     assert week_gpp.one_per_game(None) == []
-    assert week_gpp.stack_label(["Jared Goff", "Sam LaPorta"]) == "Goff + LaPorta"
+    assert week_gpp.stack_label(["Jared Goff", "Amon-Ra St. Brown"]) == "Goff + St. Brown"

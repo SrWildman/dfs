@@ -402,7 +402,7 @@ def tier_plan_html(inp: WeekInputs) -> str:
         + (f'<p class="flag">{e(reminder)}</p>' if reminder else "")
         + note(
             "Tiers are rules on a contest's format, fee, field size, entries a user and rake, so they hold "
-            "when the lobby changes. The evidence is in docs/CONTESTS.md."
+            "when the lobby changes."
         )
     )
 
