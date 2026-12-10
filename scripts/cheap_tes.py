@@ -3,13 +3,14 @@
     python scripts/cheap_tes.py count            # how often: saved builds, his entries, the field
     python scripts/cheap_tes.py calpts           # CalPts' miss by position and salary (T1, T2)
     python scripts/cheap_tes.py why              # the search, the shapes, the pool
+    python scripts/cheap_tes.py valadj           # the builds with ValAdj blanked: are they the same?
     python scripts/cheap_tes.py cost             # saved builds and the field, 2-TE against 1-TE (T3 to T5)
-    python scripts/cheap_tes.py run --workers 3  # the backtest builds (T6 to T9), saved under --out
+    python scripts/cheap_tes.py run --workers 3  # the backtest builds (T6 to T9), saved under OUT
     python scripts/cheap_tes.py backtest         # ... and their scores
 
-Weeks are the unit everywhere. Two arms are not settings of the builder, so this file wraps it, in this process
-only: "one TE" adds "at most one TE" to every search (`one_te`), and the CalPts arms move the cheap TEs'
-`CalPts` before the build (`move_cheap_te`). No builder code changes. Files only: no sheet, no network.
+Weeks are the unit everywhere. Some arms are not settings of the builder, so this file wraps it, in this
+process only: "one TE" adds "at most one TE" to every search (`one_te`), and the CalPts arms move the cheap
+TEs' `CalPts` before the build (`move_cheap_te`). No builder code changes. Files only: no sheet, no network.
 """
 
 from __future__ import annotations
@@ -53,6 +54,11 @@ def line(values) -> str:  # noqa: ANN001
 def rate_line(values) -> str:  # noqa: ANN001
     m, se, n = mean_se(values)
     return f"{m:.1%} (SE {se:.1%}, {n} weeks)"
+
+
+def price_line(prices: list[int]) -> str:
+    v = np.array(prices)
+    return f"median ${np.median(v):,.0f}, {np.mean(v <= CHEAP):.0%} at ${CHEAP:,} or less"
 
 
 # --- loading --------------------------------------------------------------------------------------------
@@ -175,11 +181,7 @@ def count() -> None:
             c = tot[label]
             print(f"  {label}: by week {rate_line(v)}; pooled {c['two']}/{c['n']} = {c['two'] / c['n']:.1%}")
         if prices:
-            print(
-                f"  TEs in 2-TE builds: median ${np.median(prices):,.0f}, {np.mean(np.array(prices) <= CHEAP):.0%}"
-                f" at ${CHEAP:,} or less; the cheaper one: median ${np.median(seconds):,.0f}, "
-                f"{np.mean(np.array(seconds) <= CHEAP):.0%} at ${CHEAP:,} or less"
-            )
+            print(f"  TEs in 2-TE builds: {price_line(prices)}; the cheaper one: {price_line(seconds)}")
 
     print("\nSam's entered lineups (data/entered)")
     for p in sorted(Path("data/entered").glob("*.json")):
@@ -213,7 +215,7 @@ def count() -> None:
             cheap += list(f["low"][ok & (f["n_te"] > 1)])
         print(f"  {fmt}: by week", {w: f"{c['two'] / c['n']:.0%} of {c['n']}" for w, c in sorted(wk.items())})
         print(
-            f"    field {rate_line([c['two'] / c['n'] for c in wk.values()])}; cheaper TE median ${np.median(cheap):,.0f}, {np.mean(np.array(cheap) <= CHEAP):.0%} at ${CHEAP:,} or less"
+            f"    field {rate_line([c['two'] / c['n'] for c in wk.values()])}; cheaper TE {price_line(cheap)}"
         )
         same = [c["two"] / c["n"] for w, c in wk.items() if w in BUILD_WEEKS]
         print(f"    field, the saved builds' weeks only {rate_line(same)}")
@@ -229,7 +231,7 @@ _FIELD: dict[str, pd.DataFrame] = {}
 
 
 def field_tes(e) -> pd.DataFrame:  # noqa: ANN001
-    """One row per lineup of a real contest: how many TEs (-1: a player is unknown) and the cheaper TE's price."""
+    """One row per lineup of a real contest: how many TEs (-1: a player is unknown), the cheaper's price."""
     cid = e.c.contest_id
     if cid not in _FIELD:
         book = players(e.c.week)
@@ -254,8 +256,8 @@ def field_tes(e) -> pd.DataFrame:  # noqa: ANN001
 
 @lru_cache
 def misses() -> pd.DataFrame:
-    """One row per scored main-slate player-week: `CalPts` as the pre-lock snapshot had it (filled walk-forward
-    where it predates the column), today's walk-forward `CalNow`, the sources and `DkActual`."""
+    """One row per scored main-slate player-week: `CalPts` as the pre-lock snapshot had it (filled
+    walk-forward where it predates the column), today's walk-forward `CalNow`, the sources and `DkActual`."""
     from dfs import calibration
     from dfs.sim import retro
 
@@ -347,7 +349,14 @@ def calpts() -> None:
             f[(f["Position"] == "TE") & (f["Salary"] <= CHEAP)],
         ),
         ("under $3,500 (CalPts' own tier)", te[te["Salary"] < CHEAP]),
-        ("CalPts 5 or more", te[te["CalPts"] >= 5]),
+        (
+            "the review's own cut: every listed TE, CalPts 5 or more, live-CalPts weeks",
+            f[(f["Position"] == "TE") & (f["Salary"] <= CHEAP) & (f["CalPts"] >= 5) & f["live"]],
+        ),
+        (
+            "cheap TEs outside the rosterable pool",
+            f[(f["Position"] == "TE") & (f["Salary"] <= CHEAP) & ~f["RosterablePool"]],
+        ),
     ):
         print(f"  {label}:", miss_line(te, "CalNow") if g is None else miss_line(g))
     for col in ("ProjPts", "AggPts", "SleeperPts", "FantasyProsPts"):
@@ -374,8 +383,10 @@ def calpts() -> None:
             if len(g) >= 10:
                 per = 1000 * g["CalPts"].sum() / g["Salary"].sum()
                 act = 1000 * g["DkActual"].sum() / g["Salary"].sum()
+                tffb = np.mean(by_week(g, "ProjPts"))
                 print(
-                    f"  {pos} {lo:>5}-{hi:<5} {miss_line(g)} | TFFB {np.mean(by_week(g, 'ProjPts')):+.2f} | CalPts/$1K {per:.2f}, real {act:.2f}"
+                    f"  {pos} {lo:>5}-{hi:<5} {miss_line(g)} | TFFB {tffb:+.2f}"
+                    f" | CalPts/$1K {per:.2f}, real {act:.2f}"
                 )
 
 
@@ -425,9 +436,8 @@ def cost() -> None:
                     side = 0 if len(t) > 1 else 1
                     pts[w][side].append(p)
                     pct[w][side].append(percentiles(w, kind, p))
-            print(
-                f"\nSaved {kind} builds ({label}), 2-TE minus 1-TE{' (T3, T4)' if kind == 'gpp' and label == 'distinct' else ''}"
-            )
+            name = " (T3, T4)" if kind == "gpp" and label == "distinct" else ""
+            print(f"\nSaved {kind} builds ({label}), 2-TE minus 1-TE{name}")
             print("  points:", line(gaps(pts)), {w: f"{len(a)}v{len(b)}" for w, (a, b) in pts.items()})
             print("  percentile:", line(gaps(pct)))
             print(
@@ -451,7 +461,7 @@ def cost() -> None:
             d[w].append(q[two].mean() - q[~two].mean())
             top = f["points"] >= e.line(0.10) - 1e-9
             d10[w].append(top[two].mean() - top[~two].mean())
-            paid = f["points"] >= e.line(min(1.0, e.c.places_paid / len(f))) - 1e-9
+            paid = f["points"] >= e.line(min(1.0, e.c.places_paid / len(e.sorted_pts))) - 1e-9
             dc[w].append(paid[two].mean() - paid[~two].mean())
             c2 = two & (f["low"] <= CHEAP)
             if c2.sum() >= 5:
@@ -464,7 +474,20 @@ def cost() -> None:
             ("percentile, a cheap TE among the two", cheap),
         ):
             print(f"  {label}: {line([float(np.mean(v)) for v in x.values()])}")
+            if 2 in x:
+                late = [float(np.mean(v)) for w, v in x.items() if w != 2]
+                print(f"    without Week 2 (one 100-entry contest): {line(late)}")
         print("  by week:", {w: f"{np.mean(v):+.3f}" for w, v in sorted(d.items())})
+    print("\nSam's own GPP entries, 2-TE minus 1-TE, percentile")
+    mine: dict[int, tuple[list, list]] = defaultdict(lambda: ([], []))
+    for e in entered():
+        if e.fmt == "gpp":
+            f = field_tes(e)
+            me = e.c.standings.lineups["entry_name"].astype(str).str.casefold().to_numpy() == "srwildman"
+            for n_te, p in zip(f["n_te"][me], f["points"][me], strict=True):
+                if n_te > 0:
+                    mine[e.c.week][0 if n_te > 1 else 1].append(e.percentile(p))
+    print(f"  {line(gaps(mine))}, {sum(len(a) for a, _ in mine.values())} of them 2-TE")
 
 
 # --- 3 and 5. builds ------------------------------------------------------------------------------------
@@ -524,7 +547,7 @@ def cheap_te_offset(before_week: int | None) -> float:
 
 
 def move_cheap_te(frame: pd.DataFrame, points: float) -> pd.DataFrame:
-    """`frame` with every cheap TE's CalPts moved by `points` (never below 0.1: the simulator needs a score)."""
+    """`frame` with every cheap TE's CalPts moved by `points` (never under 0.1: the simulator needs one)."""
     out = frame.copy()
     cal = pd.to_numeric(out["CalPts"], errors="coerce")
     cheap = (out["Position"] == "TE") & (pd.to_numeric(out["Salary"], errors="coerce") <= CHEAP) & cal.notna()
@@ -610,7 +633,8 @@ def job(args: tuple[int, str]) -> str:
         ]
     OUT.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rec))
-    return f"W{week} {arm}: {len(builds)} builds, {sum(len(r['te']) > 1 for r in rec['builds'])} with two TEs, {time.monotonic() - t0:.0f} s"
+    two = sum(len(r["te"]) > 1 for r in rec["builds"])
+    return f"W{week} {arm}: {len(builds)} builds, {two} with two TEs, {time.monotonic() - t0:.0f} s"
 
 
 def run(workers: int) -> None:
@@ -664,9 +688,8 @@ def why() -> None:
     print("\nSaved builds minus the field:", line([saved[w] - share[w] for w in BUILD_WEEKS]))
     print("Rebuilt (today) minus the field:", line([base[w] - share[w] for w in FIELD_WEEKS]))
     x, y = [base[w] for w in FIELD_WEEKS], [share[w] for w in FIELD_WEEKS]
-    print(
-        f"  rank correlation over weeks, rebuilt and field: {pd.Series(x).corr(pd.Series(y), method='spearman'):+.2f}"
-    )
+    rho = pd.Series(x).corr(pd.Series(y), method="spearman")
+    print(f"  rank correlation over weeks, rebuilt and field: {rho:+.2f}")
 
     print("\nWhere in the builder it happens (today's arm; two-TE share, by week)")
     rows = defaultdict(list)
@@ -707,9 +730,7 @@ def why() -> None:
                     else "neither"
                 ] += 1
                 low.append(min(t[1] for t in b["te"]))
-    print(
-        f"  n {n}: {dict(role)}; the cheaper one: median ${np.median(low):,.0f}, {np.mean(np.array(low) <= CHEAP):.0%} at ${CHEAP:,} or less"
-    )
+    print(f"  n {n}: {dict(role)}; the cheaper one: {price_line(low)}")
     print("\nHis pool: players at $4,000 or less, by position (weeks with a saved pool)")
     for w in BUILD_WEEKS:
         print(
@@ -741,6 +762,23 @@ def why() -> None:
                 f"{(best['TE'][col] - best['WR'][col]).mean():+.1f}, scored",
                 line((best["TE"]["DkActual"] - best["WR"]["DkActual"]).tolist()),
             )
+
+
+def valadj() -> None:
+    """Week 13's builds again with Val and ValAdj blanked."""
+    from dfs import backtest, build_exact
+    from dfs import backtest_settings as bs
+    from dfs.research import curse
+
+    ctx = backtest.make_context(curse.Study([13]).weeks[13], bs.Settings(name="valadj", solver="exact"))
+    ctx.edge = ctx.edge.copy()
+    ctx.edge[["Val", "ValAdj"]] = float("nan")
+    with build_exact.use("exact"):
+        builds = backtest.build_prepared(backtest.prepare_context(ctx))
+    same = [b["names"] for b in record(13, "today")["builds"]] == [
+        [p.name for p in b.players] for b in builds
+    ]
+    print("Week 13 without Val and ValAdj, the same builds:", same)
 
 
 def backtest_scores() -> pd.DataFrame:
@@ -776,9 +814,10 @@ def backtest_stage() -> None:
             d = rows[(rows["side"] == arm) & (rows["fmt"] == fmt)]
             for scope in ("any", "entry"):
                 g = d[d["scope"] == scope]
+                m = g.groupby("week")[["pct", "points", "top10", "cashed"]].mean().mean()
                 print(
-                    f"  {arm:12} {scope:5}: n {len(g)} entries, percentile {g.groupby('week')['pct'].mean().mean():.3f}, points "
-                    f"{g.groupby('week')['points'].mean().mean():.1f}, top 10% {g.groupby('week')['top10'].mean().mean():.1%}, cashed {g.groupby('week')['cashed'].mean().mean():.1%}"
+                    f"  {arm:12} {scope:5}: n {len(g)} entries, percentile {m['pct']:.3f}, "
+                    f"points {m['points']:.1f}, top 10% {m['top10']:.1%}, cashed {m['cashed']:.1%}"
                 )
                 if arm == "today":
                     continue
@@ -813,7 +852,14 @@ def backtest_stage() -> None:
         print(f"  {col}: {line((g[True] - g[False]).dropna().tolist())}")
 
 
-STAGES = {"count": count, "calpts": calpts, "why": why, "cost": cost, "backtest": backtest_stage}
+STAGES = {
+    "count": count,
+    "calpts": calpts,
+    "why": why,
+    "valadj": valadj,
+    "cost": cost,
+    "backtest": backtest_stage,
+}
 
 
 def main() -> None:
