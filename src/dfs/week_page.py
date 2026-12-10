@@ -654,7 +654,7 @@ def cash_section(inp: WeekInputs) -> Section:
         if rows:
             body.append(
                 table(
-                    ["Player", "Pos", "Double-up own", "Cash builds using him"],
+                    ["Player", "Pos", "CashOwn", "Cash builds using him"],
                     rows,
                     cls="stickyname",
                     how="Every player at 30%+ CashOwn (our double-up ownership model), then the next 3 under "

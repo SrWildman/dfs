@@ -186,11 +186,11 @@ def test_the_brief_is_deterministic_and_says_what_the_data_says(tmp_path):
     panel = week_board.pool_panel(inp, b, {})
     first = week_board.brief(inp, b, panel)
     assert [s.text for s in first] == [s.text for s in week_board.brief(inp, b, panel)]
-    assert 5 <= len(first) <= 7
+    assert 4 <= len(first) <= 7
     by = {s.key: s.text for s in first}
     assert "DAL @ IND" in by["games"] or "IND @ DAL" in by["games"]
     assert "{Qb Alpha} (41% in double-ups)" in by["chalk"] and "play or fade" in by["chalk"]
-    assert "{Te Fade}" in by["fades"]
+    assert "fades" not in by and "Cash core" not in by["chalk"]
     assert "{Wr Star}" in by["q"] and "Friday" in by["q"]  # news due before Sunday's kickoff
     assert "empty" in by["pool"]
 

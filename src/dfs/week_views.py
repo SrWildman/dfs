@@ -221,11 +221,10 @@ def bumps(inp) -> list[Bump]:
 # -- overview ------------------------------------------------------------------------------------------------
 
 OVERVIEW_HOW = (
-    "One row per position from the board (Value = CalPts per $1K among the cheap and mid-priced; Cash core = "
-    "the best Cash % for the price; Chalk = 30%+ CashOwn; Best GPP leverage = the board's Upside: the top half of "
-    "Boom% ranked by Boom% rank minus GppOwn rank), the fades (FADE↓, with its Model Check record; the plays model's AVOID / FADE are "
-    "Shadow), and the top injury fallout (the plays model's teammate bump for a teammate ruled OUT or "
-    "Doubtful)."
+    "One row per position from the board: Value = CalPts per $1K among the cheap and mid-priced; Cash plays = "
+    "the cash core once a build has found it, else the best floor for the price; Chalk = 30%+ CashOwn; Best GPP "
+    "leverage = the top half of Boom% ranked by Boom% rank minus GppOwn rank; and the top injury fallout (a "
+    "teammate ruled OUT or Doubtful)."
 )
 
 
@@ -242,7 +241,6 @@ def _cell(items: list[str], empty: str = "") -> str:
 def overview_rows(inp, board: wb.Board) -> dict[str, dict[str, list[str]]]:
     """Position -> column -> the HTML lines of that cell."""
     edge_by = {(r.get("Name"), r.get("Team")): r for r in inp.edge or []}
-    calls = calls_of(inp)
     fallout = bumps(inp)
     out: dict[str, dict[str, list[str]]] = {}
     for pos in POSITIONS:
@@ -250,11 +248,6 @@ def overview_rows(inp, board: wb.Board) -> dict[str, dict[str, list[str]]]:
         value = sorted(_role_rows(rows, wb.VALUE), key=lambda r: -(wb.per_k(r.row) or 0))[:2]
         cash = sorted(_role_rows(rows, wb.CASH, wb.CHALK_CORE), key=lambda r: -r.calpts)[:3]
         lev = _role_rows(rows, wb.UPSIDE)[:2]
-        fades = [r for r in rows if r.fade][:2]
-        avoid = [c for c in calls if c.get("position") == pos and c.get("cash") == "AVOID"]
-        avoid.sort(key=lambda c: (held(c, "cash"), num(c.get("cash_score")) or 0))
-        gfade = [c for c in calls if c.get("position") == pos and c.get("gpp") == "FADE"]
-        gfade.sort(key=lambda c: (held(c, "gpp"), num(c.get("gpp_score")) or 0))
         cell: dict[str, list[str]] = {
             "value": [
                 f"{_name(r.row)} {_money(r.row.get('Salary'))} · {_f(wb.per_k(r.row), 2)}/1K" for r in value
@@ -273,7 +266,6 @@ def overview_rows(inp, board: wb.Board) -> dict[str, dict[str, list[str]]]:
                 f"{_p(r.row.get('GppOwn'))} owned</span>"
                 for r in lev
             ],
-            "fades": fade_lines(fades, avoid[:2], gfade[:1]),
             "injury": [
                 f"{pn(b.name, b.team)} +{b.bump:.1f} <span class='dim'>({e(b.source)} out)</span>"
                 for b in [b for b in fallout if b.position == pos][:2]
@@ -289,33 +281,6 @@ def overview_rows(inp, board: wb.Board) -> dict[str, dict[str, list[str]]]:
     return out
 
 
-def fade_lines(fades: list[wb.BoardRow], avoid: list[dict], gfade: list[dict]) -> list[str]:
-    """One line per player: FADE↓ (the signal, with its record) and the plays model's AVOID cash / FADE GPP
-    (Shadow) as chips on the same name."""
-    lines: dict[tuple[str, str], list[str]] = {}
-    names: dict[tuple[str, str], str] = {}
-    for r in fades:
-        key = (r.name, str(r.row.get("Team", "")))
-        names[key] = _name(r.row)
-        lines.setdefault(key, []).append('<span class="chip fade">FADE↓</span>')
-    from dfs import plays
-
-    for calls, tag, kind in ((avoid, "AVOID cash", "cash"), (gfade, "FADE GPP", "gpp")):
-        for c in calls:
-            key = (c["name"], str(c.get("team", "")))
-            names.setdefault(key, pn(c["name"], c.get("team", "")))
-            if held(c, kind):
-                lines.setdefault(key, []).append(
-                    f'<span class="chip held" title="The plays model (Shadow): this {e(tag)} label is held '
-                    f'back until the M1.6 labels clear the bar">{kind}: {e(plays.HOLD_TEXT)}</span>'
-                )
-                continue
-            lines.setdefault(key, []).append(
-                f'<span class="chip shadow" title="The plays model (Shadow)">{tag}</span>'
-            )
-    return [f"{names[k]} {' '.join(v)}" for k, v in lines.items()]
-
-
 def overview_section(inp, board: wb.Board, panel: wb.PoolPanel) -> str:
     if board.empty:
         return (
@@ -325,13 +290,11 @@ def overview_section(inp, board: wb.Board, panel: wb.PoolPanel) -> str:
     cells = overview_rows(inp, board)
     head = "".join(
         f"<th>{h}</th>"
-        for h in ("Pos", "Top value", "Cash core and chalk", "Best GPP leverage", "Fades", "Injury fallout")
+        for h in ("Pos", "Top value", "Cash plays and chalk", "Best GPP leverage", "Injury fallout")
     )
     body = "".join(
         f'<tr data-pos="{pos}"><th>{pos}</th>'
-        + "".join(
-            f"<td>{_cell(cells[pos][k], '-')}</td>" for k in ("value", "cash", "gpp", "fades", "injury")
-        )
+        + "".join(f"<td>{_cell(cells[pos][k], '-')}</td>" for k in ("value", "cash", "gpp", "injury"))
         + "</tr>"
         for pos in POSITIONS
     )
@@ -837,8 +800,19 @@ def model_section(inp) -> str:
         )
     return (
         '<section class="card" id="model-card"><div class="card-head"><h2>Our model against the sources</h2>'
-        f"</div>{body}{calls_html}</section>"
+        f"</div>{body}{calls_html}{_fade_signal(inp)}</section>"
     )
+
+
+def _fade_signal(inp) -> str:
+    """The FADE↓ players (the signal) with its record: who the Overview no longer lists."""
+    rows = [r for r in week_plays.rosterable(inp.edge or []) if week_plays.has_token(r, week_plays.FADE)]
+    if not rows:
+        return ""
+    rows.sort(key=lambda r: -(num(r.get("CalPts")) or 0))
+    names = ", ".join(_name(r) for r in rows)
+    rec = week_plays.record_line(week_plays.FADE, inp.signal_table, inp.scored_weeks)
+    return f'<h3>FADE↓</h3><p>{names}</p><p class="note">{e(rec)}</p>'
 
 
 # -- compare ---------------------------------------------------------------------------------------------------
@@ -861,7 +835,7 @@ def _own_move(label: str, x: float | None) -> str:
 
 def _moves(d_points, d_cash, d_gpp) -> str:  # noqa: ANN001
     parts = [_signed(d_points)] if d_points is not None and abs(d_points) >= 0.05 else []
-    parts += [m for m in (_own_move("cash own", d_cash), _own_move("GPP own", d_gpp)) if m]
+    parts += [m for m in (_own_move("CashOwn", d_cash), _own_move("GppOwn", d_gpp)) if m]
     return " · ".join(parts)
 
 
@@ -875,7 +849,7 @@ def _seen(r) -> str:  # noqa: ANN001 - lock_state.Row
 
 def _what(r) -> str:  # noqa: ANN001
     head = _what_line(r)
-    sub = f"{r.position} · {r.team}" + (f" · proj {_signed(r.d_points)}" if r.d_points is not None else "")
+    sub = f"{r.position} · {r.team}" + (f" · CalPts {_signed(r.d_points)}" if r.d_points is not None else "")
     started = " · <b>game started</b>" if r.started else ""
     return f"<b>{head}</b><br><span class=dim>{e(sub)}</span>{started}"
 
