@@ -555,7 +555,7 @@ function followJob(job, command, onEnd) {
 }
 $('#run-stop').onclick = async () => { if (current) { try { await post('/api/jobs/stop', {job: current}); } catch (e) { showRunError(e.message); } } };
 function took(sec) { if (sec == null) return ''; const s2 = Math.round(sec); return s2 < 60 ? s2 + 's' : Math.floor(s2 / 60) + 'm ' + String(s2 % 60).padStart(2, '0') + 's'; }
-function at(iso) { try { return new Date(iso).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}); } catch (e) { return iso; } }
+function at(iso) { try { return new Date(iso).toLocaleString('en-US', {timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit'}); } catch (e) { return iso; } }
 async function loadHistory() {
   try {
     const r = await get('/api/jobs/history'); const ul = $('#run-history'); ul.replaceChildren();
