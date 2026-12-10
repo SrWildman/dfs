@@ -74,10 +74,12 @@ def pid(row: dict) -> str:
 
 
 def short_name(name: str) -> str:
-    """The last name for a label ("Smith-Njigba"); a DST keeps its name; a suffix is skipped."""
+    """The last name for a label ("Smith-Njigba", "St. Brown"); a DST keeps its name; a suffix is skipped."""
     parts = str(name).split()
     while len(parts) > 1 and re.fullmatch(r"(Jr\.?|Sr\.?|II|III|IV|V)", parts[-1]):
         parts.pop()
+    if len(parts) > 2 and parts[-2] in ("St.", "St"):
+        return " ".join(parts[-2:])
     return parts[-1] if parts else str(name)
 
 
@@ -829,17 +831,13 @@ def news_sentence(inp: WeekInputs) -> Sentence | None:
 
 
 def default_sentence(inp: WeekInputs) -> str:
-    """ " Default cash lineup 131.3 pts, 2 open spots (lean: cash builds have cashed 14 of 25)." or ""."""
+    """ " Default cash lineup 131 points, 2 open spots." or ""."""
     d = (inp.cash_core or {}).get("default") or {}
     if not d.get("names"):
         return ""
     k = len((inp.cash_core or {}).get("open") or [])
-    band = (d.get("band") or {}).get("text", "")
-    return (
-        f" Default cash lineup {num(d.get('projection')) or 0:.1f} pts, {k} open spot{'' if k == 1 else 's'}"
-        + (f" ({band})" if band else "")
-        + "."
-    )
+    points = num(d.get("projection")) or 0
+    return f" Default cash lineup {points:.0f} points, {k} open spot{'' if k == 1 else 's'}."
 
 
 def lock_sentence(row, edge: list[dict] | None) -> Sentence:  # noqa: ANN001 - lock_state.Row

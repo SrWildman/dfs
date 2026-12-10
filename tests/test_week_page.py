@@ -405,17 +405,17 @@ def cash_core_payload():
     }  # fmt: skip
 
 
-def test_the_cash_fold_shows_the_default_its_band_core_and_open_spots_and_never_a_percentage(full):
+def test_the_cash_fold_shows_the_default_its_core_and_open_spots_and_never_a_percentage(full):
     inp = replace(full, cash_core=cash_core_payload())
     page = html.unescape(week_page.render(inp))
     text = re.sub(r"<[^>]+>", " ", page)
-    assert "Default cash lineup: 131.3 pts" in text and "lean: cash builds have cashed 14 of 25" in text
+    assert "Default cash lineup: 131 points" in text and "cash builds have cashed" not in text
     assert "Open spots (1): FLEX: Puka Nacua or Wan'Dale Robinson" in text
     assert 'id="cash-board"' in page and 'id="open-spots"' in page and 'id="cash-lineup"' in page
     flat = " ".join(text.split())
     assert "+$1,200 freed" in flat and "-1.1 pts" in flat
     line, _ = week_page.fold_line("cash", inp, {"cash": week_page.cash_section(inp)})
-    assert line == "Default 131.3 pts, 1 open spot"
+    assert line == "Default 131 points, 1 open spot"
     for block in ("cash-board", "open-spots", "cash-lineup"):
         start = page.index(f'id="{block}"')
         part = page[start : page.index("</section>", start)]
