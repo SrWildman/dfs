@@ -58,7 +58,12 @@ def test_sections_appear_in_the_decided_order():
         "FLAGS",
         "SIGNALS",
     ]
-    assert layout.rows[0][0].startswith("MODEL CHECK") and "Weeks scored: 3" in layout.rows[1][0]
+    assert layout.rows[0][0].startswith("MODEL CHECK")
+    assert layout.rows[1][0].startswith("As of Week 3. Weeks scored: 3  |")
+    assert (
+        build_layout(_scored(), weeks=[1, 9, 13]).rows[1][0].startswith("As of Week 13. Weeks scored: 1, 9")
+    )
+    assert build_layout(pd.DataFrame(), weeks=[]).rows[1][0].startswith("Weeks scored: none")
 
 
 def test_no_text_cell_can_be_parsed_by_sheets_as_a_date():
