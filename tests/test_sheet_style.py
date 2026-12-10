@@ -8,6 +8,7 @@ from dfs.derived import (
 )
 from dfs.lineups import DK_UPLOAD_HEADER
 from dfs.sheet_color_scales import (
+    BLOCK_ORANGE,
     FIELD_COLOR_SCALES,
     GRAD_MAX,
     GRAD_MIN,
@@ -35,7 +36,6 @@ from dfs.sheet_style import (
     FIELD_FORMATS,
     FLAG_CHIPS,
     FLAT_BG,
-    GROUPED_TAB_UNSCALED_COLUMNS,
     HEADER_FMT,
     HIDE_TABS,
     ISSUES_WIDTH,
@@ -1765,13 +1765,39 @@ def test_apply_grouped_color_scales_writes_one_rule_set_per_column_over_all_the_
     assert chips == {"B3:B33", "C3:C33", "D3:D33"}
 
 
-def test_apply_grouped_color_scales_no_longer_skips_ceilpct_or_valadj():
-    client = FakeBuilderTabClient(["Name", "Pts", "CeilPct", "ProjPts%ile"])
-    applied = apply_grouped_color_scales(
-        client, "Player Pool", client._header, [(3, 12)], skip=GROUPED_TAB_UNSCALED_COLUMNS
+def test_player_pool_and_lineups_colour_only_what_decides_something():
+    """Sam, item 17: vs Price green over 0 and red under, CashOwn / GppOwn orange from 20%, and no other
+    number on Player Pool or Lineups has a colour. The same columns on PlayerPoolRaw keep their scales."""
+    heads = ["Pool", "Name", "Pos.", "CalPts", "vs Price", "CashOwn", "GppOwn", "Ceil", "Hit3x%", "Boom%"]
+    heads += ["Own%", "Val", "ValAdj", "Used", "Pts", "ProjPts%ile", "CalPts%ile", "Ceiling%ile"]
+    client = FakeBuilderTabClient(heads)
+    polish_builder_tab(
+        client, "Player Pool", last_row=33, header_row=2, color_scale_groups=[(3, 12), (14, 33)]
     )
-    assert applied == 2
-    assert GROUPED_TAB_UNSCALED_COLUMNS == frozenset()
+    (spec,) = client.multi_range_calls  # the one gradient left
+    assert spec["a1_ranges"] == ["E3:E12", "E14:E33"] and spec["mid_value"] == "0"
+    assert client.color_scale_calls == []
+    orange = [
+        (a1, k["values"])
+        for a1, k in client.boolean_rule_calls
+        if k["fmt"] == {"backgroundColor": BLOCK_ORANGE}
+    ]
+    assert orange == [(f"{c}{a}:{c}{b}", ["0.2"]) for c in "FG" for a, b in ((3, 12), (14, 33))]
+    steps = {
+        a1[0] for a1, k in client.boolean_rule_calls if "ile" in str(k) or k["condition_type"] == "NUMBER_EQ"
+    }
+    assert steps == set()  # no heat steps, no grey zero chips
+    raw = FakeBuilderTabClient(heads)
+    polish_builder_tab(raw, "PlayerPoolRaw", last_row=33, header_row=1)
+    assert len(raw.color_scale_calls) + len(raw.boolean_rule_calls) > len(client.boolean_rule_calls)
+
+
+def test_the_pool_dropdown_wears_the_week_pages_colours():
+    from dfs.sheet_style import INK, _rgb
+
+    fg = {tag: fmt["textFormat"]["foregroundColor"] for tag, fmt in POOL_TYPE_CHIPS.items()}
+    assert fg == {"Cash": _rgb("#1F56D6"), "GPP": _rgb("#7A3FC4"), "Both": INK}
+    assert {tag: fmt["backgroundColor"] for tag, fmt in POOL_TYPE_CHIPS.items()} == POOL_TAG_TINTS
 
 
 def test_apply_grouped_color_scales_keeps_the_grey_zero_chip_and_the_warm_scale_for_ownership():
@@ -2666,7 +2692,7 @@ def test_polish_edge_clears_stale_formats_over_the_data_area_before_styling_by_n
 
 
 def test_style_board_colours_each_chalk_position_block_by_the_per_block_scheme():
-    """Own% orange, CalPts and Hit3x% green, each within its own position block (never one scale over the
+    """CashOwn orange, CalPts and Hit3x% green, each within its own position block (never one scale over the
     whole Chalk map, where a QB would paint every DST)."""
     from dfs.sheet_views import BOARD_CHALK_COL, BOARD_CHALK_FIRST_ROW, BOARD_CHALK_POSITION_ROWS
 
@@ -2675,11 +2701,11 @@ def test_style_board_colours_each_chalk_position_block_by_the_per_block_scheme()
     first = BOARD_CHALK_FIRST_ROW
     for count in BOARD_CHALK_POSITION_ROWS.values():
         last = first + count - 1
-        for column in ("Own%", "CalPts", "Hit3x%"):
+        for column in ("CashOwn", "CalPts", "Hit3x%"):
             letter = BOARD_CHALK_COL[column]
             assert f"{letter}{first}:{letter}{last}" in client.color_scale_calls
         first = last + 1
-    whole = f"{BOARD_CHALK_COL['Own%']}{BOARD_CHALK_FIRST_ROW}:{BOARD_CHALK_COL['Own%']}{first - 1}"
+    whole = f"{BOARD_CHALK_COL['CashOwn']}{BOARD_CHALK_FIRST_ROW}:{BOARD_CHALK_COL['CashOwn']}{first - 1}"
     assert whole not in client.color_scale_calls  # no single scale across all the blocks
 
 

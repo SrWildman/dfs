@@ -70,6 +70,9 @@ _DST_LOW = (
 )
 _MODEL = "From the outcome-distribution tables in docs/MODEL.md, applied to CalPts."
 
+# Measured 2026-12-09 (the expert review's finding; `proof.py` says the same on the page).
+HIT3X_PROOF = "ROUGHLY RIGHT ON AVERAGE (27% shown, 31% hit); not proven to help you pick."
+
 _WEATHER_NOTE = (
     "WIND flag: fires at 15 mph or more (research: QBs lose about a point from 10 mph, flat out to 20; the "
     "old 20 mph line caught only a fifth as many games). Rain and cold are CONTEXT only, not in CalPts and "
@@ -80,15 +83,15 @@ _WEATHER_NOTE = (
 EDGE_FINDER_NOTES = {
     "Wind": "Forecast sustained wind (mph) at kickoff. " + _WEATHER_NOTE,
     "CalPts": (
-        "CALIBRATED PROJECTION: every source (TFFB, Sleeper, FantasyPros, ESPN and the props) with its "
+        "OUR PROJECTION: every source (TFFB, Sleeper, FantasyPros, ESPN and the props) with its "
         "level bias corrected per position and salary tier (shrunk toward zero), then weighted by how "
         "accurate each has been. "
         "Fitted only on weeks BEFORE this one. The projection late swap, the lineup odds and the Suggested "
         "builds use (ProjPts where CalPts is blank); TFFB stays visible for comparison. Model Check's "
-        "Projection Race keeps scoring it. Coloured within his position."
+        "Projection Race keeps scoring it."
     ),
     "Hit3x%": (
-        "CASH: the chance he scores at least 3 x his salary per $1,000 (the line behind Val >= 3), 0-100. "
+        f"{HIT3X_PROOF}\n\nThe chance he scores at least 3 x his salary per $1,000, 0-100. "
         f"{_MODEL} {_NOT_RATED} {_DST_LOW}"
     ),
     "Boom%": (
@@ -179,9 +182,8 @@ SLATE_TEAMS_NOTES = {
 }
 
 _PTS = (
-    "TFFB's projection: his median outcome in DraftKings points. CalPts (our corrected projection) "
-    "sits beside "
-    "it, and TFFB stays visible everywhere for comparison."
+    "TFFB's projection, not ours: his median outcome in DraftKings points. CalPts is ours; this one is here "
+    "to compare it with."
 )
 _SAL = "DraftKings salary. Nine players share the $50,000 cap."
 _CEIL = (
@@ -218,7 +220,7 @@ CORE_NOTES = {
         "corrected version."
     ),
     "Val": (
-        "VALUE: projected points per $1,000 of salary (ProjPts divided by Salary / 1,000). 3.0 is the usual "
+        "VALUE, ON TFFB'S POINTS: ProjPts per $1,000 of salary. vs Price says it on CalPts. 3.0 is the usual "
         "cash pace, 4.0 the GPP pace."
     ),
     "ValAdj": (
@@ -235,15 +237,16 @@ CORE_NOTES = {
     "Ceil": _CEIL,
     "CeilVal": "CEILING VALUE: his Ceiling points per $1,000 of salary. Blank where Ceiling is blank.",
     "Own%": (
-        "PROJECTED OWNERSHIP: the share of lineups that will hold him. Reads 0 for everyone until ownership "
+        "TFFB'S OWNERSHIP: the share of lineups it thinks will hold him. CashOwn (double-ups) and GppOwn (your "
+        "GPPs) are the ones to read. Reads 0 for everyone until ownership "
         "publishes, usually late in the week."
     ),
     "Avail": "DraftKings' status: Q (questionable), OUT or IR. Blank means no designation.",
     "Flags": (
         "Every warning that applies, most urgent first: OUT; WIND (15+ mph); IMPL↑ / IMPL↓ (his team's "
         "implied "
-        "total moved 6+ points); LEVERAGE; CHALK (owned 20%+); TFFB↑ / TFFB↓ (TFFB far from the other "
-        "sources). Bold names have a flag."
+        "total moved 6+ points); LEVERAGE; CHALK (CashOwn 30%+, the Week page's chalk); TFFB↑ / TFFB↓ (TFFB "
+        "far from the other sources). Bold names have a flag."
     ),
     "Flag": "The single most urgent flag (hidden helper behind the bold Name).",
     "GAME": _GROUP + " This one is the game: total, spread, pace and the matchup.",
@@ -800,7 +803,7 @@ def player_tab_notes(cards: list[dict] | None = None) -> dict[str, str]:
         **usage_notes(),
     }
     for name, line in proof.first_lines(latest_cards() if cards is None else cards).items():
-        if name in notes:
+        if name in notes and HIT3X_PROOF not in notes[name]:  # one proof line, never two
             notes[name] = f"{line}\n\n{notes[name]}"
     return notes
 

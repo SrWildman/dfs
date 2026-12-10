@@ -87,6 +87,7 @@ from dfs import perf
 from dfs.cash_core import UNDER
 from dfs.derived import (
     ALL_PCT_COLUMNS,
+    CHALK_OWNERSHIP_THRESHOLD,
     EDGE_DATA_OFFSET,
     EDGE_ONLY_LABELS,
     EDGE_SHEET_ORDER,
@@ -557,22 +558,12 @@ def apply_field_formats(
 # `skip=` call sites and tests stay valid.
 EDGE_UNSCALED_PLAYER_METRICS: frozenset[str] = frozenset()
 
-# Phase 4 (4.1): the reverse exclusion -- CeilPct is EdgeRaw's substitute
-# for position-grouping (see above), which Player Pool/Lineups don't need
-# (their own Pts/Ceil/etc. are already grouped for real). It also sits in
-# the collapsed Ceiling detail zone there, rarely expanded -- not worth 5
-# (Player Pool) or 20 (Lineups) more conditional-format rules per column
-# for something that reads correctly-but-redundantly if skipped. `OwnPct`
-# used to sit here too; dropped entirely from the sheet in Part 7.9 (its
-# only consumer was the Leverage formula), so there's nothing left to
-# exclude it from. `ValAdj` (Part 7.2) joins it for the same reason: it's
-# already a per-position residual computed once on EdgeRaw, so re-scaling
-# it again per position-block here would be redundant, not wrong.
-#
-# Round 5 item 3 REMOVED this exclusion too: CeilPct/ValAdj are banded on their own
-# 0-100 value with one formula rule per column, so colouring them on the builder tabs
-# costs nothing and they now read the same everywhere. Kept as an empty set.
-GROUPED_TAB_UNSCALED_COLUMNS: frozenset[str] = frozenset()
+# Colour only what decides something (Sam, usability build item 17, 2026-12-10): on Player Pool and Lineups
+# no column has a heat scale but `vs Price` (green over 0, red under); `CashOwn` and `GppOwn` turn orange from 20%
+# (`apply_ownership_orange`). Every other tab keeps its scales.
+GROUPED_TAB_SCALED_COLUMNS = frozenset({"vs Price"})
+GROUPED_TAB_UNSCALED_COLUMNS: frozenset[str] = frozenset(FIELD_COLOR_SCALES) - GROUPED_TAB_SCALED_COLUMNS
+OWNERSHIP_ORANGE_COLUMNS = ("CashOwn", "GppOwn")
 
 # Deliberately absent from FIELD_COLOR_SCALES: `Salary`/`DK Sal` -- a
 # constraint, not a quality; scaling it would imply cheap is good.
@@ -676,6 +667,28 @@ def apply_grouped_color_scales(
     client.add_color_scales_multi_range(tab, gradient_specs)
     client.add_boolean_rules(tab, boolean_specs)
     return len(columns)
+
+
+def apply_ownership_orange(
+    client: SheetsClient, tab: str, header: list, groups: list[tuple[int, int]]
+) -> int:
+    """`CashOwn` and `GppOwn` orange from `CHALK_OWNERSHIP_THRESHOLD` (20%) up, player rows only."""
+    specs = []
+    for name in OWNERSHIP_ORANGE_COLUMNS:
+        if name not in header:
+            continue
+        letter = column_letter(header.index(name))
+        specs += [
+            {
+                "a1_range": f"{letter}{start}:{letter}{end}",
+                "condition_type": "NUMBER_GREATER_THAN_EQ",
+                "values": [f"{CHALK_OWNERSHIP_THRESHOLD:g}"],
+                "fmt": {"backgroundColor": BLOCK_ORANGE},
+            }
+            for start, end in groups
+        ]
+    client.add_boolean_rules(tab, specs)
+    return sum(name in header for name in OWNERSHIP_ORANGE_COLUMNS)
 
 
 # ---------------------------------------------------------------------------
@@ -900,10 +913,13 @@ WIND_CHIP_THRESHOLD = "15"
 # Player Pool row -- every row is already someone's pick -- but a
 # control-cell add whose EdgeRaw tag lookup came back empty is possible)
 # is deliberately left untinted rather than guessed at.
+#
+# The Week page's colours (usability build item 17): Cash blue, GPP purple, Both plain ink (`week_style`'s
+# `--cash`, `--gpp`, `--gpp-soft`).
 POOL_TAG_TINTS = {
-    "Both": _rgb("#E5F1E8"),
+    "Both": FLAT_BG,
     "Cash": _rgb("#E5EEF7"),
-    "GPP": _rgb("#FBEEE0"),
+    "GPP": _rgb("#F1EAFA"),
 }
 
 # Soft accent used only for "this player is already in your pool" -- applied
@@ -977,10 +993,11 @@ AVAIL_CHIPS = {
 
 # Player Pool's own surfaced Pool value (Fix 2.11) -- categorical state,
 # same treatment as Source/Venue, never a colour scale.
+# The same three colours wherever the Pool dropdown is, and on the Week page.
 POOL_TYPE_CHIPS = {
-    "Cash": _chip(OK_BG, OK_FG),
-    "GPP": _chip(WARN_BG, WARN_FG),
-    "Both": _chip(FLAT_BG, FLAT_FG),
+    "Cash": _chip(POOL_TAG_TINTS["Cash"], _rgb("#1F56D6")),
+    "GPP": _chip(POOL_TAG_TINTS["GPP"], _rgb("#7A3FC4")),
+    "Both": _chip(POOL_TAG_TINTS["Both"], INK),
 }
 
 # Venue (Fix 2.1): `H`/`R` text, categorical only -- home/road is
@@ -1172,13 +1189,13 @@ def _apply_pool_tag_tint(
     if column_name not in header:
         return
     letter = column_letter(header.index(column_name))
-    for tag, bg in POOL_TAG_TINTS.items():
+    for tag in POOL_TAG_TINTS:
         client.add_boolean_rule(
             tab,
             f"{letter}{data_start}:{letter}{last_row}",
             condition_type="TEXT_EQ",
             values=[tag],
-            fmt={"backgroundColor": bg},
+            fmt=POOL_TYPE_CHIPS[tag],
         )
 
 
@@ -1696,7 +1713,7 @@ def polish_builder_tab(
     `color_scale_groups` (Phase 4, 4.1/4.2): scales colour-scaled columns
     PER GROUP (`apply_grouped_color_scales`) instead of once across the
     whole tab -- Player Pool's 5 position blocks, Lineups' 20 lineup
-    blocks, each skipping `GROUPED_TAB_UNSCALED_COLUMNS`. Omit (the
+    blocks, each skipping `GROUPED_TAB_UNSCALED_COLUMNS` (every scale but `vs Price`'s). Omit (the
     default) for a tab that isn't naturally grouped (PlayerPoolRaw),
     which keeps the original whole-tab `apply_field_color_scales`.
 
@@ -1777,6 +1794,7 @@ def polish_builder_tab(
         scaled = apply_grouped_color_scales(
             client, tab, header, color_scale_groups, skip=GROUPED_TAB_UNSCALED_COLUMNS
         )
+        scaled += apply_ownership_orange(client, tab, header, color_scale_groups)
     else:
         scaled = apply_field_color_scales(client, tab, header, header_row=header_row, last_row=last_row)
 
@@ -3160,9 +3178,9 @@ def style_board(client: SheetsClient, tab: str = "Board") -> str:
     )
     _scaled(total_col, BOARD_STACK_FIRST_ROW, BOARD_STACK_LAST_ROW, "Total")
 
-    # Chalk map: Sal, Own%, CalPts, Hit3x% (FIELD_FORMATS' own formats; Own% keeps its warm scale).
+    # Chalk map: Sal, CashOwn, CalPts, Hit3x% (FIELD_FORMATS' own formats; CashOwn keeps the warm scale).
     for column, field_name in zip(
-        ("Sal", "Own%", "CalPts", "Hit3x%"), ("Salary", "Own%", "CalPts", "Hit3x%"), strict=True
+        ("Sal", "CashOwn", "CalPts", "Hit3x%"), ("Salary", "CashOwn", "CalPts", "Hit3x%"), strict=True
     ):
         letter = BOARD_CHALK_COL[column]
         client.format_range(
@@ -3170,11 +3188,11 @@ def style_board(client: SheetsClient, tab: str = "Board") -> str:
             f"{letter}{BOARD_CHALK_FIRST_ROW}:{letter}{BOARD_CHALK_LAST_ROW}",
             {**FIELD_FORMATS[field_name], "horizontalAlignment": "RIGHT"},
         )
-    # Each position block is coloured by the one per-block scheme: CalPts and Hit3x% good-high, Own% orange.
+    # Each position block is coloured by the one per-block scheme: CalPts, Hit3x% good-high, CashOwn orange.
     block_first = BOARD_CHALK_FIRST_ROW
     for count in BOARD_CHALK_POSITION_ROWS.values():
         block_last = block_first + count - 1
-        for column, kind in (("Own%", BLOCK_OWN), ("CalPts", BLOCK_GOOD), ("Hit3x%", BLOCK_GOOD)):
+        for column, kind in (("CashOwn", BLOCK_OWN), ("CalPts", BLOCK_GOOD), ("Hit3x%", BLOCK_GOOD)):
             letter = BOARD_CHALK_COL[column]
             apply_block_scale(client, tab, kind, f"{letter}{block_first}:{letter}{block_last}")
         block_first = block_last + 1

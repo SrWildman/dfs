@@ -1794,3 +1794,29 @@ def test_edgeraw_and_the_page_show_the_te_ceiling_widened():
     assert page["1"]["Ceiling"] == "24.0" and page["1"]["CeilVal"] == "4.8"
     assert page["2"]["Ceiling"] == "30.0" and page["2"]["CeilVal"] == "5.0"
     assert page["3"]["Ceiling"] == ""
+
+
+def test_chalk_is_the_weeks_pages_double_up_ownership_not_tffbs():
+    """2026-12-10: `CHALK` in Flags and the Board's chalk map mean what the Week page means: CashOwn 30%+."""
+    import pandas as pd
+
+    from dfs import week_plays
+    from dfs.derived import CHALK_CASH_OWN, rebase_chalk
+    from dfs.sheet_views import BOARD_CHALK_COLHEADER, BOARD_CHALK_STATS
+
+    assert CHALK_CASH_OWN == week_plays.CHALK == 0.30
+    assert "CashOwn" in BOARD_CHALK_COLHEADER and "CashOwn" in BOARD_CHALK_STATS
+    frame = pd.DataFrame(
+        {
+            "CashOwn": [0.45, 0.30, 0.29, 0.50, None, 0.31],
+            "Flags": ["WIND LEVERAGE", "", "CHALK", "OUT TFFB↑", "CHALK", "CHALK"],
+            "Flag": ["WIND", "", "CHALK", "OUT", "CHALK", "CHALK"],
+        }
+    )
+    out = rebase_chalk(frame)
+    assert list(out["Flags"]) == ["WIND CHALK LEVERAGE", "CHALK", "", "OUT CHALK TFFB↑", "", "CHALK"]
+    assert list(out["Flag"]) == ["WIND", "CHALK", "", "OUT", "", "CHALK"]
+    # nothing to say it from (ownership not published, or nothing fitted): the flags are left alone
+    blank = frame.assign(CashOwn=float("nan"))
+    assert rebase_chalk(blank)["Flags"].tolist() == frame["Flags"].tolist()
+    assert rebase_chalk(frame.drop(columns="CashOwn"))["Flags"].tolist() == frame["Flags"].tolist()
