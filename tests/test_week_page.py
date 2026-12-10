@@ -14,7 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from dfs import cash_core as cc
-from dfs import commands_doc, runlog, week_inputs, week_page, week_today, week_tools
+from dfs import commands_doc, runlog, week_gpp, week_inputs, week_page, week_today, week_tools
 from dfs.cli import app
 
 SAT = datetime(2026, 11, 7, 10, 0).astimezone()  # a Saturday, local time; Week 9 of 2026
@@ -477,10 +477,9 @@ def test_trust_is_shown_for_each_decision(full):
     page = week_page.render(full)
     for chip in ("chip proven", "chip shadow", "chip untested"):
         assert chip in page
-    assert (
-        week_page.stacks_trust(full)[0] == week_page.SHADOW
-    )  # the retro says "weak": information, not a rule
-    assert week_page.stacks_trust(replace(full, stacks_retro=None))[0] == week_page.UNTESTED
+    # the retro says "weak": information, not a rule
+    assert week_gpp.stacks_trust(full)[0] == week_page.SHADOW
+    assert week_gpp.stacks_trust(replace(full, stacks_retro=None))[0] == week_page.UNTESTED
 
 
 def test_the_contest_plan_says_not_built_until_plan_d_registers_the_command(tmp_path):
