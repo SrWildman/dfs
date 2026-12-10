@@ -95,6 +95,7 @@ WRITERS = frozenset(
         "dfs setup pool-blocks",
         "dfs setup pool-columns",
         "dfs setup build-columns",
+        "dfs setup pool-rows",
         "dfs setup protect",
         "dfs setup reorder-columns",
         "dfs setup repair-formula-ranges",

@@ -203,6 +203,7 @@ SECTIONS: list[tuple[str, str, list[str]]] = [
             "dfs setup lineup-columns",
             "dfs setup pool-columns",
             "dfs setup build-columns",
+            "dfs setup pool-rows",
             "dfs setup add-pool-control",
             "dfs setup dk-upload",
             "dfs setup stacks",

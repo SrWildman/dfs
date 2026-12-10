@@ -237,8 +237,8 @@ CORE_NOTES = {
     "Ceil": _CEIL,
     "CeilVal": "CEILING VALUE: his Ceiling points per $1,000 of salary. Blank where Ceiling is blank.",
     "Own%": (
-        "TFFB'S OWNERSHIP: the share of lineups it thinks will hold him. CashOwn (double-ups) and GppOwn (your "
-        "GPPs) are the ones to read. Reads 0 for everyone until ownership "
+        "TFFB'S OWNERSHIP: the share of lineups it thinks will hold him. CashOwn (double-ups) and GppOwn "
+        "(your GPPs) are the ones to read. Reads 0 for everyone until ownership "
         "publishes, usually late in the week."
     ),
     "Avail": "DraftKings' status: Q (questionable), OUT or IR. Blank means no designation.",

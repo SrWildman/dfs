@@ -1816,6 +1816,55 @@ def setup_build_columns(
 
 
 @setup_app.command(
+    "pool-rows",
+    short_help="Fold Player Pool's empty rows (a sync keeps the folds fitting the pool).",
+)
+def setup_pool_rows(
+    sheet_id: str = typer.Option(
+        None,
+        "--sheet-id",
+        help="A different sheet instead of config.toml's, e.g. the canonical weekly template "
+        "(always the template first).",
+    ),
+    write: bool = typer.Option(False, "--write", help="Write it. Without this it only prints the plan."),
+    undo: bool = typer.Option(
+        False, "--undo", help="Take the folds off again (print the plan; add --write to do it)."
+    ),
+) -> None:
+    """Fold the empty rows of Player Pool's five position blocks into one closed group each (the + is on the
+    row under the block), three blank rows below the last player. Nothing is deleted and no player is hidden:
+    every sync works the folds out again from the pool, and leaves open one you opened. A block you fill past
+    its open rows between syncs says how many players are hidden, under it. Prints the plan and stops;
+    `--write` writes it and reads it back; `--undo` takes it off. Template first, then each live sheet."""
+    from dfs import sheet_pool_rows as spr
+
+    cfg = _load_config_or_exit()
+    client = SheetsClient(_gs_config(cfg, sheet_id))
+    tab = cfg.lineups.player_pool_tab
+    try:
+        title, url = client.describe()
+        verb = "Pool rows on" if write else "Dry run (nothing written) on"
+        console.print(f"{verb}: [bold]{escape(title)}[/bold]\n{url}\n")
+        plan = spr.make_plan(client, tab, undo=undo)
+        for line in plan.notes or [plan.line()]:
+            console.print(escape(line))
+        if not plan.changed:
+            console.print("The folds already fit: nothing to change there.")
+        if not write:
+            console.print("\nNothing written. Add --write to do it.")
+            return
+        spr.apply(client, plan)
+        console.print(f"[green]OK[/green] {escape(plan.line())}: written and read back")
+        console.print(f"[green]OK[/green] {escape(spr.write_hidden_cells(client, tab, undo=undo))}")
+    except spr.PoolRowsError as e:
+        console.print(f"[red]{escape(str(e))}[/red]")
+        raise typer.Exit(code=1) from e
+    except SheetsError as e:
+        console.print(f"[red]Sheets error:[/red] {e}")
+        raise typer.Exit(code=1) from e
+
+
+@setup_app.command(
     "reorder-columns",
     short_help="One-time: move PlayerPoolRaw/Player Pool/Lineups into the Phase 3 designed order.",
 )
@@ -2464,6 +2513,7 @@ def sync(
             console.print(f"[green]OK[/green] {added}")
         except SheetsError as e:
             console.print(f"[yellow]Could not check the add-a-player box:[/yellow] {e}")
+        _refold_pool_rows(cfg, live_client or SheetsClient(cfg.google_sheets))
         # The proof row's CalPts record moves with each close; a failure never fails the sync.
         try:
             row = write_proof_row(SheetsClient(cfg.google_sheets), cfg.lineups.player_pool_tab)
@@ -2537,6 +2587,19 @@ def _save_pool_snapshot(
         pool_store.save(season, week, tags, source=source, sheet=sheet, rules=rules)
     except Exception:  # noqa: BLE001 - a bookkeeping copy must never stop a sync or a build
         log.debug("pool snapshot not saved", exc_info=True)
+
+
+def _refold_pool_rows(cfg: Config, client: SheetsClient) -> None:
+    """Player Pool's empty rows folded to the pool as it is now, so a player a sync brought in always shows
+    (`sheet_pool_rows`). Nothing on a sheet where `dfs setup pool-rows` never ran; never fails the sync."""
+    try:
+        from dfs import sheet_pool_rows
+
+        line = sheet_pool_rows.refresh(client, cfg.lineups.player_pool_tab)
+        if line:
+            console.print(f"[green]OK[/green] {escape(line)}")
+    except Exception as e:  # noqa: BLE001 - never fails the sync
+        console.print(f"[yellow]Player Pool's empty rows not folded again: {escape(str(e))}[/yellow]")
 
 
 def _refresh_native_lookups(cfg: Config) -> None:

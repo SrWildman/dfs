@@ -811,6 +811,17 @@ Put vs Price, CashOwn and GppOwn right after CalPts on Player Pool and Lineups, 
 | `--requests` | Also print every request it would send to Google, as JSON. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
+### `dfs setup pool-rows`
+
+Fold the empty rows of Player Pool's five position blocks into one closed group each (the + is on the row under the block), three blank rows below the last player. Nothing is deleted and no player is hidden: every sync works the folds out again from the pool, and leaves open one you opened. A block you fill past its open rows between syncs says how many players are hidden, under it. Prints the plan and stops; `--write` writes it and reads it back; `--undo` takes it off. Template first, then each live sheet.
+
+| Option | What it does |
+|---|---|
+| `--sheet-id STR` | A different sheet instead of config.toml's, e.g. the canonical weekly template (always the template first). |
+| `--write` | Write it. Without this it only prints the plan. |
+| `--undo` | Take the folds off again (print the plan; add --write to do it). |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
 ### `dfs setup add-pool-control`
 
 A3: create (or refresh) Player Pool's own "add a player" row -- a type dropdown (Cash / GPP / Both, default Both) and a live search box (ONE_OF_RANGE validation) against EdgeRaw's Name column, pinned at the top of Player Pool itself, for when typing a name is faster than scrolling EdgeRaw to tick a checkbox (the "Pool picking" filter view, `dfs setup add-filters`, is the third way). Replaces the old separate `Pool Picks` tab (see `sheet_pool_control.py` and CONTRIBUTING.md's A3 changelog entry) -- Sam never wanted a second tab for this. The structural row-insert runs at most once per sheet (idempotent, see `ensure_pool_control_row`); safe to re-run any time, including as part of a future `dfs setup polish`.
