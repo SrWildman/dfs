@@ -183,9 +183,9 @@ def lineups(inp: WeekInputs, tab: list[lineup_state.LineupState] | None, at: str
 
 def _who(name: str) -> str:
     """A player by his last name, linked to his card."""
-    from dfs.week_board import short_name
+    from dfs.week_board import last_name
 
-    return f'<a class="pl" href="#" data-name="{e(name)}">{e(short_name(name))}</a>'
+    return f'<a class="pl" href="#" data-name="{e(name)}">{e(last_name(name))}</a>'
 
 
 def _stack_cell(s: lineup_state.LineupState, positions: dict[str, str]) -> str:
@@ -253,9 +253,9 @@ def lineups_html(inp: WeekInputs, found: Lineups) -> str:
         )
     cash_name = ""
     if found.cash is not None:
-        from dfs.week_board import short_name
+        from dfs.week_board import last_name
 
-        cash_name = found.cash.label or f"your {short_name(found.cash.qb)} lineup"
+        cash_name = found.cash.label or f"your {last_name(found.cash.qb)} lineup"
     how = "Under 5% counts players under 5% projected GPP ownership."
     if cash_name:
         how += f" Also in cash counts players shared with {cash_name}."
@@ -264,9 +264,9 @@ def lineups_html(inp: WeekInputs, found: Lineups) -> str:
     out = title.replace("</h4>", f' <span class="dim">{e(found.source)}, best CalPts first</span></h4>')
     out += table(heads, rows, how=how, cls="gppmine")
     if found.copies:
-        from dfs.week_board import short_name
+        from dfs.week_board import last_name
 
-        where = "; ".join(f"{short_name(qb)} ({text})" for qb, text in found.copies)
+        where = "; ".join(f"{last_name(qb)} ({text})" for qb, text in found.copies)
         out += note(f"Your cash lineups are in GPPs too: {where}.")
     return out
 
@@ -393,9 +393,9 @@ def one_per_game(rows: list[dict] | None) -> list[dict]:
 
 def stack_label(names: list[str]) -> str:
     """`Goff + St. Brown`: a stack's players by last name, the quarterback first."""
-    from dfs.week_board import short_name
+    from dfs.week_board import last_name
 
-    return " + ".join(short_name(n) for n in names if n)
+    return " + ".join(last_name(n) for n in names if n)
 
 
 def builds_html(inp: WeekInputs, stack_pick: str) -> tuple[str, int]:
