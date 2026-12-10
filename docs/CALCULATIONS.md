@@ -2421,7 +2421,8 @@ unless its saved scorecard says Overstated.
 for the closed week. Cash: his points against the build they came from, called the Default when its nine are the week's
 Default cash lineup; "on paper" is his CalPts at lock (`data/contests/edge_at_lock.csv`) against the Default's projection.
 Week 13: "you 101.3, Default 108.7; on paper 133.7 against 138.7". GPP: the lineups, the best score, and the points his
-changes won or lost in all against the nearest saved builds.
+changes won or lost in all against the nearest saved builds; a cash lineup (or the cash build itself) also entered in a GPP is
+left out, told by its score.
 
 ## Consensus lineup and expected copies (`consensus.py`, `sim/dup_calibration.py`; Plan K item 3)
 

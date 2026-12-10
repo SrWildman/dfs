@@ -69,6 +69,7 @@ def test_cash_and_gpp_have_their_own_lines_against_the_builds(tmp_path):
                 _override("cash", 133.0, 140.5),
                 _override("gpp", 150.0, 140.0),
                 _override("gpp", 120.0, 123.7),
+                _override("gpp", 133.0, 160.0),  # his cash lineup again, in a GPP: not a GPP lineup
             ],
         },
         cash_core={"default": {"names": ["Qb Alpha", "Rb One", "Te Fade"], "projection": 138.7}},
