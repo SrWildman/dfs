@@ -1027,11 +1027,11 @@ def test_dropping_the_entries_file_recognises_its_lineups_and_tiers_the_spend(ma
         }
     ]
     tiers = got["tiers"]
-    assert tiers["plan"] == {"A": 30.0, "B": 15.0, "C": 5.0}
+    assert tiers["plan"] == "Weekly Budget $50.00"  # the one plan, no tier dollars of its own
     assert tiers["spent"]["A"] == 26.0  # the $25 single-entry double up and the $1 H2H
     assert tiers["spent"]["C"] == 5.0  # Showdown
     assert tiers["spent"]["B"] + tiers["spent"]["Avoid"] == 18.0  # the GPPs: the $5 pair and the $8
-    assert any("Showdown" in o or "Tier" in o for o in tiers["over"]) or tiers["over"] == []
+    assert "over" not in tiers and sum(tiers["entries"].values()) == len(tiers["contests"])
     assert {c["tier"] for c in tiers["contests"]} <= {"A", "B", "C", "Avoid"}
 
 

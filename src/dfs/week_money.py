@@ -768,6 +768,7 @@ def entry_plan_section(inp: WeekInputs) -> Section:
                 (f'<span class="ok">ok</span> {e(line)}' if ok else f'<span class="bad">{e(line)}</span>')
                 for line, ok in p.checks
             ]
+            + [f'<span class="dim">{e(line)}</span>' for line in p.notes]
         )
     )
     rows = [
@@ -899,6 +900,12 @@ def planned_groups(inp: WeekInputs) -> dict:
         if key in out:
             out[key]["planned"] = value
     return out
+
+
+def contest_dollars(inp: WeekInputs) -> float | None:
+    """The week's planned contest dollars, cash and GPPs together; None before the split has been read."""
+    plan = week_money(inp)
+    return plan.cash + plan.gpp if plan is not None and plan.split else None
 
 
 GROUP_TIP = {

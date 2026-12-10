@@ -1164,25 +1164,21 @@ def _clocks(times: Sequence[datetime]) -> str:
     return " / ".join(out)
 
 
-def entered_tile(ledger: dict | None) -> Tile:
+def entered_tile(ledger: dict | None, planned: float | None = None) -> Tile:
+    """What is entered, against `planned`: the week's contest dollars (`week_money.contest_dollars`), never
+    the saved ledger's own planned figures. None (no plan read yet) shows what is entered alone."""
     groups = (ledger or {}).get("groups") or {}
+    label = "Entered vs planned"
     if not groups:
-        return Tile("entered", "Entered vs planned", "not run yet", "dfs contests plan saves it")
-    planned = sum(float(g.get("planned") or 0) for g in groups.values())
+        return Tile("entered", label, "not run yet", "dfs contests plan saves it")
     if not (ledger or {}).get("recorded"):
-        return Tile(
-            "entered",
-            "Entered vs planned",
-            f"plan ${planned:,.0f}",
-            "nothing entered on file yet",
-        )
+        if planned is None:
+            return Tile("entered", label, "nothing yet", "no plan read yet")
+        return Tile("entered", label, f"plan ${planned:,.0f}", "nothing entered on file yet")
     entered = sum(float(g.get("entered") or 0) for g in groups.values())
-    return Tile(
-        "entered",
-        "Entered vs planned",
-        f"${entered:,.0f} of ${planned:,.0f}",
-        "entered this week against the plan",
-    )
+    if planned is None:
+        return Tile("entered", label, f"${entered:,.0f}", "entered this week; no plan read yet")
+    return Tile("entered", label, f"${entered:,.0f} of ${planned:,.0f}", "entered this week against the plan")
 
 
 def open_tile(st: str, changes: ChangeList | None, answered: set[str], cash_core: dict | None) -> Tile:
@@ -1332,7 +1328,7 @@ def view(  # noqa: ANN001 - WeekInputs
 ) -> LockView:
     """The Lock state's whole picture from the week's inputs (pure: it only reads `inp`, `live_lineups`, the
     Lineups tab the served page just read, and `upload`, its DK Upload tab, None when not read)."""
-    from dfs import week_board
+    from dfs import week_board, week_money
 
     starts = kickoffs(inp.edge)
     st = state(inp.now, starts, week_board.week_closed(inp) or week_over(inp.season, inp.week, inp.now))
@@ -1358,7 +1354,7 @@ def view(  # noqa: ANN001 - WeekInputs
     lineups, lineups_at = tab_lineups(inp, live_lineups)
     tiles = [
         time_tile(st, inp.now, starts, lock_slots(inp.edge, sources)),
-        entered_tile(inp.ledger),
+        entered_tile(inp.ledger, week_money.contest_dollars(inp)),
         open_tile(st, changes, set(answered), inp.cash_core),
         news_tile(inp.edge, sources, inp.now, synced),
         health_tile(checks),

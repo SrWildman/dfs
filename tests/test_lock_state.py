@@ -481,3 +481,17 @@ def test_the_wind_check_lists_open_slots_in_a_windy_outdoor_game_by_game():
     assert ls.health_tile([ls.Check("x", True, "a", "b"), windy]).value == "OK"  # weather, not health
     keys = [c.key for c in ls.checklist(e, [lineup()], None, MORNING)]
     assert keys[-2:] == ["wind", "pair"]
+
+
+# -- entered vs planned ---------------------------------------------------------------------------------
+
+
+def test_the_entered_tile_takes_the_weeks_one_plan_never_the_saved_ledgers():
+    """Expert review, item 9: the saved ledger still holds the old tier split."""
+    groups = {"cash": {"planned": 156.67, "entered": 40.0}, "small_gpp": {"planned": 78.33, "entered": 20.0}}
+    saved = {"groups": groups, "recorded": True}
+    assert ls.entered_tile(saved, 200.0).value == "$60 of $200"
+    assert ls.entered_tile({"groups": groups}, 200.0).value == "plan $200"
+    assert ls.entered_tile(saved).value == "$60"  # no split read yet: no plan, never "$0"
+    assert "$" not in ls.entered_tile({"groups": groups}).value
+    assert ls.entered_tile(None, 200.0).value == "not run yet"
