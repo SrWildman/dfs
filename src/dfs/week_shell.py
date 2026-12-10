@@ -6,8 +6,8 @@ each day, the side column's "This week" checklist, and the More bar.
   `week_today.slate_days`) are reachable on any day; the clock (`lock_state.state`) only picks which one opens
   first (it carries the dot).
 - **The status line** changes by view (Sam, 2026-11-17): Build: Lock · Pool (by position) · Builds · News ·
-  Entered. Lock: Lock · News (changes since the build his lineups came from) · Lineups (finished, marked, at
-  risk) · Swaps open · Entered. Close: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An
+  Entered. Lock: Lock · News (changes since the build his lineups came from) · Lineups (at risk) · Swaps open
+  · Entered. Close: Week net · Cash (x of y) · Scorecards · Next. Grey; amber or green only for an outlier. An
   item that waits on a step says what it waits for: "not run yet" never takes a row.
 - **This week** (the side): the six steps of the week as a checklist, each with its Run button; this is where a
   step that has not run is listed.
