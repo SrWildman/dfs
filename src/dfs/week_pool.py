@@ -100,3 +100,17 @@ def check(pooled: list[dict], edge: list[dict]) -> list[tuple[dict, list[str]]]:
         if why:
             out.append((r, why))
     return out
+
+
+WIDE_AT = 1.0  # a gap under this is a tie
+WIDE_MAX = 4
+
+
+def widest(pooled: list[dict]) -> list[tuple[dict, float]]:
+    """The pooled players whose CalPts sits furthest from TFFB's points (a point or more), widest first."""
+    out = []
+    for r in pooled:
+        cal, proj = num(r.get("CalPts")), num(r.get("ProjPts"))
+        if cal is not None and proj is not None and abs(cal - proj) >= WIDE_AT:
+            out.append((r, cal - proj))
+    return sorted(out, key=lambda x: -abs(x[1]))[:WIDE_MAX]

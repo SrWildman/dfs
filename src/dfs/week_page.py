@@ -1257,7 +1257,7 @@ table.board tr.ph th{position:sticky;top:0;z-index:2;background:var(--bg);paddin
 white-space:nowrap}
 table.board tr.ph th.nm{z-index:3}table.board .posname{font-weight:700;color:var(--ink);font-size:13px}
 table.board .why{color:var(--dim);font-size:13px;min-width:190px}
-table.board tr.fade-row td{background:var(--bad-soft)}td.hot{color:var(--bad);font-weight:600}
+table.board tr.fade-row td{background:var(--bad-soft)}
 .tags{margin-top:2px}
 .chip{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:0 7px;
 margin:2px 3px 0 0;
@@ -1863,9 +1863,25 @@ def render(
         lines = week_shell.status_lines(inp, lv, by_id)
         core_ds = [d for d in ds if d.kind in ("core", "spot")]
         chalk_ds = [d for d in ds if d.kind == "chalk"]
-        # the chalk Play / Fade sit on "Chalk you're not on" once there is a lineup to compare with
+        # before the slate's build day the pool leads Build and the chalk is an early guess (expert review, 4)
+        typed = (
+            sheet.lineups
+            if sheet is not None and sheet.ok and sheet.lineups is not None
+            else (inp.sheet_lineups or {}).get("lineups")
+        )
+        today = week_playbook.day_line(inp, pool, typed, sheet.title if sheet is not None else "")
+        first = week_playbook.first_kickoff(inp)
+        early = today.phase in (week_playbook.POOL, week_playbook.CLOSE) and (
+            first is None or inp.now < first
+        )
+        likes_list = week_likes.data_likes(board, inp.edge or [], pool)
+        mine = week_saturday.your_cash_lineup(inp, typed)
+        # the chalk's Play / Fade sit on its own card once there is one
+        chalk_card = early or built_any
         other_ds = [
-            d for d in ds if d.kind not in ("core", "spot", "stack") and not (built_any and d.kind == "chalk")
+            d
+            for d in ds
+            if d.kind not in ("core", "spot", "stack") and not (chalk_card and d.kind == "chalk")
         ]
         calls = (
             wrap(week_top.decisions_html(other_ds, live, inp.now, rules is not None, by_id), "decisions")
@@ -1873,34 +1889,27 @@ def render(
             else ""
         )
         digest = wrap(week_saturday.digest_html(inp, board, open_=not built_any), "digest")
-        # the one data-likes list, open, right under "Chalk you're not on" (before a build, which has no chalk
-        # card, under the slate and the calls)
-        likes_list = week_likes.data_likes(board, inp.edge or [], pool)
-        likes = wrap(week_top.likes_html(likes_list, board), "likes")
-        saturday = (
-            (
-                wrap(week_saturday.chalk_html(inp, ds=chalk_ds, live=live), "chalk")
-                + likes
-                + wrap(week_top.cash_main_html(inp, core_ds, board, live), "decisions")
-                + calls
-                + digest
-                if built_any
-                else digest + calls + likes  # before a build the slate leads (Sam, 2026-11-17)
-            )
-            + wrap(week_saturday.fades_html(inp, board, open_=False), "fades")
-            + wrap(week_top.pool_panel_html(panel, live, source), "pool")
-        )
+        likes = wrap(week_top.likes_html(likes_list, open_=early), "likes")
+        pool_card = wrap(week_top.pool_panel_html(panel, live, source, early=early), "pool")
+        cash_main = wrap(week_top.cash_main_html(inp, core_ds, board, live, early=early), "decisions")
+        fades = wrap(week_saturday.fades_html(inp, board), "fades")
+        if early:
+            chalk = wrap(week_saturday.early_chalk_html(inp, ds=chalk_ds, live=live, lineup=mine), "chalk")
+            saturday = pool_card + likes + chalk + cash_main + calls + digest + fades
+        elif built_any:
+            chalk = wrap(week_saturday.chalk_html(inp, ds=chalk_ds, live=live, lineup=mine), "chalk")
+            saturday = chalk + cash_main + likes + calls + digest + fades + pool_card
+        else:  # before a build the slate leads (Sam, 2026-11-17)
+            saturday = digest + calls + likes + fades + pool_card
         # the day's one line (expert review, item 2): what is left today, or that's everything
-        typed = (
-            sheet.lineups
-            if sheet is not None and sheet.ok and sheet.lineups is not None
-            else (inp.sheet_lineups or {}).get("lineups")
-        )
-        today = week_playbook.day_line(inp, pool, typed, sheet.title if sheet is not None else "")
         counts = []
         if today.phase in (week_playbook.BUILD, week_playbook.LOCK) and built_any:
-            off = week_saturday.chalk_not_on(inp, week_sunday.cash_lineup(inp, lv)[0]) or []
-            card_id = week_sunday.CHALK_ID if today.phase == week_playbook.LOCK else week_saturday.CHALK_ID
+            lock_day = today.phase == week_playbook.LOCK
+            off = (
+                week_saturday.chalk_not_on(inp, (week_sunday.cash_lineup(inp, lv) if lock_day else mine)[0])
+                or []
+            )
+            card_id = week_sunday.CHALK_ID if lock_day else week_saturday.CHALK_ID
             if off:
                 names = "name" if len(off) == 1 else "names"
                 counts.append((f"{len(off)} chalk {names} you're not on", card_id))

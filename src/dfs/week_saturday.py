@@ -3,12 +3,13 @@
 - **The slate digest** (before a build it leads the day; after one it folds under the cash board): the games
   ranked by total with each team's implied total and the line's move since the opening snapshot, the key
   injuries and the line moves in one list, then the best plays per position (three per position, one number
-  each: the projection; the rest is in the drawer), the pool square on every name.
+  each: CalPts; the rest is in the drawer), the pool square on every name.
 - **Chalk you're not on**: every player projected at 30%+ double-up ownership (CashOwn) who is not in Sam's
-  cash lineup, with his projection, salary and why. The lineup is the Default cash lineup when a run saved
-  one, else the newest round's first cash build, else the cash lineup he entered. Information only.
-- **Fades**: FADE↓ (Model Check's signal, its record in the header) and the plays model's AVOID in cash
-  (Shadow, its own record), one list.
+  cash lineup, in two groups by how often that number was right (`lineup_state.chalk_word`), with the 20-29%
+  names in one line under them. The lineup is the one he marked Cash, else the Default cash lineup, else the
+  newest round's first cash build, else the cash lineup he entered. Before the slate's build day it is the
+  `Early chalk guess`, folded to one line. Information only.
+- **Fades**: FADE↓ (Model Check's signal, with its record), folded to the names.
 - **Someone else** for an open spot (`spot_options`): every slate player who fits the slot (his position;
   RB / WR / TE for FLEX) and the salary (the Default's player's salary plus what the Default leaves), not
   already in the Default, with his difference against the Default's player. The page lists the ones in his
@@ -19,7 +20,7 @@ Pure: everything reads `WeekInputs` and the board.
 
 from __future__ import annotations
 
-from dfs import small_slate, week_plays, week_today
+from dfs import lineup_state, small_slate, week_plays, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import TRUST, builds_of, chip_html, e, num, pct, pn
@@ -79,9 +80,14 @@ def _cash_entry(lineup: dict) -> bool:
     )
 
 
-def your_cash_lineup(inp: WeekInputs) -> tuple[list[str], str]:
-    """(the names, where they came from): the Default cash lineup, else the newest round's first cash build,
+def your_cash_lineup(inp: WeekInputs, typed: list[dict] | None = None) -> tuple[list[str], str]:
+    """(the names, where they came from): every name in the lineups marked Cash among `typed` (the Lineups
+    tab's, `lineup_state`), else the Default cash lineup, else the newest round's first cash build,
     else the cash lineup he entered; ([], "") when there is none."""
+    mine = [x for x in lineup_state.states(typed, inp.edge) if x.mark == "Cash" and x.filled]
+    if mine:
+        names = list(dict.fromkeys(n for x in mine for n in x.names if n))
+        return names, f"your cash lineup{'' if len(mine) == 1 else 's'} ({', '.join(x.label for x in mine)})"
     d = (inp.cash_core or {}).get("default") or {}
     if d.get("names"):
         return list(d["names"]), "the Default cash lineup"
@@ -115,8 +121,9 @@ def chalk_not_on(inp: WeekInputs, names: list[str]) -> list[dict] | None:
 
 CHALK_HOW = (
     "Every player with CashOwn (the double-up field's projected ownership) 30% or more who is not in your cash "
-    "lineup (the Default, else the newest round's first cash build, else the cash lineup you entered) and is "
-    "not OUT or IR. From: EdgeRaw CashOwn / CalPts / Salary / Avail, data/week/inputs/*-cash_core.json."
+    "lineup (the one marked Cash, else the Default, else the newest round's first cash build, else the cash lineup you entered) and is "
+    "not OUT or IR. Play keeps him in every cash build and Fade keeps him out; the cash builds run again after "
+    "either. From: EdgeRaw CashOwn / CalPts / Salary / Avail, data/week/inputs/*-cash_core.json."
 )
 DIGEST_HOW = (
     "Games ranked by the Vegas total, the implied team totals from the spread; injuries are OUT / D / Q among "
@@ -126,9 +133,8 @@ DIGEST_HOW = (
     "From: EdgeRaw Total / Spread / TotMove / Avail / Salary / CalPts."
 )
 FADES_HOW = (
-    "FADE↓ is the signal (its record from Model Check); avoid in cash is the plays model's cash AVOID (Shadow: "
-    "the bottom 30% by Cash % within the position), held back where its label is under review. From: EdgeRaw "
-    "flags, data/week/inputs/*-calls.json."
+    "FADE↓ is the signal, with its record from Model Check. The plays model's own calls are on Model vs "
+    "sources. From: EdgeRaw flags."
 )
 
 
@@ -141,7 +147,7 @@ def chalk_html(
     live: bool = False,
     lineup: tuple[list[str], str] | None = None,
     controls: bool = True,
-    foot: str | None = None,
+    foot: str = "",
     how: str = CHALK_HOW,
     since: str = "since your build",
 ) -> str:
@@ -150,10 +156,7 @@ def chalk_html(
     page's chalk decisions (`week_board.decisions`): a row with one carries its Play / Fade (`cash: Name` on
     Always use / Never use), the same answer the old decisions block gave. `lineup` is (names, where) when the
     caller knows the cash lineup (Sunday: the Lineups tab's cash lineups); `controls=False` leaves out the
-    Play / Fade column (Sunday writes no sheet) and `foot` replaces the footer."""
-    from dfs.week_top import _cash_controls
-
-    by_id = {wb.pid(d.row): d for d in ds or [] if d.kind == "chalk" and d.row}
+    Play / Fade column (Sunday writes no sheet); `foot` goes under the Maybe line."""
     names, where = lineup if lineup is not None else your_cash_lineup(inp)
     rows = chalk_not_on(inp, names)
     line = small_slate.percent(week_plays.slate_cut(inp.edge))
@@ -164,17 +167,63 @@ def chalk_html(
         return card(
             sid, title, f'<p class="empty">Ownership is not published yet ({week_today.own_publishes()}).</p>'
         )
+    maybe = maybe_line(inp, names)
     if not rows:
         return card(
             sid,
             title,
             f'<p class="empty">Every player projected at {line}+ cash ownership is in {e(where)}.</p>',
             sub=f"against {e(where)}",
+            foot=maybe,
         )
+    sub = f"not in {e(where)}"
+    if _main_cut(inp):
+        sub += "; right = he ended up at 30% or more, over the last six scored weeks"
+    return card(
+        sid,
+        title,
+        _chalk_table(inp, rows, prev=prev, ds=ds, live=live, controls=controls, since=since),
+        sub=sub,
+        foot="<br>".join(x for x in (maybe, foot) if x),
+        cls="dec",
+        how=how,
+    )
+
+
+# How often a CashOwn this high really ended up at 30% or more, at lock, over the last six scored weeks (expert
+# review, December 2026); a main slate's record, so a small slate shows none
+CHALK_RECORD = {"chalk": (24, 24), "likely": (15, 24), "maybe": (7, 28)}
+CHALK_GROUP = {"chalk": "Chalk, 45% and up", "likely": "Likely, 30 to 44%", "maybe": "Maybe, 20 to 29%"}
+
+
+def _main_cut(inp: WeekInputs) -> bool:
+    return week_plays.slate_cut(inp.edge) == week_plays.CHALK
+
+
+def _chalk_table(
+    inp: WeekInputs,
+    rows: list[dict],
+    *,
+    prev: dict[str, float] | None = None,
+    ds: list | None = None,
+    live: bool = False,
+    controls: bool = True,
+    since: str = "",
+) -> str:
+    """The chalk, most owned first, under a line for each group with its record."""
+    from dfs.week_top import _cash_controls, own_class
+
+    by_id = {wb.pid(d.row): d for d in ds or [] if d.kind == "chalk" and d.row}
     ranks = wb.game_rank(inp.edge or [])
-    body = []
+    cols = 4 + (prev is not None) + controls
+    body, group = [], ""
     for r in rows:
         own = num(r.get("CashOwn")) or 0
+        if (word := lineup_state.chalk_word(own)) != group and word:
+            group = word
+            right, of = CHALK_RECORD[word]
+            record = f" <span>{right} of {of} were right</span>" if _main_cut(inp) else ""
+            body.append(f'<tr class="grp"><td colspan="{cols}">{CHALK_GROUP[word]}{record}</td></tr>')
         move = ""
         if prev is not None and r.get("Name") in prev:
             d = (own - prev[str(r["Name"])]) * 100
@@ -182,8 +231,8 @@ def chalk_html(
         body.append(
             f'<tr data-id="{e(wb.pid(r))}"><td class="who">{player(r, game_meta(r))}'
             f'<div class="meta">{e(wb.why_facts(r, ranks))}</div></td>'
-            f'<td class="n hm">{_money(r.get("Salary"))}</td><td class=n><b>{_f(r.get("CalPts"))}</b></td>'
-            f'<td class="n"><b>{pct(own)}</b></td>'
+            f'<td class="n hm">{_money(r.get("Salary"))}</td><td class="n">{_f(r.get("CalPts"))}</td>'
+            f'<td class="n{own_class(own)}"><b>{pct(own)}</b></td>'
             + (f'<td class="n">{e(move)}</td>' if prev is not None else "")
             + (
                 f'<td class="acts"><span class="opts">{_cash_controls(by_id.get(wb.pid(r)), live)}</span></td>'
@@ -194,24 +243,75 @@ def chalk_html(
         )
     own_chip = chip_html(*TRUST["plays_own"])
     head = (
-        '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">Proj</th>'
-        f'<th class="n">Cash own {own_chip}</th>'
+        '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">CalPts</th>'
+        f'<th class="n">CashOwn {own_chip}</th>'
         + (f'<th class="n">{e(since)}</th>' if prev is not None else "")
         + ("<th></th>" if controls else "")
         + "</tr>"
     )
-    return card(
-        sid,
-        title,
-        f'<div class="sec-b flush"><table class="t">{head}{"".join(body)}</table></div>',
-        sub=f"{line}+ projected cash ownership, not in {e(where)}",
-        foot=foot
-        if foot is not None
-        else "The double-up field is expected to play them and your lineup does not. Play writes "
-        "<code>cash: Name</code> on Always use, Fade on Never use (cash builds only); then rerun cash.",
-        cls="dec",
-        how=how,
-    )
+    return f'<div class="sec-b flush"><table class="t">{head}{"".join(body)}</table></div>'
+
+
+def maybe_line(inp: WeekInputs, names: list[str]) -> str:
+    """The 20-29% names he is not on, in one line: "Maybe, 20 to 29% (7 of 28 were right): Hockenson 23% · ...";
+    "" with none."""
+    mine = set(names)
+    found = [
+        r
+        for r in inp.edge or []
+        if lineup_state.chalk_word(num(r.get("CashOwn"))) == "maybe"
+        and r.get("Name") not in mine
+        and wb.avail(r) not in ("OUT", "IR")
+    ]
+    if not found:
+        return ""
+    found.sort(key=lambda r: -(num(r.get("CashOwn")) or 0))
+    right, of = CHALK_RECORD["maybe"]
+    record = f" ({right} of {of} were right)" if _main_cut(inp) else ""
+    last = [wb.short_name(str(r.get("Name", ""))) for r in inp.edge or []]
+    shown = " · ".join(f"{e(_label(r, last))} {pct(num(r.get('CashOwn')))}" for r in found[:MAYBE_MAX])
+    more = f" and {len(found) - MAYBE_MAX} more" if len(found) > MAYBE_MAX else ""
+    return f"{CHALK_GROUP['maybe']}{record}: {shown}{more}"
+
+
+def _label(row: dict, last: list[str]) -> str:
+    """His last name, or the whole name when another player on the slate shares it (`last`: every last name)."""
+    name = str(row.get("Name", ""))
+    short = wb.short_name(name)
+    return short if last.count(short) == 1 else name
+
+
+MAYBE_MAX = 8  # names in the Maybe line
+
+
+def early_chalk_html(
+    inp: WeekInputs,
+    *,
+    ds: list | None = None,
+    live: bool = False,
+    lineup: tuple[list[str], str] | None = None,
+) -> str:
+    """The chalk before the slate's build day: one folded line that says it is a guess. Every 20%+ name's number
+    moves until then, and most of the slate's real chalk is not on it yet."""
+    names, where = lineup if lineup is not None else your_cash_lineup(inp)
+    rows = chalk_not_on(inp, names)
+    day = week_today.slate_days(inp.edge).name("lock")
+    early = f"Early: most of {day}'s chalk isn't here yet"
+    title = "Early chalk guess"
+    if rows is None:
+        line, body = f"ownership is not out yet ({week_today.own_publishes()})", ""
+    elif not rows:
+        line, body = early, '<p class="empty">Nobody else is at the chalk line yet.</p>'
+    else:
+        last = [wb.short_name(str(r.get("Name", ""))) for r in inp.edge or []]
+        line = " · ".join(f"{_label(r, last)} {pct(num(r.get('CashOwn')))}" for r in rows[:4])
+        line += f". {early}"
+        body = _chalk_table(inp, rows, ds=ds, live=live)
+    foot = " · ".join(x for x in (f"not in {e(where)}" if where else "", maybe_line(inp, names)) if x)
+    if foot and body:
+        body += f'<div class="sec-f">{foot}</div>'
+    out = fold(CHALK_ID, title, line, body, how=CHALK_HOW if body else "")
+    return out.replace('class="card sec"', 'class="card sec dec"', 1)  # `.dec`: the Play / Fade handlers
 
 
 # -- the slate digest ---------------------------------------------------------------------------------------
@@ -313,7 +413,7 @@ def digest_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
         "<div><h3>Injuries and line moves</h3>"
         + (f'<ul class="dl">{"".join(news)}</ul>' if news else '<p class="meta">Nothing flagged.</p>')
         + f'</div></div><div class="sec-h" style="padding-top:4px"><h2>Best plays</h2>'
-        f'<p class="sub">three per position, the projection; the rest is in the drawer</p>'
+        f'<p class="sub">three per position, with CalPts; the rest is in the drawer</p>'
         f'<span class="end">{proj_chip}</span></div>{pending}<div class="best">{best_html}</div>'
     )
     top = games[0]
@@ -333,66 +433,25 @@ def digest_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
 # -- fades ----------------------------------------------------------------------------------------------------
 
 
-def _live_rate(inp: WeekInputs) -> str:
-    """ "28% live" from the plays model's own record of its cash AVOID calls, or "no live record yet"."""
-    record = getattr(inp, "calls_record", None) or {}
-    live = ((record.get("live") or {}).get("cash") or {}).get("AVOID")
-    if not live or not live[1]:
-        return "no live record yet"
-    return f"{live[0] / live[1] * 100:.0f}% live"
-
-
-def fades_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
-    """FADE↓ (the signal, with its record) and the plays model's AVOID in cash (Shadow, held back where
-    `plays.held_back` says), one row per player."""
-    from dfs import plays, week_views
-
-    fade_rows = [r for pos in POSITIONS for r in board.by_pos.get(pos, []) if r.fade]
-    avoid = [
-        c for c in week_views.calls_of(inp) if c.get("cash") == "AVOID" and not week_views.held(c, "cash")
-    ]
-    avoid.sort(key=lambda c: POSITIONS.index(c["position"]) if c.get("position") in POSITIONS else 9)
-    by_name = {(str(r.get("Name")), str(r.get("Team", ""))): r for r in inp.edge or []}
-    rows, avoid_rows = [], []
-    for r in fade_rows:
-        rows.append(
-            f'<tr data-id="{e(r.id)}"><td class="who">{player(r.row, game_meta(r.row))}'
-            f'<div class="meta">{e(r.why)}</div></td><td><span class="tag">FADE↓</span></td>'
-            f"<td class=n>{_money(r.row.get('Salary'))}</td><td class=n>{r.calpts:.1f}</td></tr>"
-        )
-    for c in avoid:
-        row = by_name.get((str(c["name"]), str(c.get("team", ""))))
-        if row is None:
-            continue
-        avoid_rows.append(
-            f'<tr data-id="{e(wb.pid(row))}"><td class="who">{player(row, game_meta(row))}'
-            f'<div class="meta">{e(c.get("cash_reason") or c.get("reason") or "")}</div></td>'
-            f'<td><span class="tag">avoid in cash</span></td>'
-            f"<td class=n>{_money(row.get('Salary'))}</td><td class=n>{_f(row.get('CalPts'))}</td></tr>"
-        )
-    fade_rec = week_plays.record_line(wb.FADE, inp.signal_table, inp.scored_weeks)
-    avoid_rec = week_views._record_line("AVOID", "cash", getattr(inp, "calls_record", None))
-    foot = f"{e(fade_rec)}. Avoid in cash (the plays model, Shadow): {e(avoid_rec)}"
-    if any(week_views.held(c, "cash") for c in week_views.calls_of(inp) if c.get("cash") == "AVOID"):
-        foot += f". Some avoid calls are held back ({e(plays.HOLD_TEXT)})"
-    head = '<tr><th>Player</th><th>Call</th><th class="n">Salary</th><th class="n">Proj</th></tr>'
-
-    def table_of(trs: list[str]) -> str:
-        return f'<div class="sec-b flush"><table class="t">{head}{"".join(trs)}</table></div>'
-
-    body = table_of(rows) if rows else ""
-    if avoid_rows:
-        n = len(avoid_rows)
-        body += (
-            f'<details class="avoid"><summary>{n} avoid-in-cash call{"s" if n != 1 else ""} (Shadow, '
-            f"{e(_live_rate(inp))})</summary>{table_of(avoid_rows)}</details>"
-        )
-    if not body:
-        body = '<p class="empty">No fades this week.</p>'
-    line = f"{len(fade_rows)} FADE↓, {len(avoid)} avoid in cash"
-    if open_:
-        return card(FADES_ID, "Fades", body, sub=e(line), foot=foot, how=FADES_HOW)
-    return fold(FADES_ID, "Fades", line, body + f'<div class="sec-f">{foot}</div>', how=FADES_HOW)
+def fades_html(inp: WeekInputs, board: wb.Board) -> str:
+    """FADE↓ (the signal, with its record), folded to one line; "" with none. The plays model's own calls are
+    on the Model view."""
+    found = [r for pos in POSITIONS for r in board.by_pos.get(pos, []) if r.fade]
+    if not found:
+        return ""
+    rows = "".join(
+        f'<tr data-id="{e(r.id)}"><td class="who">{player(r.row, game_meta(r.row))}'
+        f'<div class="meta">{e(r.why)}</div></td>'
+        f'<td class="n hm">{_money(r.row.get("Salary"))}</td><td class=n>{r.calpts:.1f}</td></tr>'
+        for r in found
+    )
+    head = '<tr><th>Player</th><th class="n hm">Salary</th><th class="n">CalPts</th></tr>'
+    rec = week_plays.record_line(wb.FADE, inp.signal_table, inp.scored_weeks)
+    line = ", ".join(wb.short_name(r.name) for r in found[:4]) + (
+        f" and {len(found) - 4} more" if len(found) > 4 else ""
+    )
+    body = f'<div class="sec-b flush"><table class="t">{head}{rows}</table></div><div class="sec-f">{e(rec)}</div>'
+    return fold(FADES_ID, "Fades", line, body, how=FADES_HOW)
 
 
 # -- someone else, for an open spot ---------------------------------------------------------------------------

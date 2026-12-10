@@ -311,6 +311,7 @@ class PoolPanel:
     salaries: dict[str, week_pool.Salary] = field(default_factory=dict)  # the Board's Pool summary
     stacks: list[week_pool.Stack] = field(default_factory=list)  # the Board's Your stacks
     check: list[tuple[dict, list[str]]] = field(default_factory=list)  # the Board's Pool check
+    wide: list[tuple[dict, float]] = field(default_factory=list)  # the widest CalPts gaps from TFFB
 
 
 def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
@@ -343,6 +344,7 @@ def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
         salaries=week_pool.salaries(pooled),
         stacks=week_pool.stacks(pooled),
         check=week_pool.check(pooled, inp.edge or []),
+        wide=week_pool.widest([r for r in pooled if r not in out]),
     )
 
 
