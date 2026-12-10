@@ -44,13 +44,26 @@ def test_nobody_pooled_faded_or_unhealthy_is_on_it(tmp_path):
     assert all(like.id for like in likes)
 
 
-def test_at_most_three_a_position_and_the_strongest_first(tmp_path):
+def test_at_most_three_a_position_the_most_owned_first_and_defenses_last(tmp_path):
     likes, _ = _likes(tmp_path)
     for pos in ("QB", "RB", "WR", "TE", "DST"):
-        at = [like for like in likes if like.pos == pos]
-        assert len(at) <= week_likes.PER_POSITION
-        assert [len(x.reasons) for x in at] == sorted((len(x.reasons) for x in at), reverse=True)
+        assert sum(1 for like in likes if like.pos == pos) <= week_likes.PER_POSITION
     assert len(likes) <= week_likes.MAX_ROWS
+    owned = [like.own or 0 for like in likes if like.pos != "DST"]
+    assert owned == sorted(owned, reverse=True)
+    spots = [like.pos == "DST" for like in likes]
+    assert spots == sorted(spots)  # every defense after every player
+
+
+def test_under_eight_points_is_off_the_list_unless_he_is_a_defense(tmp_path):
+    rows = [*_rows(), row("Qb Backup", "QB", "NE", "NYJ", 4000, 7.9, **{"vs Price": "6.0"})]
+    rows += [row("Cheap D", "DST", "NE", "NYJ", 2400, 6.0, **{"vs Price": "2.0"})]
+    inp = inputs(tmp_path, rows, WED)
+    likes = week_likes.data_likes(week_board.board(inp), inp.edge, {})
+    names = [like.name for like in likes]
+    assert "Qb Backup" not in names and "Qb Cheap" in names
+    assert "Cheap D" in names
+    assert all(like.calpts >= week_likes.MIN_CALPTS for like in likes if like.pos != "DST")
 
 
 def test_the_sheet_gets_the_same_list_as_two_id_lists(tmp_path):
@@ -62,19 +75,21 @@ def test_the_sheet_gets_the_same_list_as_two_id_lists(tmp_path):
     assert all(next(x for x in likes if x.id == i).kind == "GPP" for i in gpp)
 
 
-def test_the_page_section_is_open_with_three_one_click_adds_a_row(tmp_path):
-    likes, b = _likes(tmp_path)
-    html = week_top.likes_html(likes, b)
-    assert '<details class="dfold" open>' in html and "The data likes, not in your pool" in html
-    for like in likes:
-        assert html.count(f'class="addpool" data-id="{like.id}"') == 3
-    assert "weak at TE" in html and "Qb Cheap" in html
+def test_the_section_is_open_before_the_build_day_and_folded_to_its_count_on_it(tmp_path):
+    likes, _ = _likes(tmp_path)
+    html = week_top.likes_html(likes)
+    assert "<details" not in html and "The data likes, not in your pool" in html
+    assert "addpool" not in html  # the square beside the name adds him
+    assert "no better than your own picks so far" in html and "Qb Cheap" in html
+    assert "42%" not in html
+    folded = week_top.likes_html(likes, open_=False)
+    assert '<details class="dfold">' in folded and f"{len(likes)} not in your pool" in folded
+    assert '<td class="n up">+4.2</td>' in html  # vs Price: green above 0
 
 
-def test_an_empty_list_says_so(tmp_path):
-    _, b = _likes(tmp_path)
-    html = week_top.likes_html([], b)
-    assert "already in your pool" in html and "addpool" not in html
+def test_an_empty_list_says_so():
+    html = week_top.likes_html([])
+    assert "already in your pool" in html
 
 
 def test_the_sync_writes_the_same_ids_the_page_lists(tmp_path, monkeypatch):

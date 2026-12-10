@@ -1905,14 +1905,16 @@ def render(
         counts = []
         if today.phase in (week_playbook.BUILD, week_playbook.LOCK) and built_any:
             lock_day = today.phase == week_playbook.LOCK
-            off = (
-                week_saturday.chalk_not_on(inp, (week_sunday.cash_lineup(inp, lv) if lock_day else mine)[0])
-                or []
-            )
-            card_id = week_sunday.CHALK_ID if lock_day else week_saturday.CHALK_ID
+            cash = [names for _, names in week_sunday.cash_lineups(inp, lv)] if lock_day else [mine[0]]
+            in_all = set(cash[0]).intersection(*cash[1:]) if cash else set()
+            off = week_saturday.chalk_not_on(inp, list(in_all)) or []
             if off:
-                names = "name" if len(off) == 1 else "names"
-                counts.append((f"{len(off)} chalk {names} you're not on", card_id))
+                words = f"{len(off)} chalk name{'' if len(off) == 1 else 's'}"
+                if lock_day:
+                    lack = "your cash lineups lack" if len(cash) > 1 else "your cash lineup lacks"
+                    counts.append((f"{words} {lack}", week_sunday.CHALK_ID))
+                else:
+                    counts.append((f"{words} you're not on", week_saturday.CHALK_ID))
         if likes_list and today.phase in (week_playbook.POOL, week_playbook.BUILD):
             counts.append((f"the data likes {len(likes_list)}", "likes"))
         day_html = week_playbook.html(today, counts)

@@ -105,8 +105,8 @@ FOLD_PLACES = {
     "bankroll": "money",
     "consensus": "gameday",
     "changes": "gameday",
-    "inactives": "lock gameday",
-    "sunday": "lock gameday",
+    "inactives": "gameday",
+    "sunday": "gameday",
     "cash": "build builds",
     "gpp": "build builds",
     "field-review": "close lastweek",
@@ -946,31 +946,6 @@ def _none_row(r) -> str:  # noqa: ANN001
 def _what_line(r) -> str:  # noqa: ANN001
     rest = r.what[len(r.name) :] if r.what.startswith(r.name) else ""
     return (pn(r.name, r.team, r.player_id) + e(rest)) if rest or r.what == r.name else e(r.what)
-
-
-def _late_rows(late) -> str:  # noqa: ANN001
-    if not late:
-        return '<p class="dim">No player in your lineups plays after the first kickoff, or every game has started.</p>'
-    rows = []
-    for lu in late:
-        items = "".join(
-            f"<tr><td>{pn(i.name)} <span class=dim>{e(i.slot)} · {e(i.kickoff_text)}"
-            + (f" · ${i.salary:,}" if i.salary else "")
-            + "</span></td><td>"
-            + (
-                f"could swap to {pn(i.alt.name, i.alt.team)} <span class=up>{e(_signed(i.gain))}</span> "
-                f"{e(('+' if i.alt.salary - (i.salary or 0) >= 0 else '−') + f'${abs(i.alt.salary - (i.salary or 0)):,}')}"
-                if i.alt is not None
-                else '<span class="dim">-</span>'
-            )
-            + "</td></tr>"
-            for i in lu.items
-        )
-        contests = f"{lu.contests} contest{'s' if lu.contests != 1 else ''}" if lu.contests else lu.kind
-        rows.append(
-            f'<tr class="lw-head"><th colspan=2>{e(lu.label)} <span class=dim>{e(contests)}</span></th></tr>{items}'
-        )
-    return '<div class="scroll"><table class="late">' + "".join(rows) + "</table></div>"
 
 
 def compare_spec() -> list[dict]:
