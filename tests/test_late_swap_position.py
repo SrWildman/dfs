@@ -146,3 +146,55 @@ def test_amplified_lines_keep_their_means_and_scale_their_swings():
         1.5 * top.std()
     )
     assert out.cash_line.mean() == pytest.approx((top - 50).mean()) and out.source.endswith("(swings x1.5)")
+
+
+# -- the line that pays (expert review G8) -------------------------------------------------------------------
+
+
+def contest_log():
+    import pandas as pd
+
+    rows = [
+        ("c1", 2026, "NFL $10 Hundo [Single Entry]", "SE GPP", 0.22),
+        ("c2", 2026, "NFL $10K Daily Dollar [Single Entry]", "SE GPP", 0.27),
+        ("c3", 2026, "NFL $6K Pylon [Single Entry]", "SE GPP", 0.26),
+        ("c3", 2026, "NFL $6K Pylon [Single Entry]", "SE GPP", 0.26),  # a second entry in it
+        ("c4", 2026, "NFL GIANT $10 Double Up [Single Entry]", "Double Up", 0.435),
+        ("c5", 2025, "NFL $10 Hundo [Single Entry]", "SE GPP", 0.10),
+    ]
+    return pd.DataFrame(rows, columns=["contest_key", "season", "series", "format", "payout_ratio"])
+
+
+def test_the_share_that_pays_is_the_lineups_own_contests_then_his_gpps_then_the_usual():
+    log = contest_log()
+    assert lp.paid_share(["NFL $10 Hundo [Single Entry]"], log, 2026) == pytest.approx(0.22)
+    both = ["NFL $10 Hundo [Single Entry]", "NFL $10K Daily Dollar [Single Entry]"]
+    assert lp.paid_share(both, log, 2026) == pytest.approx(0.245)
+    assert lp.paid_share(["A new one"], log, 2026) == pytest.approx(0.26)  # the middle of his three
+    assert lp.paid_share([], None, 2026) == lp.TYPICAL_PAID == 0.22
+
+
+def test_a_cash_lineup_is_read_against_the_cash_line():
+    live = FakeLive([140.0, 150.0, 160.0, 130.0], [200.0] * 4)
+    live.cash_line, live.source = np.full(4, 155.0), "field: projected + live scores (ESPN)"
+    p = lp.paid_standing(live, [], "cash")
+    assert (p.gap, p.p, p.exact) == (-10.0, 0.25, False)
+    assert lp.paid_text(p) == "about 10 pts behind the cash line (25% to get there)"
+    live.source = "field: real (GIANT $10 Double Up)"
+    assert lp.paid_text(lp.paid_standing(live, [], "cash")).startswith("10 pts behind the cash line")
+
+
+def test_a_gpp_lineup_is_read_against_the_share_that_pays_not_the_top_one_percent():
+    live = FakeLive(np.full(100, 158.0), np.full(100, 200.0))
+    live.source = "field: projected + live scores (ESPN)"
+    p = lp.paid_standing(live, [], "gpp", 0.22)  # the top 22% is 47.7 under the top 1% (measured offsets)
+    assert p.gap == pytest.approx(158.0 - (200.0 - 47.7), abs=0.1) and not p.exact
+    assert lp.paid_text(p) == "about 6 pts ahead of the top 22% that pay (over 99% to stay there)"
+    assert lp.line_at(live, 0.10)[0][0] == pytest.approx(200 - (63.2 - 31.9))
+    # a real field's own places, between its 20% and 30% rungs
+    live.ladder_fractions = (0.10, 0.20, 0.30)
+    live.ladder = np.array([[180.0] * 100, [170.0] * 100, [160.0] * 100])
+    p = lp.paid_standing(live, [], "gpp", 0.22)
+    assert p.gap == pytest.approx(158.0 - 168.0) and p.exact
+    assert lp.paid_text(p) == "10 pts behind the top 22% that pay (under 1% to get there)"
+    assert lp.paid_text(lp.PaidStanding(0.2, 0.52, "the cash line", False)).startswith("about level with")

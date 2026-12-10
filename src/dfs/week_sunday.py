@@ -29,7 +29,7 @@ from dfs import inactives, lineup_state, small_slate, week_plays, week_saturday,
 from dfs import lock_state as ls
 from dfs import week_board as wb
 from dfs.player_join import normalize_name
-from dfs.week_inputs import WeekInputs
+from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import num, pct
 from dfs.week_style import card, e, fold
 
@@ -468,10 +468,75 @@ def late_line(lv: ls.LockView | None) -> str:
     )
 
 
-def late_html(lv: ls.LockView | None) -> str:
-    from dfs import week_views as wv
+SAME_LINEUP = 7  # of the nine names: a lineup a late-swap run saw, up to two swaps ago
 
-    body = wv._late_rows(lv.late if lv is not None else [])
+
+def standings(inp: WeekInputs, lv: ls.LockView) -> dict[str, str]:
+    """{lineup label: where it stands on the line that pays}, from this week's last late-swap run
+    (`late_swap_store`, `late_swap_position.paid_text`). The run's lineup is matched by its names: after the
+    first kickoff the lineups are the recorded entries, whose labels are not the Lineups tab's numbers."""
+    run = [r for r in (inp.late_swap or {}).get("lineups") or [] if r.get("paid")]
+    out = {}
+    for src in ls.unique_labels(lv.sources):
+        mine = {normalize_name(n) for n in src.names if str(n).strip()}
+        shared = [(len(mine & {normalize_name(n) for n in r.get("names") or []}), r) for r in run]
+        n, best = max(shared, key=lambda x: (x[0], x[1].get("goal") == src.kind), default=(0, None))
+        if best is not None and n >= SAME_LINEUP:
+            since = "" if n >= len(mine) else ", before you changed it"
+            out[src.label] = f"{best['paid']}{since}"
+    return out
+
+
+def standing_note(inp: WeekInputs, lv: ls.LockView | None, stands: dict[str, str]) -> str:
+    """When the standings were read, or what is missing for them (nothing before the first kickoff)."""
+    starts = ls.kickoffs(inp.edge)
+    if lv is None or not lv.late or not starts or inp.now < starts[0]:
+        return ""
+    if stands:
+        at = ls.when(parse_time((inp.late_swap or {}).get("saved_at")))
+        return f'<p class="meta">Against the line that pays, at your last late swap ({e(at)} ET).</p>'
+    return (
+        '<p class="meta">Where each lineup stands against the line that pays: run late swap while the games '
+        "are on (it reads the live scores).</p>"
+    )
+
+
+def _late_rows(lv: ls.LockView | None, stands: dict[str, str]) -> str:
+    from dfs.week_page import pn
+
+    if lv is None or not lv.late:
+        return (
+            '<p class="dim">No player in your lineups plays after the first kickoff, or every game has '
+            "started.</p>"
+        )
+    rows = []
+    for lu in lv.late:
+        contests = f"{lu.contests} contest{'s' if lu.contests != 1 else ''}" if lu.contests else lu.kind
+        stand = stands.get(lu.label, "")
+        rows.append(
+            f'<tr class="lw-head"><th colspan=2>{e(lu.label)} <span class=dim>{e(contests)}</span>'
+            + (f'<div class="stand">{e(stand[:1].upper() + stand[1:])}</div>' if stand else "")
+            + "</th></tr>"
+        )
+        for i in lu.items:
+            swap = '<span class="dim">-</span>'
+            if i.alt is not None:
+                more = i.alt.salary - (i.salary or 0)
+                swap = (
+                    f"could swap to {pn(i.alt.name, i.alt.team)} <span class=up>{e(f'{i.gain:+.1f} pts')}</span> "
+                    f"{'+' if more >= 0 else '−'}${abs(more):,}"
+                )
+            money = f" · ${i.salary:,}" if i.salary else ""
+            rows.append(
+                f"<tr><td>{pn(i.name)} <span class=dim>{e(i.slot)} · {e(i.kickoff_text)}{money}</span></td>"
+                f"<td>{swap}</td></tr>"
+            )
+    return '<div class="scroll"><table class="late">' + "".join(rows) + "</table></div>"
+
+
+def late_html(inp: WeekInputs, lv: ls.LockView | None) -> str:
+    stands = standings(inp, lv) if lv is not None else {}
+    body = standing_note(inp, lv, stands) + _late_rows(lv, stands)
     return fold(
         LATE_ID,
         "Late window",
@@ -479,7 +544,11 @@ def late_html(lv: ls.LockView | None) -> str:
         f'<div class="sec-b">{body}</div>',
         how="Your players whose games start after the first kickoff, by lineup, with the best pivot still "
         "open for each (same slot, salary he frees plus what the lineup leaves; the most CalPts, and in a GPP "
-        "lineup the lower GppOwn on a tie). From: EdgeRaw GameStart / Salary / CalPts.",
+        "lineup the lower GppOwn on a tie). Where a lineup stands is the last late swap's: its middle "
+        "simulated finish against the cash line, or in a GPP against the share its contests pay (their own "
+        "past payouts, else your GPPs this season, about 22%), and the chance it gets there. About = no "
+        "export of the real field, so the line is estimated from the live scores and projected ownership. "
+        "From: EdgeRaw GameStart / Salary / CalPts, late_swap.json.",
     )
 
 
@@ -490,7 +559,7 @@ def sunday_html(inp: WeekInputs, lv: ls.LockView | None, live: bool) -> str:
         + chalk_html(inp, lv)
         + changed_html(inp, lv, live)
         + checks_html(lv)
-        + late_html(lv)
+        + late_html(inp, lv)
     )
 
 
@@ -502,6 +571,7 @@ padding:8px 16px;border-top:1px solid var(--line)}
 .lr .lb{font-weight:600}.lr .r{text-align:right;font-variant-numeric:tabular-nums}
 .lr .ok9{color:var(--ink-2)}.lr .todo{color:var(--warn);font-weight:600}
 .lr .fl{display:inline-block;margin:2px 12px 0 0;font-size:13px}
+.stand{font-weight:400;color:var(--ink);font-size:13px;padding:1px 0 4px}
 .tag.cashk{background:var(--accent-soft);color:var(--cash)}.tag.gppk{background:var(--gpp-soft);color:var(--gpp)}
 .yes{color:var(--good);font-weight:600}.no{color:var(--ink-3)}
 .chgs{display:flex;flex-direction:column}

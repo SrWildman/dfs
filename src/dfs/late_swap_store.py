@@ -71,6 +71,7 @@ class LineupResult:
     best: BestChange | None  # None: nothing beats the lineup
     position: str = ""  # a GPP lineup's place on the top-1% line, in words (`late_swap_position`)
     options: tuple[Option, ...] = ()  # up to `OPTIONS` improving changes, best first (the run log only)
+    paid: str = ""  # where it stands on the line that pays, in words (`late_swap_position.paid_text`)
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,12 @@ def best_change(suggestions: LineupSuggestions, goal: str) -> BestChange | None:
 
 
 def summarize(
-    number: int, goal: str, names: list[str], suggestions: LineupSuggestions, position: str = ""
+    number: int,
+    goal: str,
+    names: list[str],
+    suggestions: LineupSuggestions,
+    position: str = "",
+    paid: str = "",
 ) -> LineupResult:
     """One lineup's result from its search."""
     return LineupResult(
@@ -177,6 +183,7 @@ def summarize(
         best=best_change(suggestions, goal),
         position=position,
         options=options(suggestions, goal),
+        paid=paid,
     )
 
 
@@ -208,6 +215,7 @@ def to_json(saved: Saved) -> dict:
                 "names": list(r.names),
                 "open_slots": list(r.open_slots),
                 "position": r.position,
+                "paid": r.paid,
                 "best": None
                 if r.best is None
                 else {
@@ -262,6 +270,7 @@ def from_json(data: dict) -> Saved:
                     overlap=str(best.get("overlap") or ""),
                 ),
                 position=str(item.get("position") or ""),
+                paid=str(item.get("paid") or ""),
                 options=tuple(
                     Option(
                         tuple(o.get("out") or ()),

@@ -56,7 +56,7 @@ from dfs.doctor import failures as doctor_failures
 from dfs.doctor import run_doctor
 from dfs.kickoff import KICKOFF_TIMEZONE, games_state
 from dfs.late_swap import lineup_slot_status
-from dfs.late_swap_position import lineup_position, position_text
+from dfs.late_swap_position import lineup_position, paid_standing, paid_text, position_text
 from dfs.late_swap_report import format_suggestions
 from dfs.late_swap_search import (
     METRICS,
@@ -3978,6 +3978,48 @@ def _live_lines(files: list, specs: dict, edge: pd.DataFrame, now: datetime):
     return live
 
 
+class _PaidShares:
+    """The share of the field paid in the GPPs a lineup is in (`late_swap_position.paid_share`): its contests
+    from the week's entered record, their payouts from the contest log; both read once, when first asked."""
+
+    def __init__(self, now: datetime):
+        self.now, self.log, self.entered, self.read = now, None, [], False
+
+    def of(self, names: list[str]) -> float:
+        from dfs import late_swap_position as lsp
+        from dfs.nfl_calendar import current_season
+        from dfs.player_join import normalize_name
+
+        if not self.read:
+            self.read = True
+            self._load()
+        mine = {normalize_name(n) for n in names if n}
+        best = max(
+            self.entered,
+            key=lambda lu: len(mine & {normalize_name(n) for n in lu.names}),
+            default=None,
+        )
+        # the lineup as entered, up to two late swaps ago
+        if best is None or len(mine & {normalize_name(n) for n in best.names}) < 7:
+            contests = []
+        else:
+            contests = [c.name for c in best.contests if c.format in lsp.GPP_FORMATS]
+        return lsp.paid_share(contests, self.log, current_season(self.now.date()))
+
+    def _load(self) -> None:
+        from dfs import entered
+        from dfs.contests import history
+        from dfs.nfl_calendar import current_season, current_week
+        from dfs.paths import CONTESTS_DIR
+
+        try:
+            self.log = history.typed(history.read_log(CONTESTS_DIR / "contest_log.csv"))
+        except (OSError, ValueError, KeyError, history.HistoryError):
+            pass
+        record = entered.load(current_season(self.now.date()), current_week(self.now.date()))
+        self.entered = list(record.lineups) if record is not None else []
+
+
 def _run_late_swap(
     cfg: Config,
     *,
@@ -4083,6 +4125,7 @@ def _run_late_swap(
     built_lineups: list[tuple[list[str], str]] = []  # (names, goal by marker)
     unmarked: set[int] = set()  # positions in `built_lineups` with no Cash / GPP marker
     swap_results: list[late_swap_store.LineupResult] = []  # what the Week page shows afterwards
+    paid_shares = _PaidShares(now)
     for lineup_number, (start, _end) in enumerate(LINEUPS_NAME_BLOCKS, start=1):
         # Each block IS the 9 roster rows now (ROSTER_SLOTS order) --
         # the salary-total row directly below it is no longer part of the
@@ -4187,6 +4230,15 @@ def _run_late_swap(
                 position = lineup_position(live_now, lineup_specs)
             except KeyError:  # a player the draws do not hold: no position, the swaps still stand
                 position = None
+        paid = ""
+        if scored and live_now is not None and lineup_specs is not None:
+            try:
+                share = paid_shares.of(names) if lineup_goal == "gpp" else 0.0
+                paid = paid_text(paid_standing(live_now, lineup_specs, lineup_goal, share))
+            except KeyError:
+                paid = ""
+        if paid:
+            console.print(f"Lineup {lineup_number}: {paid}.", highlight=False)
         for line in format_suggestions(
             suggestions, metric=metric, goal=lineup_goal if scored else None, position=position
         ):
@@ -4199,6 +4251,7 @@ def _run_late_swap(
                 names,
                 suggestions,
                 position_text(position) if position is not None else "",
+                paid,
             )
         )
 

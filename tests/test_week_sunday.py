@@ -303,3 +303,39 @@ def test_a_late_swap_from_another_week_is_not_this_weeks(tmp_path):
     assert week_inputs.gather(2026, 14, now, d).late_swap is None
     saved.write_text(json.dumps({"saved_at": "2026-12-13T20:44:42+00:00", "lineups": []}))
     assert week_inputs.gather(2026, 14, now, d).late_swap is not None
+
+
+def test_the_late_window_says_where_each_lineup_stands_against_the_line_that_pays(tmp_path):
+    """Expert review G8: the top 1% is not the line that pays a small GPP or a double up."""
+    at = datetime(2026, 12, 6, 19, 30, tzinfo=UTC)  # 2:30 pm ET, the early games on
+    inp, lv = _week13(tmp_path, now=at)
+    assert {"L2", "L7"} <= {lu.label for lu in lv.late}
+    out = html.unescape(week_sunday.late_html(inp, lv))
+    assert "run late swap while the games are on" in out and 'class="stand"' not in out
+    names = {s.label: list(s.names) for s in lv.sources}
+    swapped = ["Somebody Else", *names["L7"][1:]]
+    run = {
+        "saved_at": "2026-12-06T19:20:00+00:00",
+        "lineups": [
+            {"number": 2, "goal": "cash", "names": names["L2"], "paid": "about 4 pts behind the cash line"},
+            {"number": 7, "goal": "gpp", "names": swapped, "paid": "about level with the top 22% that pay"},
+            {"number": 6, "goal": "gpp", "names": names["L6"]},  # an older run's, with no standing
+        ],
+    }
+    inp = replace(inp, late_swap=run)
+    stands = week_sunday.standings(inp, lv)
+    assert stands == {
+        "L2": "about 4 pts behind the cash line",
+        "L7": "about level with the top 22% that pay, before you changed it",
+    }
+    out = html.unescape(week_sunday.late_html(inp, lv))
+    assert "About 4 pts behind the cash line" in out and "Sun 2:20 pm ET" in out
+    # before the first kickoff there is nothing to stand on
+    inp, lv = _week13(tmp_path)
+    assert "line that pays:" not in week_sunday.late_html(inp, lv)
+
+
+def test_no_sunday_note_says_gpp_swaps_rank_by_leverage():
+    """They rank by CalPts (a tie to the lower GppOwn)."""
+    for text in (week_sunday.LOCK_HOW, week_sunday.late_html(_inp_stub(), None)):
+        assert "leverage" not in text.lower() and "CalPts" in text
