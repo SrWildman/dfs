@@ -203,7 +203,7 @@ def test_open_folds_show_more_and_scroll_survive_a_refresh_and_a_reload(page):
     page.wait_for_timeout(300)
     y = page.evaluate("document.querySelector('#pagecol').scrollTop")
     assert y > 0
-    page.evaluate("window.dfsLive.refresh()")
+    page.evaluate("window.dfsLive.refreshNow()")
     page.wait_for_timeout(800)
     assert page.evaluate("document.querySelector('#consensus details').open")
     assert (
@@ -524,8 +524,9 @@ def test_a_slow_refresh_never_puts_an_old_pool_value_back_and_an_add_merges_with
     pid, name = "id-Qb Alpha", "Qb Alpha"
     assert served.pool(name) == ""
     page.evaluate(f"window.dfsPool.request([{{id: {pid!r}, value: 'GPP'}}])")
-    # GPP is read back; the refresh that write asked for is held (its render read the sheet as GPP)
+    # GPP is read back; a refresh asked for then is held (its render read the sheet as GPP)
     until(page, f"!window.dfsPool.saving({pid!r}) && window.dfsPool.get({pid!r}) === 'GPP'")
+    page.evaluate("void window.dfsLive.refreshNow()")
     until(page, "window.dfsLive.refreshing()")
     shown = f"document.querySelector('#board .seg[data-id=\"{pid}\"] button.on').dataset.v"
     # The click and what it shows at once are read in ONE evaluate: the write is a local request that can
@@ -543,7 +544,7 @@ def test_a_slow_refresh_never_puts_an_old_pool_value_back_and_an_add_merges_with
     gate.set()  # the stale render (GPP) lands now, after the Both read-back
     read_back(page, pid, "Both")
     assert page.evaluate(shown) == "Both"
-    page.evaluate("window.dfsLive.refresh()")
+    page.evaluate("window.dfsLive.refreshNow()")
     until(page, "!window.dfsLive.refreshing()")
     assert page.evaluate(f"window.dfsPool.get({pid!r})") == "Both" and page.evaluate(shown) == "Both"
 

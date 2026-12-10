@@ -9,6 +9,8 @@ returns the live version:
   segment, the decisions' buttons and "Add the suggested starting pool". The script here sends them to the
   server (`/api/pool`, `/api/pool/start`, `/api/decide`; `week_actions`), which re-reads the sheet, refuses on a
   change, writes one batch under the run lock and reads it back; the page then shows what the sheet holds. An
+  A click made while a command is writing is kept and sent when it ends; after pool clicks the
+  sections are drawn again once Sam pauses; Play / Fade and picks show one **Rebuild cash** button. An
   empty Cash / GPP section gets a **Build** button and an empty Sunday section **Late swap**;
 - the `<!--live:contest-->` and `<!--live:run-->` markers become the contest widgets and the Run card (cards
   marked `data-keep`, so a refresh of the page's sections never wipes a half-typed form or a running job's
@@ -71,6 +73,12 @@ max-height:200px;overflow:auto;margin:6px 0}
 .approval button{margin-right:8px;font:inherit;padding:3px 12px}
 .approval .allow{background:var(--proven);color:var(--on-fill);border:0;border-radius:5px}
 .approval .deny{background:var(--bad);color:var(--on-fill);border:0;border-radius:5px}
+#cashbar{position:sticky;bottom:10px;z-index:14;margin:10px auto;max-width:980px;background:var(--card);
+border:1px solid var(--accent);border-radius:10px;padding:8px 12px;box-shadow:var(--pop);display:flex;flex-wrap:wrap;
+gap:6px 12px;align-items:center;justify-content:space-between;font-size:13.5px}
+#cashbar[hidden]{display:none}#cashbar.bad{border-color:var(--bad)}
+/* added since the list was drawn: he keeps his place, greyed, until the next draw */
+table.likes tr:has(.pchip.in) td:not(.add){opacity:.45}
 #chat-input{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px;flex-direction:column}
 #chat-input textarea{width:100%;min-height:62px;font:inherit;resize:vertical;background:var(--bg);
 color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px}
@@ -279,7 +287,7 @@ function follow(turn, after) {
   const es = new EventSource(url('/api/chat/stream?turn=' + turn + '&after=' + after));
   es.onmessage = (m) => {
     const ev = JSON.parse(m.data); chat.last = ev.seq; render(ev, true);
-    if (ev.k === 'done') { es.close(); chat.finished = true; setRunning(false); loadChats(); refreshSections(); }
+    if (ev.k === 'done') { es.close(); chat.finished = true; setRunning(false); loadChats(); refreshSoon(); }
   };
   es.onerror = () => { es.close(); if (!chat.finished) setTimeout(() => follow(turn, chat.last), 1000); };
 }
@@ -335,7 +343,7 @@ async function status() {
     else if (s.job) { bar.textContent = s.job + ' is running from a button.'; bar.className = 'busy'; }
     else { bar.textContent = 'Nothing is running.'; bar.className = ''; }
     if (!chat.running && s.chat_busy && !chat.finished) setRunning(true);
-    if (stamp !== null && s.page_stamp !== stamp) refreshSections();
+    if (stamp !== null && s.page_stamp !== stamp) refreshSoon();
     stamp = s.page_stamp;
   } catch (e) {}
 }
@@ -348,13 +356,28 @@ setInterval(status, 4000);
 /* A refresh asked for while one is in flight runs once more after it (`again`): the one in flight may have
    left before the write that asked for it landed. `since` is the pool store's last read-back when the render
    was requested; a cell read back after that keeps its read-back (`week_ui` `stale`). */
+/* After a pool click the sections are drawn again only once he pauses (expert review U6 / U7): POOL_PAUSE
+   after his last one, so a row he added stays where it is, greyed, while he works down the list. Every other
+   refresh that comes by itself (a command that ended, the chat) waits with it; a decision, or going to another
+   view, draws at once. */
+const POOL_PAUSE = 20000;
+let pause = POOL_PAUSE, poolTimer = null, drawNow = false;
+function poolClicked() {
+  clearTimeout(poolTimer);
+  poolTimer = setTimeout(() => { if (window.dfsQueue.busy()) return poolClicked(); poolTimer = null; refreshSections(); }, pause);
+}
+function refreshSoon() { return poolTimer ? Promise.resolve() : refreshSections(); }
+/* the write queue's end (week_ui): a decision draws now, pool clicks alone wait for the pause */
+function queueDone() { const now = drawNow; drawNow = false; return now ? refreshSections() : refreshSoon(); }
+window.addEventListener('hashchange', () => { if (poolTimer && !window.dfsQueue.busy()) refreshSections(); });
 let refreshing = null, again = false;
 async function refreshSections() {
+  clearTimeout(poolTimer); poolTimer = null;
   if (refreshing) { again = true; return refreshing; }
   refreshing = (async () => {
     try {
       if (window.dfsUI) window.dfsUI.capture();
-      const since = window.dfsPool ? window.dfsPool.mark() : null;
+      const since = window.dfsPool ? window.dfsPool.mark() : null, rulesSince = rulesSeq;
       const r = await fetch(url('/?fragment=1')); if (!r.ok) return;
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
       const ed = doc.querySelector('#explorer-data');
@@ -367,7 +390,7 @@ async function refreshSections() {
         if (window.dfsPool) window.dfsPool.adopt(fresh, since);
       }
       const sub = doc.querySelector('.sub'), cur = $('.sub'); if (sub && cur) cur.replaceWith(sub);
-      const rw = doc.querySelector('#rules-was'), rc = $('#rules-was'); if (rw && rc) rc.textContent = rw.textContent;
+      const rw = doc.querySelector('#rules-was'), rc = $('#rules-was'); if (rw && rc && rulesSince === rulesSeq) rc.textContent = rw.textContent;
       for (const id of ['chart-data', 'game-data']) { const f = doc.getElementById(id), c = document.getElementById(id); if (f && c) c.textContent = f.textContent; }
       if (window.dfsExplorer) window.dfsExplorer.render();
       if (window.dfsUI) window.dfsUI.restore();
@@ -501,7 +524,7 @@ function openForm(command, values, note) {
     ev.preventDefault();
     try {
       const r = await post('/api/jobs/start', {command: path, values: current_values(), confirm: confirmInput ? confirmInput.value : ''});
-      followJob(r.job, r.command);
+      cashBuild.starts(path, current_values()); followJob(r.job, r.command);
     } catch (e) { showRunError(e.message); }
   };
   form.scrollIntoView({block: 'nearest'});
@@ -520,8 +543,9 @@ function followJob(job, command, onEnd) {
     if (ev.line != null) { out.textContent += ev.line + '\n'; out.scrollTop = out.scrollHeight; if (ev.line.trim()) last = ev.line.trim(); }
     if (ev.end != null) {
       es.close(); current = null; $('#run-stop').hidden = true;
+      cashBuild.ended(ev.end, last);
       if (onEnd) onEnd(ev.end, last);
-      out.textContent += '\n[exit ' + ev.end + ']'; loadHistory(); refreshSections();
+      out.textContent += '\n[exit ' + ev.end + ']'; loadHistory(); refreshSoon();
     }
   };
   es.onerror = () => { es.close(); if (current) setTimeout(() => followJob(job, command, onEnd), 1000); };
@@ -584,7 +608,7 @@ function actDraw(key) {
     } else if (b.dataset.actTitle != null) { b.title = b.dataset.actTitle; delete b.dataset.actTitle; }
   }
   // the line: once per place (a step's Run again and Sunday's status line both show a late swap); while
-  // running, only where no button of it says so already (a decision answered, its cash rerun going)
+  // running, only where no button of it says so already (a decision answered)
   const anchors = [...new Set(nodes.map((n) => n.closest('.opts, .lockbtns, .a') || n))];
   // a quick write (saving, recording) shows on its button alone; a job, which runs a while, keeps its line with the time
   const shown = running && (a.label === 'saving' || a.label === 'recording') && nodes.some((n) => n.classList.contains('working'));
@@ -620,12 +644,13 @@ window.dfsAct = act;
 document.addEventListener('dfs-sections', actDrawAll);   // the refresh put the buttons back: draw their state
 
 /* ---------- buttons inside the sections: the next step, Build, Late swap ---------- */
-/* `key`: the action that follows the job (its button's, or a decision's for its cash rerun) */
+/* `key`: the action that follows the job (its button's) */
 async function startJob(command, values, key, label) {
   key = key || 'run:' + command;
   act.start(key, null, label || 'running');
   try {
     const r = await post('/api/jobs/start', {command, values: values || {}, confirm: ''});
+    cashBuild.starts(command, values || {});
     followJob(r.job, command, (rc, last) => act.end(key, rc === 0, (label ? label + ': ' : '') + (last || (rc === 0 ? 'finished' : 'exit ' + rc)), '#run'));
   } catch (e) { act.end(key, false, e.message); showRunError(e.message); }
 }
@@ -636,6 +661,29 @@ function toast(text, bad) {
   const t = el('div', 'toast' + (bad ? ' bad' : ''), text); document.body.append(t);
   setTimeout(() => t.remove(), bad ? 9000 : 4000);
 }
+let rulesSeq = 0;   // counts the rules lines written here: a render asked for before one never puts it back
+function rulesBack(rules) {
+  if (!rules || !Object.keys(rules).length) return;
+  rulesSeq++; const n = $('#rules-was'); if (n) n.textContent = JSON.stringify(Object.assign(rulesWas(), rules));
+}
+/* A click while a command is writing (the cash rebuild, a sync): the server refuses it (`locked`, nothing
+   written), so it is kept, in order, and sent when that command ends; the server checks the sheet again then. */
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let waiting = 0;
+async function postWhenFree(path, data) {
+  let kept = false; const giveUp = Date.now() + 30 * 60000;
+  try {
+    for (;;) {
+      try { return await post(path, typeof data === 'function' ? data() : data); }
+      catch (e) {
+        if (!(e.body && e.body.locked) || Date.now() > giveUp) throw e;
+        if (!kept) { kept = true; waiting++; toast('Another command is running. Your click is kept and goes in when it ends.'); }
+        await sleep(1500);
+      }
+    }
+  } finally { if (kept) waiting--; }
+}
+window.addEventListener('beforeunload', (e) => { if (waiting) e.preventDefault(); });   // a kept click is not in the sheet yet
 /* the read-back goes to the shared pool store (week_ui), which paints every place that shows him */
 function showPool(values) { if (window.dfsPool) window.dfsPool.set(values || {}); }
 /* the page's other writes (decisions, the starting pool) wait their turn in the same queue as the pool
@@ -643,11 +691,12 @@ function showPool(values) { if (window.dfsPool) window.dfsPool.set(values || {})
 /* `b`: the button clicked, whose action (`dfsAct`) shows running until the write is back, then its message;
    resolves the server's answer, or null when it failed */
 function write(path, data, b) {
+  drawNow = true;
   const key = b ? actKey(b) : null;
   if (key) act.start(key, b.dataset.opt || b.dataset.pivot || null, 'saving');
   return new Promise((resolve) => window.dfsQueue.run(async () => {
     try {
-      const r = await post(path, data); showPool(r.pool); if (r.message) toast(r.message);
+      const r = await postWhenFree(path, data); rulesBack(r.rules); showPool(r.pool); if (r.message) toast(r.message);
       if (key) act.end(key, true, r.message || 'written'); resolve(r);
     } catch (e) {
       if (e.body && e.body.current && path.startsWith('/api/pool')) showPool(e.body.current);
@@ -656,7 +705,9 @@ function write(path, data, b) {
     }
   }));
 }
-window.dfsLive = {post, pool: (body) => post('/api/pool', body), refresh: refreshSections, refreshing: () => !!refreshing || again, toast};
+window.dfsLive = {post, pool(body) { poolClicked(); return postWhenFree('/api/pool', body).finally(poolClicked); },
+  refresh: queueDone, refreshNow: refreshSections, refreshing: () => !!refreshing || again, toast,
+  pausing: () => !!poolTimer, setPause: (ms) => { pause = ms; }};
 function askFirst(anchor, text, yes, onYes) {
   const old = anchor.parentElement.querySelector('.confirm'); if (old) { old.remove(); return; }
   const box = el('div', 'confirm flag'); box.append(el('div', null, text));
@@ -683,11 +734,11 @@ document.addEventListener('click', async (e) => {
     if (opt.dataset.opt === 'pivot') {
       const ul = document.querySelector('ul.pivots[data-key="' + CSS.escape(opt.dataset.key) + '"]'); if (ul) ul.hidden = !ul.hidden; return;
     }
-    const r = await write('/api/decide', {key: opt.dataset.key, option: opt.dataset.opt, rules_was: rulesWas()}, opt);
-    rerunCash(r, opt.dataset.key); return;
+    const r = await write('/api/decide', () => ({key: opt.dataset.key, option: opt.dataset.opt, rules_was: rulesWas()}), opt);
+    cashBuild.chose(r, opt.dataset.key); return;
   }
   const pv = e.target.closest('.dec button.pivot');
-  if (pv) { await write('/api/decide', {key: pv.dataset.key, option: 'pivot', pivot: pv.dataset.pivot, pool_was: pv.dataset.was || '', rules_was: rulesWas()}, pv); return; }
+  if (pv) { await write('/api/decide', () => ({key: pv.dataset.key, option: 'pivot', pivot: pv.dataset.pivot, pool_was: pv.dataset.was || '', rules_was: rulesWas()}), pv); return; }
   const lk = e.target.closest('button.lockbtn');
   if (lk) {
     if (READONLY) { toast('This week is closed: the page records nothing.', true); return; }
@@ -717,15 +768,57 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const un = e.target.closest('.dec button.undo');
-  if (un) { const r = await write('/api/decide', {key: un.dataset.key, option: 'undo', rules_was: rulesWas()}, un); rerunCash(r, un.dataset.key); }
+  if (un) { const r = await write('/api/decide', () => ({key: un.dataset.key, option: 'undo', rules_was: rulesWas()}), un); cashBuild.chose(r, un.dataset.key, true); }
 });
-/* blueprint Phase A: a core Play / Fade or an open-spot pick (and their undo) reruns only the cash builds
-   (`dfs lineups suggest --iterate --only cash`), so the Default follows the rules box */
+/* Play / Fade, an open-spot pick and their undo each write the rules box at once; the cash builds are rerun
+   (`dfs lineups suggest --iterate --only cash`) once, when he asks: one button, there while a choice is not in
+   them yet (expert review, item 15). `left` is what is not in a build (key -> 'new', or 'changed' for one a
+   build holds the other way), `inBuild` what the build running now was started with. */
 const CASH_RERUN = {command: 'dfs lineups suggest', values: {iterate: true, only: 'cash'}};
-function rerunCash(r, key) {
-  // the decision's own line follows the rerun: "rebuilding the cash lineups… 0:12", then its result
-  if (r && /^(core|spot):/.test(key || '')) startJob(CASH_RERUN.command, CASH_RERUN.values, 'dec:' + key, 'cash builds');
-}
+const cashBuild = {
+  left: new Map(), inBuild: null, said: '', bad: false, asked: false,
+  load() { try { this.left = new Map(JSON.parse(sessionStorage.getItem('dfs-cash-left') || '[]')); } catch (e) {} this.draw(); },
+  save() { try { sessionStorage.setItem('dfs-cash-left', JSON.stringify([...(this.inBuild || []), ...this.left])); } catch (e) {} this.draw(); },
+  chose(r, key, undo) {
+    if (!r || !/^(core|spot|chalk):/.test(key || '')) return;
+    if (undo && this.left.get(key) === 'new' && !(this.inBuild && this.inBuild.has(key))) this.left.delete(key);
+    else if (!this.left.has(key)) this.left.set(key, undo || (this.inBuild && this.inBuild.has(key)) ? 'changed' : 'new');
+    this.said = ''; this.save();
+  },
+  starts(command, values) {
+    if (command !== CASH_RERUN.command || (values || {}).only === 'gpp') return;
+    this.inBuild = this.left; this.left = new Map(); this.started = Date.now(); this.said = ''; this.save();
+    clearInterval(this.tick); this.tick = setInterval(() => this.draw(), 1000);
+  },
+  ended(rc, last) {
+    if (!this.inBuild) return;
+    clearInterval(this.tick);
+    const ok = rc === 0, was = this.inBuild; this.inBuild = null;
+    if (!ok) this.left = new Map([...was, ...this.left]);
+    if (was.size || this.asked) this.say(ok ? 'Cash lineups rebuilt ' + clock(new Date()) + (last ? ': ' + last.slice(0, 120) : '') : 'The cash rebuild did not finish: ' + (last || 'exit ' + rc), !ok);
+    this.asked = false; this.save();
+  },
+  say(text, bad) { this.said = text; this.bad = !!bad; if (!bad) setTimeout(() => { if (this.said === text) { this.said = ''; this.draw(); } }, 15000); },
+  rebuild() {
+    this.asked = true; this.draw();
+    window.dfsQueue.run(async () => {   // after the clicks before it are in the sheet
+      try { const r = await post('/api/jobs/start', Object.assign({confirm: ''}, CASH_RERUN)); this.starts(CASH_RERUN.command, CASH_RERUN.values); followJob(r.job, r.command); }
+      catch (e) { this.asked = false; this.say('Not started: ' + e.message.replace(/^Not started: /, ''), true); this.draw(); }
+    });
+  },
+  draw() {
+    let bar = $('#cashbar'); const n = this.left.size, busy = this.inBuild || this.asked;
+    if (!bar) { bar = el('div'); bar.id = 'cashbar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Cash choices'); ($('main') || document.body).append(bar); }
+    bar.hidden = READONLY || !(n || this.asked || (this.inBuild && this.inBuild.size) || this.said); bar.classList.toggle('bad', !busy && this.bad && !!this.said);
+    const lines = [];
+    if (busy) lines.push('Rebuilding your cash lineups' + (this.inBuild ? '… ' + elapsed(Date.now() - this.started) : '…'));
+    else if (this.said) lines.push(this.said);
+    if (n) lines.push(n + ' cash choice' + (n === 1 ? '' : 's') + (busy ? ' made since: rebuild again after this' : ' not in your cash lineups yet'));
+    const old = bar.querySelector('button');
+    bar.replaceChildren(el('span', null, lines.join(' · ')));
+    if (n && !busy) { const b = old || el('button', 'primary', 'Rebuild cash'); b.type = 'button'; b.onclick = () => this.rebuild(); bar.append(b); }
+  },
+};
 
 /* ---------- the drop zone ---------- */
 const zone = $('#dropzone');
@@ -775,7 +868,7 @@ function tierTable(t) {
   wrap.append(det); return wrap;
 }
 
-commandsReady = loadCommands(); commandsReady.catch((e) => showRunError(e.message)); loadHistory(); loadChats(); status();
+commandsReady = loadCommands(); commandsReady.catch((e) => showRunError(e.message)); loadHistory(); loadChats(); status(); cashBuild.load();
 })();
 """
 

@@ -216,7 +216,9 @@ def sheet_write(ctx: Context, action: Callable[[week_writes.SheetEdits, week_inp
     except week_writes.WriteError as exc:
         raise HttpError(exc.status, str(exc)) from exc
     except run_lock.LockHeld as exc:
-        raise HttpError(409, f"{exc}") from exc
+        # `locked`: nothing was written because a command is running; the page keeps the click and sends it
+        # again when the lock is free
+        raise HttpError(409, f"{exc}", {"locked": True}) from exc
 
 
 def decisions_path(ctx: Context) -> Path:
@@ -581,6 +583,7 @@ def _post_decide(self: Handler) -> None:
             shown = week_actions._find(inp, {str(k): str(v) for k, v in rules_was.items()}, key)  # noqa: SLF001
         except week_writes.WriteError:
             shown = None  # decide_pool says why
+        edits.rules_written = {}
         text, pool = week_actions.decide_pool(
             edits,
             inp,
@@ -591,7 +594,13 @@ def _post_decide(self: Handler) -> None:
             pool_was=str(data.get("pool_was") or ""),
         )
         decision_id, warning = log_decision(self.ctx, inp, shown, data) if shown is not None else ("", "")
-        return {"message": text + (f" {warning}" if warning else ""), "pool": pool, "id": decision_id}
+        return {
+            "message": text + (f" {warning}" if warning else ""),
+            "pool": pool,
+            "id": decision_id,
+            # the lines this write changed, as read back: the next click is checked against these
+            "rules": dict(edits.rules_written),
+        }
 
     self._json(200, sheet_write(self.ctx, act))
 
