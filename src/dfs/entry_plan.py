@@ -7,8 +7,8 @@ every lineup with its contests and entry ids, and the entries the file held with
 
 **Checks**, each a plain line (`ok` or the problem):
 
-1. *Kind*: a cash build only in cash contests (H2H, 50/50, Double Up), a GPP build only in GPPs. A lineup of
-   his own (not a build) has no kind, so it is not judged.
+1. *Kind*: a GPP build only in GPPs. A cash build in a GPP is a plain note, never a problem (he does it on
+   purpose). A lineup of his own (not a build) has no kind, so it is not judged.
 2. *Entry limits*: no contest holds more of his entries than it allows (`[Single Entry]`, `[3 Entry Max]`, the
    `(2/5)` counter; SE GPPs and H2Hs count as one).
 3. *Spend by tier*: the entries' fees by tier (`contest_tiers.classify_entered`), shown and never judged.
@@ -136,6 +136,7 @@ class Plan:
     builds: list[dict]  # cash / GPP builds with where they belong
     entered: bool
     problems: list[str] = field(default_factory=list)  # every specific problem, kind first
+    notes: list[str] = field(default_factory=list)  # plain facts: a cash build entered in a GPP
 
 
 def make(
@@ -165,16 +166,19 @@ def make(
     )
     spend_pairs = []
     checks: list[tuple[str, bool]] = []
-    kind_bad, limit_bad, blank_bad = [], [], []
+    kind_bad, limit_bad, blank_bad, notes = [], [], [], []
     for c, t in zip(contests, tiered, strict=True):
         c.tier, c.tier_reason = t.verdict.tier, t.verdict.reason
         spend_pairs += [(t.verdict, c.fee)] * (c.entries + c.blank)
         want = kind_of_format(c.format)
         wrong = sorted({label for label, kind in c.lineups if kind in (CASH, GPP) and kind != want})
         if wrong:
-            msg = f"{', '.join(wrong)} ({'GPP' if want == CASH else 'cash'}) in {c.name}, a {c.format}"
-            c.problems.append(msg)
-            kind_bad.append(msg)
+            if want == CASH:
+                msg = f"{', '.join(wrong)} (GPP) in {c.name}, a {c.format}"
+                c.problems.append(msg)
+                kind_bad.append(msg)
+            else:
+                notes.append(f"{', '.join(wrong)} is also in {c.name}")
         total = c.entries + c.blank
         if c.entry_max is not None and total > c.entry_max:
             msg = f"{c.name}: {total} entries, the contest allows {c.entry_max}"
@@ -188,7 +192,7 @@ def make(
     spent = dict.fromkeys(contest_tiers.TIERS, 0.0)
     for verdict, fee in spend_pairs:
         spent[verdict.tier] += fee
-    checks.append(("Cash builds only in cash contests, GPP builds only in GPPs", not kind_bad))
+    checks.append(("GPP builds only in GPPs", not kind_bad))
     checks += [(m, False) for m in kind_bad]
     checks.append(("Single-entry and entry limits respected", not limit_bad))
     checks += [(m, False) for m in limit_bad]
@@ -197,4 +201,4 @@ def make(
     checks.append(("Every contest has a lineup", not blank_bad))
     checks += [(m, False) for m in blank_bad]
     problems = kind_bad + limit_bad + blank_bad
-    return Plan(budget, spent, contests, checks, build_rows, True, problems)
+    return Plan(budget, spent, contests, checks, build_rows, True, problems, notes)

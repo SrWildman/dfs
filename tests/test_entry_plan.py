@@ -51,13 +51,22 @@ def test_a_clean_week_passes_every_check_and_hints_the_best_build():
     assert set(plan.spent) == {"A", "B", "C", "Avoid"}
 
 
-def test_a_cash_build_in_a_gpp_is_named():
+def test_a_cash_build_in_a_gpp_is_a_plain_note_never_a_problem():
     record = clean_record()
     record["lineups"].append(
         lineup(1, "cash", [contest("2", "NFL $3 Mini [3 Entry Max]", "$3", "N-max GPP", ["e4"])])
     )
     plan = ep.make(budget=100.0, builds=BUILDS, record=record)
-    assert plan.problems == ["Cash build 1 (cash) in NFL $3 Mini [3 Entry Max], a N-max GPP"]
+    assert plan.notes == ["Cash build 1 is also in NFL $3 Mini [3 Entry Max]"]
+    assert plan.problems == [] and all(ok for _, ok in plan.checks)
+    assert all(c.problems == [] for c in plan.contests)
+
+
+def test_a_gpp_build_in_a_cash_contest_is_still_named():
+    record = clean_record()
+    record["lineups"].append(lineup(3, "gpp", [contest("5", "NFL $2 Double Up", "$2", "Double Up", ["e4"])]))
+    plan = ep.make(budget=100.0, builds=BUILDS, record=record)
+    assert plan.problems == ["Gpp build 3 (GPP) in NFL $2 Double Up, a Double Up"] and plan.notes == []
 
 
 def test_a_lineup_of_his_own_is_not_judged_on_kind():

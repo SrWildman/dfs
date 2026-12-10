@@ -22,8 +22,8 @@ is accepted, and how it is checked:
   served page's job runner), says it is running, then its one-line result (`record_line`: "10 lineups
   recorded · 2 changed since the last record") or the error, and the status lines refresh after it.
 
-For the entries file the page also shows the **spend so far by tier** (`contest_tiers`) against the week's
-plan, so what is over can still be withdrawn before lock.
+For the entries file the page also shows the **spend so far by tier** (`contest_tiers`) and, under it, the
+week's one plan (`week_money.plan_text`, handed in), so anything can still be withdrawn before lock.
 """
 
 from __future__ import annotations
@@ -192,8 +192,7 @@ def describe_entries(
     *,
     season: int,
     week: int,
-    budget: float | None,
-    cfg_plan: Any,
+    plan: str,
     typed: pd.DataFrame | None,
     opponents: pd.DataFrame | None,
 ) -> tuple[list[str], list[str], dict[str, Any] | None]:
@@ -235,31 +234,13 @@ def describe_entries(
     avoid = [] if opponents is None else _avoid_names(opponents)
     history_sizes = contest_tiers.history_by_series(typed) if typed is not None and len(typed) else {}
     tiered = contest_tiers.classify_entered(pairs, history=history_sizes, avoid_opponents=avoid)
-    tiers = None
+    spent = dict.fromkeys(contest_tiers.TIERS, 0.0)
+    entries = dict.fromkeys(contest_tiers.TIERS, 0)
+    for t in tiered:
+        spent[t.verdict.tier] += t.fee
+        entries[t.verdict.tier] += 1
     total = sum(fee for _n, _f, fee in pairs)
-    plan = (
-        contest_tiers.plan_dollars(
-            budget, showdown_max=cfg_plan.showdown_max, big_multi_max=cfg_plan.big_nmax_max
-        )
-        if budget
-        else None
-    )
-    if plan is not None:
-        spend = contest_tiers.spend_by_tier([(t.verdict, t.fee) for t in tiered], plan)
-        tiers = {
-            "plan": {k: plan.dollars(k) for k in ("A", "B", "C")},
-            "spent": spend.spent,
-            "entries": spend.entries,
-            "over": spend.over,
-            "line": spend.line(),
-            "budget": budget,
-            "total": total,
-        }
-    else:
-        spent = dict.fromkeys(contest_tiers.TIERS, 0.0)
-        for t in tiered:
-            spent[t.verdict.tier] += t.fee
-        tiers = {"plan": None, "spent": spent, "over": [], "line": "", "budget": None, "total": total}
+    tiers = {"plan": plan, "spent": spent, "entries": entries, "total": total}
     tiers["contests"] = contest_tiers.verdict_rows(tiered)
     return summary, warnings, tiers
 
@@ -304,8 +285,7 @@ def receive(
     downloads: Path,
     season: int,
     week: int,
-    budget: float | None = None,
-    cfg_plan: Any = None,
+    plan: str = "",
     typed: pd.DataFrame | None = None,
     opponents: pd.DataFrame | None = None,
 ) -> Dropped:
@@ -324,8 +304,7 @@ def receive(
                 target,
                 season=season,
                 week=week,
-                budget=budget,
-                cfg_plan=cfg_plan,
+                plan=plan,
                 typed=typed,
                 opponents=opponents,
             )

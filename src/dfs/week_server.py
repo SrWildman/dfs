@@ -63,6 +63,7 @@ from dfs import (
     week_inputs,
     week_jobs,
     week_live,
+    week_money,
     week_page,
     week_tools,
     week_writes,
@@ -181,7 +182,7 @@ def _load_config():
 
 
 def receive_drop(ctx: Context, name: str, data: bytes) -> dict[str, Any]:
-    cfg_plan, downloads = _load_config()
+    _cfg_plan, downloads = _load_config()
     inp = week_inputs.gather(ctx.season, ctx.week, ctx.now(), ctx.data_dir)
     try:
         dropped = week_drops.receive(
@@ -190,8 +191,7 @@ def receive_drop(ctx: Context, name: str, data: bytes) -> dict[str, Any]:
             downloads=week_drops.default_downloads(downloads),
             season=ctx.season,
             week=ctx.week,
-            budget=week_page.weekly_budget(inp),
-            cfg_plan=cfg_plan,
+            plan=week_money.plan_text(inp),
             typed=week_drops.load_typed(),
             opponents=week_drops.load_opponents(),
         )

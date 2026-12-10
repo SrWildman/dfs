@@ -857,15 +857,13 @@ async function upload(file) {
 }
 function tierTable(t) {
   const wrap = el('div'); const tbl = el('table'); const head = el('tr');
-  for (const h of ['Tier', 'Entries', 'Spent so far', 'Plan']) head.append(el('th', null, h)); tbl.append(head);
+  for (const h of ['Tier', 'Entries', 'Spent so far']) head.append(el('th', null, h)); tbl.append(head);
   for (const k of ['A', 'B', 'C', 'Avoid']) {
-    const tr = el('tr'); const plan = t.plan && t.plan[k] != null ? '$' + t.plan[k].toFixed(2) : (k === 'Avoid' ? '$0' : '-');
-    tr.append(el('td', null, k), el('td', null, String((t.entries || {})[k] || 0)), el('td', null, '$' + (t.spent[k] || 0).toFixed(2)), el('td', null, plan)); tbl.append(tr);
+    const tr = el('tr');
+    tr.append(el('td', null, k), el('td', null, String((t.entries || {})[k] || 0)), el('td', null, '$' + (t.spent[k] || 0).toFixed(2))); tbl.append(tr);
   }
   wrap.append(tbl);
-  if (t.over && t.over.length) wrap.append(el('div', 'bad', 'Over the plan: ' + t.over.join('; ') + '. You can still withdraw before lock.'));
-  else if (t.plan) wrap.append(el('div', 'ok', 'Within the plan.'));
-  else wrap.append(el('div', 'note', 'No Weekly Budget yet, so no plan to compare with.'));
+  wrap.append(el('div', 'note', 'Total ' + '$' + (t.total || 0).toFixed(2) + (t.plan ? '. Plan: ' + t.plan : '. No Weekly Budget yet, so no plan to compare with.')));
   const det = el('details'); det.append(el('summary', null, 'Each contest and its tier'));
   for (const c of t.contests || []) det.append(el('div', 'note', c.tier + '  $' + c.fee.toFixed(2) + '  ' + c.name + ': ' + c.reason + (c.sized ? '' : ' (field unknown)')));
   wrap.append(det); return wrap;
