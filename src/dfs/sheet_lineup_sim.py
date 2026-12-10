@@ -13,9 +13,9 @@ they are the old fixed lines (the typed Cash Line median, `[sim] gpp_target`). *
 `Top 1%`** (it was `190+ %`, a header that followed `gpp_target`, until the Week 6 relabel); with the
 fixed lines the number under it is the chance of reaching `gpp_target`, and its hover note says so.
 
-**Where they sit** (usability round, slice 5; moved right two columns on 2026-10-17 to make room for the
-`EspnPts`/`PropPts` totals). On each lineup's **Total row**, in the four columns that are blank there
-(`Val`, `ValAdj`, `Hit3x%`, `Boom%`, found by header name: `SIM_SLOT_HEADERS`), with small
+**Where they sit** (moved 2026-12-10, usability build PR C, so they show beside the columns Sam builds from).
+On each lineup's **Total row**, in four columns that are blank there (`vs Price`, `CashOwn`, `GppOwn`,
+`Avail`, each found by header name: `SIM_SLOT_HEADERS`), with small
 labels on the **Remaining row** under them (`Typical`, `Big night`, `Cash chance`, `Top 1%`; they were
 `Median`, `p90`, `P(cash)`, `P(190+)` until the Week 6 round), scoreboard style. The cash chance goes green at
 `lean` and Top 1% at 2% or more (twice what an average entry has). They used to
@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dfs import lineup_state, perf
+from dfs.sheet_columns import BUILD_COLUMNS
 from dfs.sheets import SheetsClient, column_letter
 
 if TYPE_CHECKING:  # the simulator stack (numpy, scipy) is imported only when a simulation actually runs
@@ -69,12 +70,12 @@ OLD_P_CASH_HEADER = "P(cash)"
 TOP1_HEADER = "Top 1%"  # the fourth label; it was `190+ %` (following `[sim] gpp_target`) until Week 6
 # The retired far-right column (`P(190+)`, `P(187.5+)`): matched so an old sheet is cleaned up.
 GPP_HEADER_RE = re.compile(r"^P\((\d+(?:\.\d+)?)\+\)$")
-# The columns the four numbers sit in: blank on a Total row, the four right after the shadow-projection totals
-# (`EspnPts`, `PropPts`; they were `AggPts`..`ValAdj` until those two columns went in on 2026-10-17). Every
-# reader finds the run by these names (`sim_slots`), never by position, so moving it is this one line.
-SIM_SLOT_HEADERS = ("Val", "ValAdj", "Hit3x%", "Boom%")
-# What the run was called before: `write_labels` clears the stale labels the move leaves in those columns.
-RETIRED_SLOT_HEADERS = ("AggPts", "CalPts")
+# The columns the four numbers sit in: visible ones that are blank on a Total row. Every reader finds each by
+# name (`sim_slots`), never by position, and they need not touch.
+SIM_SLOT_HEADERS = (*BUILD_COLUMNS, "Avail")
+# Where they sat before (2026-10-17 to 2026-12-10). A sheet that has no build columns yet
+# (`dfs setup build-columns`) keeps them there; once it has, these cells are blanked (`stale_cells`).
+LEGACY_SLOT_HEADERS = ("Val", "ValAdj", "Hit3x%", "Boom%")
 MARKER_HEADER = "Name"  # the marker is column A of the Total row: under the Name column
 MARKER_OPTIONS = ["Cash", "GPP"]
 NOT_FOR_CASH = "–"  # the Top 1% cell of a lineup marked Cash
@@ -95,21 +96,64 @@ def labels() -> list[str]:
     return [MEDIAN_HEADER, P90_HEADER, P_CASH_HEADER, TOP1_HEADER]
 
 
+def slot_headers(header: list) -> tuple[str, ...] | None:
+    """Which four columns hold the scoreboard on this sheet: the current ones when the tab has all four, else
+    the ones before them, else None."""
+    names = [str(h).strip() for h in header]
+    for headers in (SIM_SLOT_HEADERS, LEGACY_SLOT_HEADERS):
+        if all(names.count(h) == 1 for h in headers):
+            return headers
+    return None
+
+
 def sim_slots(header: list) -> list[int] | None:
-    """The indices of the four slot columns, or None unless all four exist as one run (by header name)."""
+    """The indices of the four slot columns in slot order (by header name), or None when the tab lacks one."""
+    headers = slot_headers(header)
     names = [str(h).strip() for h in header]
-    if any(h not in names for h in SIM_SLOT_HEADERS):
-        return None
-    indices = [names.index(h) for h in SIM_SLOT_HEADERS]
-    return indices if indices == list(range(indices[0], indices[0] + len(indices))) else None
+    return [names.index(h) for h in headers] if headers else None
 
 
-def stale_label_cells(header: list, name_blocks: list[tuple[int, int]]) -> dict[str, list[list]]:
-    """Blank updates for the Remaining-row cells the scoreboard used to sit in (`RETIRED_SLOT_HEADERS`), so a
-    sheet that moved it (2026-10-17) keeps no `Typical` / `Big night` label behind. Found by header name."""
+def stale_slots(header: list) -> list[int]:
+    """The columns the scoreboard used to sit in, on a sheet that has the current ones."""
+    if slot_headers(header) != SIM_SLOT_HEADERS:
+        return []
     names = [str(h).strip() for h in header]
-    letters = [column_letter(names.index(h)) for h in RETIRED_SLOT_HEADERS if h in names]
-    return {f"{letter}{end + 2}": [[""]] for letter in letters for _start, end in name_blocks}
+    return [names.index(h) for h in LEGACY_SLOT_HEADERS if h in names]
+
+
+def slot_cells(slots: list[int], row: int, values: list) -> dict[str, list[list]]:
+    """The four cells of one row as `{range: [[...]]}`, one range per run of touching columns."""
+    runs: list[list[int]] = []
+    for k in range(len(slots)):
+        if runs and slots[k] == slots[runs[-1][-1]] + 1:
+            runs[-1].append(k)
+        else:
+            runs.append([k])
+    out = {}
+    for run in runs:
+        first, last = column_letter(slots[run[0]]), column_letter(slots[run[-1]])
+        key = f"{first}{row}" if first == last else f"{first}{row}:{last}{row}"
+        out[key] = [[values[k] for k in run]]
+    return out
+
+
+def label_cells(slots: list[int], name_blocks: list[tuple[int, int]]) -> dict[str, list[list]]:
+    """The four labels on every lineup's Remaining row."""
+    out: dict[str, list[list]] = {}
+    for _start, end in name_blocks:
+        out.update(slot_cells(slots, end + 2, labels()))
+    return out
+
+
+def stale_cells(header: list, name_blocks: list[tuple[int, int]]) -> dict[str, list[list]]:
+    """Blank updates for the Total- and Remaining-row cells the scoreboard used to sit in, so a sheet that
+    moved it keeps no old number or label behind."""
+    old = stale_slots(header)
+    out: dict[str, list[list]] = {}
+    for _start, end in name_blocks:
+        for row in (end + 1, end + 2):
+            out.update(slot_cells(old, row, [""] * len(old)))
+    return out
 
 
 def lineup_sim_notes(
@@ -265,7 +309,7 @@ def write_lineup_sim(
     header = list(header_rows[0]) if header_rows else []
     slots = sim_slots(header)
     if slots is None:
-        return f"{tab}: columns {list(SIM_SLOT_HEADERS)} not found as one run -- lineup simulator skipped"
+        return f"{tab}: columns {list(SIM_SLOT_HEADERS)} not found -- lineup simulator skipped"
     if "Name" not in header:
         return f"{tab}: no Name column -- lineup simulator skipped"
 
@@ -278,30 +322,24 @@ def write_lineup_sim(
         return name_rows[index][0].strip() if index < len(name_rows) and name_rows[index] else ""
 
     typed = {name_at(r) for start, end in name_blocks for r in range(start, end + 1)} - {""}
-    first_letter, last_letter = column_letter(slots[0]), column_letter(slots[-1])
     if not typed:
         # No lineup has a player yet (every week until the lineups are built): there is nothing to simulate,
         # and a sync should not make ~40 writes (and a chance to hang) to write blanks. Unless an earlier
         # sync left numbers that are now stale, then they are blanked below.
+        lo, hi = min(slots), max(slots)
         with perf.phase("lineup sim: check for stale numbers"):
-            cells = client.read_range(tab, f"{first_letter}2:{last_letter}{last_row}")
-        if not any(str(cell).strip() for row in cells for cell in row):
+            cells = client.read_range(tab, f"{column_letter(lo)}2:{column_letter(hi)}{last_row}")
+
+        def shown(row: int) -> list[str]:
+            line = cells[row - 2] if row - 2 < len(cells) else []
+            return [str(line[i - lo]).strip() if i - lo < len(line) else "" for i in slots]
+
+        if not any(any(shown(end + 1)) for _start, end in name_blocks):
             # Nothing to simulate and no stale numbers, but the labels under the numbers may be an older
             # wording (`Median`, `p90`, ...): put the current ones on every Remaining row.
-            remaining = name_blocks[0][1] + 2
-            shown = client.read_range(tab, f"{first_letter}{remaining}:{last_letter}{remaining}")
-            if [str(c).strip() for c in (shown[0] if shown else [])] == labels():
+            if shown(name_blocks[0][1] + 2) == labels():
                 return f"{tab}: no lineup has players yet -- lineup simulator skipped (nothing to write)"
-            client.update_ranges(
-                tab,
-                {
-                    **{
-                        f"{first_letter}{end + 2}:{last_letter}{end + 2}": [labels()]
-                        for _start, end in name_blocks
-                    },
-                    **stale_label_cells(header, name_blocks),
-                },
-            )
+            client.update_ranges(tab, {**label_cells(slots, name_blocks), **stale_cells(header, name_blocks)})
             apply_label_notes(client, tab, header_row=header_row, name_blocks=name_blocks, target=gpp_target)
             return f"{tab}: no lineup has players yet -- labels updated, nothing to simulate"
     # Relative lines need every player the field holds, not only the lineups' teams.
@@ -339,16 +377,16 @@ def write_lineup_sim(
     marker_col = column_letter([str(h).strip() for h in header].index(MARKER_HEADER))
     by_block = dict(zip(owners, result.lineups if result else [], strict=False))
     for block, (_start, end) in enumerate(name_blocks):
-        total_row, remaining_row = end + 1, end + 2
+        total_row = end + 1
         values = (
             _values_for(by_block[block], cash_record, lines, total_row, marker_col)
             if block in by_block
             else blank
         )
-        updates[f"{first_letter}{total_row}:{last_letter}{total_row}"] = [values]
-        updates[f"{first_letter}{remaining_row}:{last_letter}{remaining_row}"] = [labels()]
+        updates.update(slot_cells(slots, total_row, values))
 
-    updates.update(stale_label_cells(header, name_blocks))
+    updates.update(label_cells(slots, name_blocks))
+    updates.update(stale_cells(header, name_blocks))
     portfolio = portfolio_summary(result) if result else None
     with perf.phase("lineup sim: write sheet"):
         client.update_ranges(tab, updates)
@@ -409,22 +447,23 @@ def format_sim_columns(
     highlight = {"textFormat": {"bold": True, "foregroundColor": {"red": 0.05, "green": 0.2, "blue": 0.6}}}
     green = {"backgroundColor": GRAD_MAX}
     cash_format = {"wrapStrategy": "WRAP", "horizontalAlignment": "CENTER", "textFormat": {"fontSize": 9}}
-    names = [str(h).strip() for h in header]
-    retired = [column_letter(names.index(h)) for h in RETIRED_SLOT_HEADERS if h in names]
+    retired = [column_letter(i) for i in stale_slots(header)]
     with client.batched():
         for _start, end in name_blocks:
             total, remaining = end + 1, end + 2
-            # The old scoreboard cells' tiny muted label look goes with the labels (`stale_label_cells`).
+            # The old scoreboard cells' tiny muted label look goes with the labels (`stale_cells`).
             for letter in retired:
                 client.format_range(tab, f"{letter}{remaining}", PLAIN_TEXT_FORMAT)
-            client.format_range(tab, f"{median}{total}:{p90}{total}", POINT_FORMAT)
+            for letter in (median, p90):
+                client.format_range(tab, f"{letter}{total}", POINT_FORMAT)
             client.format_range(tab, f"{p_cash}{total}", cash_format)
             client.format_range(tab, f"{p_gpp}{total}", {**PERCENT_FORMAT, "horizontalAlignment": "RIGHT"})
-            client.format_range(
-                tab,
-                f"{median}{remaining}:{p_gpp}{remaining}",
-                {**LABEL_FORMAT, "textFormat": {**LABEL_FORMAT["textFormat"], "foregroundColor": INK_MUTED}},
-            )
+            muted = {
+                **LABEL_FORMAT,
+                "textFormat": {**LABEL_FORMAT["textFormat"], "foregroundColor": INK_MUTED},
+            }
+            for letter in (median, p90, p_cash, p_gpp):
+                client.format_range(tab, f"{letter}{remaining}", muted)
             client.format_range(tab, f"{marker}{total}", {**MARKER_FORMAT, "backgroundColor": INPUT_BG})
             client.set_dropdown_validation(tab, f"{marker}{total}", MARKER_OPTIONS)
             client.add_boolean_rule(
@@ -483,15 +522,8 @@ def write_labels(
     slots = sim_slots(list(rows[0]) if rows else [])
     if slots is None:
         return f"{tab}: simulator columns not found (run `dfs setup reorder-columns` first) -- skipped"
-    first, last = column_letter(slots[0]), column_letter(slots[-1])
     header = list(rows[0])
-    client.update_ranges(
-        tab,
-        {
-            **{f"{first}{end + 2}:{last}{end + 2}": [labels()] for _start, end in name_blocks},
-            **stale_label_cells(header, name_blocks),
-        },
-    )
+    client.update_ranges(tab, {**label_cells(slots, name_blocks), **stale_cells(header, name_blocks)})
     return f"{tab}: simulator labels written on {len(name_blocks)} Remaining rows"
 
 

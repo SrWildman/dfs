@@ -783,7 +783,7 @@ Phase 3/6, one-time: moves PlayerPoolRaw, Player Pool and Lineups into `sheet_co
 
 ### `dfs setup lineup-columns`
 
-Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, Val, ValAdj, Hit3x%, Boom%, Ceil, Own%, Flags, Edge, Issues, Leverage) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. Display only: nothing moves, is renamed or is deleted. Safe to re-run (a tab already folded is left alone; one folded the older nested way is flattened); it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
+Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn, GppOwn, Avail, Issues) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. A sheet without vs Price, CashOwn and GppOwn yet (`dfs setup build-columns`) keeps its older fold. Display only: nothing moves, is renamed or is deleted. Safe to re-run (a tab already folded is left alone); it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
 
 | Option | What it does |
 |---|---|
@@ -792,11 +792,23 @@ Show only the Lineups columns you build from (Name, Pos., Team, Opp., DK Sal, Pt
 
 ### `dfs setup pool-columns`
 
-Show only the Player Pool columns you build from (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In) and fold every other column into collapsed column groups, found by header, one level deep: each zone (GAME, CEIL, MOVE, WX, USAGE) opens with the single + on its label, which stays visible. GppOwn and CashOwn show once they are linked onto the tab (it says so while they are not). Display only: nothing moves, is renamed or is deleted. Safe to re-run; it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
+Show only the Player Pool columns you build from (Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn, GppOwn, Ceil, Used) and fold every other column into collapsed column groups, found by header, one level deep: Own%, Avail, Flags and Edge open with the + beside Ceil, In with the + beside Used, and each zone (GAME, CEIL, MOVE, WX, USAGE) with the single + on its label, which stays visible. A sheet without vs Price, CashOwn and GppOwn yet (`dfs setup build-columns`) keeps its older fold. Display only: nothing moves, is renamed or is deleted. Safe to re-run; it reads the result back and says what it folded. Template first, then each live sheet (`--slate thu` for a secondary slate's).
 
 | Option | What it does |
 |---|---|
 | `--sheet-id STR` | Fold a different sheet instead of config.toml's, e.g. the canonical weekly template (always the template first). |
+| `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
+
+### `dfs setup build-columns`
+
+Put vs Price, CashOwn and GppOwn right after CalPts on Player Pool and Lineups, each cell finding the player and the column on EdgeRaw by name, then fold both tabs to the columns you build from. Prints the plan and stops; `--write` writes it, one all-or-nothing request per tab, and reads it back (every value already there must be unchanged, and the new ones must match EdgeRaw). EdgeRaw and PlayerPoolRaw are not touched. `--undo` takes the three columns off again. A tab that already has them is left alone. Template first, then each live sheet; `dfs setup polish` afterwards.
+
+| Option | What it does |
+|---|---|
+| `--sheet-id STR` | A different sheet instead of config.toml's, e.g. the canonical weekly template (always the template first). |
+| `--write` | Write it. Without this it only prints the plan. |
+| `--undo` | Take the three columns off again (print the plan; add --write to do it). |
+| `--requests` | Also print every request it would send to Google, as JSON. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
 ### `dfs setup add-pool-control`

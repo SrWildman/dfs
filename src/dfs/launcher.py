@@ -313,6 +313,7 @@ MORE_LABELS = {
     "dfs setup reorder-columns": "Reorder the Pool/Lineups columns",
     "dfs setup lineup-columns": "Fold Lineups down to its key columns",
     "dfs setup pool-columns": "Fold Player Pool down to its key columns",
+    "dfs setup build-columns": "Put vs Price, CashOwn and GppOwn after CalPts (shows the plan first)",
     "dfs setup add-pool-control": "Add Player Pool's add-a-player row",
     "dfs setup dk-upload": "Build DK Upload's entries layout (Lineup dropdown, Suggested)",
     "dfs stacks": "Rank the QB stacks against the field (the Stacks tab)",

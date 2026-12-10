@@ -127,7 +127,7 @@ from dfs.sheet_column_notes import (
     edgeraw_notes,
     player_tab_notes,
 )
-from dfs.sheet_columns import INTERNAL
+from dfs.sheet_columns import BUILD_WIDTHS, INTERNAL
 from dfs.sheet_consider import CONSIDER_BG, add_consider_rule, consider_formula, listed_formula
 from dfs.sheet_edge_header import ensure_trailing_headers
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
@@ -1561,6 +1561,7 @@ ISSUES_WIDTH = 110  # Sam kept it at 110: a long warning clips, and the cell's n
 BUILDER_WIDTHS = {
     **{pct: 80 for pct in ALL_PCT_COLUMNS.values()},  # hidden helpers (item 3)
     **EDGE_WIDTHS,
+    **BUILD_WIDTHS,  # vs Price, CashOwn, GppOwn on Player Pool and Lineups
     "Pos.": 52,
     # Widened from 54 (Week 3 fixes, Fix 6.2, 2026-09-23): A8 moved the
     # totals row's "Total"/"Remaining" labels into THIS column
@@ -2226,17 +2227,27 @@ def polish_lineups_identity_cells(
     return f"{tab}: Name/Pos./Team plain white across {len(name_blocks)} lineup block(s)"
 
 
+_ISSUES_SUMMARY_FORMAT = {"horizontalAlignment": "LEFT", "textFormat": {"bold": True}}
+
 # The projections that get a nine-slot Total on Lineups (2026-10-17): `CalPts` is the headline one, `AggPts`
 # and the two shadow sources sit beside it. `Pts` has its own plain SUM.
 NINE_SLOT_TOTAL_COLUMNS = ("AggPts", "CalPts", "EspnPts", "PropPts")
 
 
 def _nine_slot_total_formula(letter: str, start: int, end: int) -> str:
-    """A lineup's total of one projection column (`AggPts`, `CalPts`, `EspnPts`, `PropPts`), but only when
+    """A lineup's total of one projection column (`AggPts`, `EspnPts`, `PropPts`), but only when
     EVERY slot has a number: a partial sum would read as a low projection (a DST never has `PropPts`, and a
     player a source did not rate is blank), so the cell stays blank. The slot count comes from the block."""
     cells = f"{letter}{start}:{letter}{end}"
     return f'=IF(COUNT({cells})={end - start + 1},SUM({cells}),"")'
+
+
+def _running_total_formula(letter: str, start: int, end: int) -> str:
+    """`CalPts`' Total: the players in so far, as the lineup is built (it took over from `Pts`' running sum,
+    which is folded away). Blank with nobody in, and while a player who is in has no number: a sum missing
+    one would read as a low projection."""
+    cells, names = f"{letter}{start}:{letter}{end}", f"$A${start}:$A${end}"
+    return f'=IF(OR(COUNT({cells})=0,COUNT({cells})<COUNTA({names})),"",SUM({cells}))'
 
 
 def polish_lineups_totals_rows(
@@ -2316,11 +2327,13 @@ def polish_lineups_totals_rows(
     def col(name: str) -> str | None:
         return column_letter(header.index(name)) if name in header else None
 
+    # The scoreboard's own cells are the simulator's: blanking them would lose them until the next sync.
+    scoreboard = [header[i] for i in sim_slots(header) or []]
     # The nine-slot projection totals are written below, so they are not "dead" here.
     dead_columns = [
         c
         for c in ("O/U", "Spread", "Team Implied", "OppPosRank", *LINKED_EDGE_COLUMNS)
-        if col(c) and c not in NINE_SLOT_TOTAL_COLUMNS
+        if col(c) and c not in NINE_SLOT_TOTAL_COLUMNS and c not in scoreboard
     ]
     ceil_col = col("Ceil")
     pts_col = col("Pts")
@@ -2332,7 +2345,15 @@ def polish_lineups_totals_rows(
     # cleared alongside Team's old "Total" leftover, same reasoning. A
     # plain set: Venue shows up in both original reasons, only worth
     # clearing once.
-    stale_total_cols = {c for c in (col("Team"), col("Venue"), col("Val")) if c and c != total_label_col}
+    stale_total_cols = {
+        col(name)
+        for name in ("Team", "Venue", "Val")
+        if col(name) and name not in scoreboard and col(name) != total_label_col
+    }
+    # The average left per open slot sits under the points total he can see.
+    average_col = col("CalPts") or pts_col
+    issues_col = col(_GUARDRAILS_HEADER)
+    position_col = col("Pos.")
 
     cleared = 0
     labeled = 0
@@ -2358,9 +2379,8 @@ def polish_lineups_totals_rows(
         for projection in NINE_SLOT_TOTAL_COLUMNS:
             if col(projection):
                 letter = col(projection)
-                client.update_range(
-                    tab, f"{letter}{totals_row}", [[_nine_slot_total_formula(letter, start, end)]]
-                )
+                total = _running_total_formula if projection == "CalPts" else _nine_slot_total_formula
+                client.update_range(tab, f"{letter}{totals_row}", [[total(letter, start, end)]])
                 # formatted exactly like the Pts total beside them, so CalPts reads as the same kind of number
                 client.format_range(tab, f"{letter}{totals_row}", FIELD_FORMATS["Pts"])
                 summed += 1
@@ -2379,22 +2399,29 @@ def polish_lineups_totals_rows(
         if total_label_col:
             client.update_range(tab, f"{total_label_col}{remaining_row}", [["Remaining"]])
             labeled += 1
-        # A8: average remaining per unfilled slot, same new row, Pts'
-        # column (otherwise dead there) -- blank once the block is full
-        # rather than a #DIV/0! error.
-        if pts_col and salary_col:
+        # A8: average remaining per unfilled slot, same new row, CalPts'
+        # column (Pts' until 2026-12-10, now folded) -- blank once the block
+        # is full rather than a #DIV/0! error.
+        if pts_col and average_col != pts_col:
+            client.update_range(tab, f"{pts_col}{remaining_row}", [[""]])
+        if average_col and salary_col:
             name_range = f"$A${start}:$A${end}"
             avg_formula = (
                 f'=IF(COUNTBLANK({name_range})=0,"",{salary_col}{remaining_row}/COUNTBLANK({name_range}))'
             )
-            client.update_range(tab, f"{pts_col}{remaining_row}", [[avg_formula]])
+            client.update_range(tab, f"{average_col}{remaining_row}", [[avg_formula]])
             # Fix 6.3 (Week 3 fixes, 2026-09-23): this cell holds a dollar
             # value, not points -- Pts' own column-wide format (FIELD_
             # FORMATS["Pts"], "0.0") rendered it as a raw "5555.6" instead
             # of matching Remaining's own "$5,556" one row up. A direct
             # per-cell override, since the rest of the Pts column must
             # stay in the "0.0" points format.
-            client.format_range(tab, f"{pts_col}{remaining_row}", FIELD_FORMATS["DK Sal"])
+            client.format_range(tab, f"{average_col}{remaining_row}", FIELD_FORMATS["DK Sal"])
+        # What Issues says, at the left edge too: Issues itself sits past what half a screen shows. It runs
+        # on over the blank Team cell beside it.
+        if position_col and issues_col:
+            client.update_range(tab, f"{position_col}{totals_row}", [[f"={issues_col}{totals_row}"]])
+            client.format_range(tab, f"{position_col}{totals_row}", _ISSUES_SUMMARY_FORMAT)
         # Column A (Name) on a totals row still carried the same input
         # background AND typo-guard player dropdown as a real roster
         # slot -- a leftover from before an earlier fix (2.4) shrank each
@@ -2405,6 +2432,16 @@ def polish_lineups_totals_rows(
         client.clear_data_validation(tab, f"A{totals_row}")
         client.format_range(tab, f"A{totals_row}", {"backgroundColor": WHITE})
         reset += 1
+    if position_col and issues_col:  # the summary wears Issues' own chips (polish cleared the tab's rules)
+        last = max(end for _, end in name_blocks) + 1
+        for condition_type, value, fmt in _GUARDRAILS_CHIPS:
+            client.add_boolean_rule(
+                tab,
+                f"{position_col}2:{position_col}{last}",
+                condition_type=condition_type,
+                values=[value],
+                fmt=fmt,
+            )
 
     return (
         f"{tab}: {len(name_blocks)} totals row(s) -- {cleared} dead VLOOKUP(s) cleared, "
@@ -2503,7 +2540,7 @@ def polish_guardrails(
     flex_position_col = column_letter(header.index("Pos.")) if flex_ready else None
     gamestart_col = column_letter(header.index("GameStart")) if flex_ready else None
 
-    # The cash chance sits on each Total row, in the third of the four sim slot columns (by header name);
+    # The cash chance sits on each Total row, in the third of the four scoreboard columns (by header name);
     # without the slots (an old sheet) the weak-cash note is simply left out.
     slots = sim_slots(header)
     cash_col = column_letter(slots[2]) if slots else None

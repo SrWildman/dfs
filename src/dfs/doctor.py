@@ -21,19 +21,19 @@ from dfs import sheet_bankroll_other as bankroll_other
 from dfs import sheet_dk_upload as dk_upload
 from dfs import sheet_edge_header
 from dfs.config import Config
-from dfs.derived import ALL_PCT_COLUMNS, EDGE_SHEET_ORDER, VS_PRICE, edge_sheet_letter
+from dfs.derived import ALL_PCT_COLUMNS, EDGE_SHEET_ORDER, edge_sheet_letter
 from dfs.edge_finder_tab import EDGE_FINDER_TAB
 from dfs.edge_finder_tab import ID_COL as EDGE_FINDER_ID_COL
 from dfs.edge_finder_tab import POOL_COL as EDGE_FINDER_POOL_COL
 from dfs.kickoff import KICKOFF_TIMEZONE
 from dfs.lineups import DK_UPLOAD_EXTRA_HEADERS, DK_UPLOAD_HEADER, DK_UPLOAD_SHEET_HEADER
-from dfs.sheet_columns import INTERNAL
+from dfs.sheet_columns import BUILD_COLUMNS, INTERNAL
 from dfs.sheet_empty_guards import describe as describe_unguarded
 from dfs.sheet_empty_guards import find_unguarded
 from dfs.sheet_formula_ranges import DKSALCLEAN_TAB, describe_gap, find_gaps, formula_ranges
 from dfs.sheet_instructions import INSTRUCTIONS_LAST_ROW, INSTRUCTIONS_TAB, render_instructions_grid
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
-from dfs.sheet_lineup_sim import MARKER_HEADER, RETIRED_SLOT_HEADERS, SIM_SLOT_HEADERS, labels, sim_slots
+from dfs.sheet_lineup_sim import MARKER_HEADER, SIM_SLOT_HEADERS, labels, sim_slots, stale_slots
 from dfs.sheet_links import LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
 from dfs.sheet_names import ALIAS_TAB
 from dfs.sheet_pool_cells import POOL_OPTIONS
@@ -288,16 +288,34 @@ def _check_edge_header(
     return []
 
 
-# Linked columns whose link onto Player Pool, Lineups and PlayerPoolRaw is deferred (Sam, 2026-12-09:
-# `vs Price` goes onto them in the usability build's PR C, after the Week 14 close). A missing one is a
-# warning, not a failure, until then: the Template lacks it, and `dfs week new` stops on any failure.
-# PR C empties this set.
-PENDING_LINKS = frozenset({VS_PRICE})
-
-
 def failures(issues: list[DoctorIssue]) -> list[DoctorIssue]:
     """The issues that stop a command (everything but a warning)."""
     return [i for i in issues if i.severity != "warn"]
+
+
+def _check_build_columns(tab: str, header: list[str]) -> list[DoctorIssue]:
+    """vs Price, CashOwn and GppOwn right after CalPts on Player Pool and Lineups, and every column the fold
+    keeps in sight on the tab."""
+    from dfs.lineup_columns import LINEUPS, POOL, missing_visible, spec_for
+    from dfs.sheet_build_columns import BuildColumnsError, locate
+
+    try:
+        state, _at = locate(header)
+    except BuildColumnsError as e:
+        return [DoctorIssue("build-columns", f"{tab!r} {e}")]
+    if state == "insert":
+        return [
+            DoctorIssue(
+                "build-columns",
+                f"{tab!r}: {', '.join(BUILD_COLUMNS)} are not on this tab yet (`dfs setup build-columns`)",
+                "warn",
+            )
+        ]
+    spec = spec_for(header, POOL if "Pool" in header else LINEUPS)
+    lost = missing_visible(header, spec)
+    if lost:
+        return [DoctorIssue("build-columns", f"{tab!r}: the header has no {', '.join(lost)} column")]
+    return []
 
 
 def _check_linked_edge_columns(
@@ -307,23 +325,20 @@ def _check_linked_edge_columns(
     # appended block (see sheet_links.py's rewrite) -- a designed order
     # interleaves them with native columns, so this checks presence and
     # uniqueness of each NAME independently instead of matching a run.
+    # Player Pool and Lineups also carry the build columns (`sheet_columns.BUILD_COLUMNS`); PlayerPoolRaw
+    # never does. A sheet that has none of them yet is a warning, not a failure: it works as it did, and
+    # `dfs week new` stops on any failure.
     issues = []
-    for tab in (cfg.lineups.player_pool_tab, cfg.lineups.builder_tab, PLAYER_POOL_RAW_TAB):
+    builders = (cfg.lineups.player_pool_tab, cfg.lineups.builder_tab)
+    for tab in (*builders, PLAYER_POOL_RAW_TAB):
         if tab not in tab_titles:
             continue
         header = headers_by_tab.get(tab, [])
+        if tab in builders:
+            issues += _check_build_columns(tab, header)
         for name in LINKED_EDGE_COLUMNS:
             count = header.count(name)
-            if count == 0 and name in PENDING_LINKS:
-                issues.append(
-                    DoctorIssue(
-                        "linked-edge-columns",
-                        f"{tab!r}: {name!r} is not linked onto this tab yet (a warning until the usability "
-                        "build's PR C links it, so `dfs week new` is not blocked)",
-                        "warn",
-                    )
-                )
-            elif count == 0:
+            if count == 0:
                 issues.append(DoctorIssue("linked-edge-columns", f"{tab!r}: {name!r} not found in header"))
             elif count > 1:
                 issues.append(
@@ -368,9 +383,9 @@ def _check_lineups_header_repeats(
 def _check_lineup_scoreboard(
     client: DoctorClient, cfg: Config, tab_titles: set[str], headers_by_tab: dict[str, list]
 ) -> list[DoctorIssue]:
-    """The simulator's four numbers sit in the columns named by `SIM_SLOT_HEADERS`, found by header text: they
-    must be one contiguous run, and every lineup's Remaining row must carry the four labels in them (and
-    nothing in the columns the scoreboard used to occupy). Reads Lineups only."""
+    """The simulator's four numbers sit in the columns named by `SIM_SLOT_HEADERS` (the older four on a sheet
+    with no build columns yet), found by header text: every lineup's Remaining row must carry the four labels
+    in them (and nothing in the columns the scoreboard used to occupy). Reads Lineups only."""
     tab = cfg.lineups.builder_tab
     if tab not in tab_titles:
         return []
@@ -380,16 +395,16 @@ def _check_lineup_scoreboard(
         return [
             DoctorIssue(
                 "lineups-scoreboard",
-                f"{tab!r}: {list(SIM_SLOT_HEADERS)} are not one contiguous run in the header -- the "
+                f"{tab!r}: the header does not have each of {list(SIM_SLOT_HEADERS)} once -- the "
                 "simulator's Typical / Big night / Cash chance / Top 1% have no home",
             )
         ]
     names = [str(h).strip() for h in header]
-    stale_cols = [names.index(h) for h in RETIRED_SLOT_HEADERS if h in names]
+    stale_cols = stale_slots(header)
     first_remaining = LINEUPS_NAME_BLOCKS[0][1] + 2
     last_remaining = LINEUPS_NAME_BLOCKS[-1][1] + 2
-    lo = min([slots[0], *stale_cols])
-    hi = max([slots[-1], *stale_cols])
+    lo = min([*slots, *stale_cols])
+    hi = max([*slots, *stale_cols])
     rows = client.read_range(tab, f"{column_letter(lo)}{first_remaining}:{column_letter(hi)}{last_remaining}")
 
     def cell(row: int, col: int) -> str:

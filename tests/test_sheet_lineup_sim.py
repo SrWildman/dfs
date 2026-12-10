@@ -229,7 +229,7 @@ def test_a_sheet_without_the_four_slot_columns_is_skipped_with_a_message():
     ):
         client = FakeClient([FULL_A, None], header=header)
         message = _run(client)
-        assert isinstance(message, str) and "not found as one run" in message
+        assert isinstance(message, str) and "not found" in message
         assert not client.updates
 
 
@@ -257,9 +257,37 @@ def test_the_lineups_column_order_no_longer_has_the_four_columns():
 
     assert not [h for h in LINEUPS_COLUMN_ORDER if sls.is_retired_sim_header(h)]
     assert all(h in LINEUPS_COLUMN_ORDER for h in sls.SIM_SLOT_HEADERS)
-    # the shadow totals, then `vs Price` (2026-12-08), then the scoreboard
-    i = LINEUPS_COLUMN_ORDER.index("PropPts")
-    assert LINEUPS_COLUMN_ORDER[i + 1 : i + 6] == ["vs Price", *sls.SIM_SLOT_HEADERS]
+    # three of the four right after CalPts, beside the columns he builds from; Avail further right
+    i = LINEUPS_COLUMN_ORDER.index("CalPts")
+    assert LINEUPS_COLUMN_ORDER[i + 1 : i + 4] == list(sls.SIM_SLOT_HEADERS[:3])
+    assert sls.SIM_SLOT_HEADERS[3] == "Avail"
+
+
+def test_a_sheet_without_the_build_columns_keeps_the_scoreboard_where_it_was():
+    """Code merged, sheet not changed yet: a sync writes, reads and labels the old four columns."""
+    old = [h for h in HEADER if h not in ("vs Price", "CashOwn", "GppOwn")]
+    old[old.index("PropPts") + 1 : old.index("PropPts") + 1] = list(sls.LEGACY_SLOT_HEADERS)
+    assert sls.slot_headers(old) == sls.LEGACY_SLOT_HEADERS
+    assert [old[i] for i in sls.sim_slots(old)] == list(sls.LEGACY_SLOT_HEADERS)
+    assert sls.stale_cells(old, BLOCKS) == {}
+    # a half-changed sheet (one new column) is still the old layout, never a mix
+    assert sls.slot_headers([*old, "vs Price"]) == sls.LEGACY_SLOT_HEADERS
+
+
+def test_once_the_columns_are_there_the_old_cells_are_blanked_on_both_rows():
+    header = [*HEADER, *sls.LEGACY_SLOT_HEADERS]
+    first, last = column_letter(len(HEADER)), column_letter(len(HEADER) + 3)
+    assert sls.stale_cells(header, [(2, 10)]) == {
+        f"{first}11:{last}11": [["", "", "", ""]],
+        f"{first}12:{last}12": [["", "", "", ""]],
+    }
+
+
+def test_slots_that_do_not_touch_are_written_one_range_per_run():
+    assert sls.slot_cells([8, 9, 10, 21], 11, ["a", "b", "c", "d"]) == {
+        "I11:K11": [["a", "b", "c"]],
+        "V11": [["d"]],
+    }
 
 
 class _ScoreboardClient(FakeClient):
@@ -292,11 +320,10 @@ def test_the_scoreboard_formats_the_marker_the_greens_and_the_matching_highlight
     highlight = {(rng, v[0]) for rng, kind, v in client.rules if kind == "CUSTOM_FORMULA"}
     assert (f"{cash}11", '=$A$11="Cash"') in highlight and (f"{top1}11", '=$A$11="GPP"') in highlight
     formats = dict(client.formats)
-    assert formats[f"{typical}11:{big}11"]["numberFormat"]["pattern"] == "0.0"
+    assert all(formats[f"{c}11"]["numberFormat"]["pattern"] == "0.0" for c in (typical, big))
     assert formats[f"{cash}11"]["wrapStrategy"] == "WRAP"  # the band over the record, two lines
     assert formats[f"{top1}11"]["numberFormat"]["type"] == "PERCENT"
-    # the cells the scoreboard used to sit in (AggPts, CalPts) lose the tiny muted label look
-    assert formats["G12"]["textFormat"]["bold"] is False and formats["H12"] == formats["G12"]
+    assert all(formats[f"{c}12"]["textFormat"]["fontSize"] == 8 for c in _slot_letters())  # the labels
     assert "backgroundColor" in formats["A11"]  # the pale-yellow input look
 
 
@@ -334,9 +361,11 @@ class _EmptyLineupsClient(FakeClient):
     def read_range(self, tab, rng):
         if rng.startswith("A"):  # the header row
             return [self.header]
-        if rng.endswith("12") and rng.count("12") == 2:  # the first block's Remaining row
-            return [list(self.shown_labels)] if self.shown_labels else [[""] * 4]
-        return [self.stale] if self.stale else [[""] * 4]
+        # the scoreboard's columns from row 2: lineup 1's Total row is 11, its Remaining row 12
+        rows = [[""] * 4 for _ in range(30)]
+        rows[11 - 2] = list(self.stale or [""] * 4)
+        rows[12 - 2] = list(self.shown_labels or [""] * 4)
+        return rows
 
 
 def test_a_sync_with_no_players_on_any_lineup_writes_nothing_at_all():
@@ -359,7 +388,6 @@ def test_an_older_wording_on_the_labels_is_replaced_even_when_no_lineup_has_play
     first, _, _, last = _slot_letters()
     assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
     assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
-    assert client.updates["G12"] == [[""]] and client.updates["H25"] == [[""]]  # the old homes are blanked
     assert client.notes  # and their notes
 
 
@@ -373,8 +401,6 @@ def test_write_labels_puts_the_current_wording_on_every_remaining_row_and_nothin
             f"{first}{end + 2}:{last}{end + 2}": [["Typical", "Big night", "Cash chance", "Top 1%"]]
             for _start, end in BLOCKS
         },
-        # AggPts and CalPts held the labels before the scoreboard moved right: blanked, by header name
-        **{f"{letter}{end + 2}": [[""]] for letter in ("G", "H") for _start, end in BLOCKS},
     }
     assert "labels written" in message and client.single == [] and client.notes == []
 
@@ -397,9 +423,11 @@ def test_the_scoreboard_is_found_by_label_wherever_the_columns_sit():
         assert client.updates[f"{first}12:{last}12"] == [sls.labels()]
         assert sls.apply_label_notes(client, "Lineups", header_row=1, name_blocks=BLOCKS, target=190.0) == 4
         assert [cell for cell, _ in client.notes] == [f"{column_letter(i)}12" for i in slots]
-    # a split run is not a scoreboard: nothing is written, the message says why
+    # the four need not touch; a missing or doubled one is not a scoreboard
     split = [*base, sls.SIM_SLOT_HEADERS[0], "EspnPts", *sls.SIM_SLOT_HEADERS[1:]]
-    assert sls.sim_slots(split) is None
+    assert [split[i] for i in sls.sim_slots(split)] == list(sls.SIM_SLOT_HEADERS)
+    assert sls.sim_slots([*base, *sls.SIM_SLOT_HEADERS[:3]]) is None
+    assert sls.sim_slots([*base, *sls.SIM_SLOT_HEADERS, "Avail"]) is None
 
 
 def test_old_numbers_left_on_cleared_lineups_are_blanked_not_skipped():

@@ -136,10 +136,7 @@ IDENTITY = ["Name", "Pos.", "Team", "Opp."]
 # `Bust%` (2026-10-17): moved out of `CEILING_DETAIL` to sit right after `Boom%`, its mirror image.
 # Shadow projections (2026-10-17): `EspnPts` and `PropPts` right after `CalPts`, on all three tabs, linked
 # like `CalPts`. Context only until Model Check has 3 scored weeks of them (`derived.EDGE_SOURCE_COLUMNS`).
-# Value plays (2026-12-08): `vs Price` (`derived.VS_PRICE`, CalPts minus what his salary buys) right before
-# `Val`, linked. Not after `ValAdj`: Lineups' simulator scoreboard is the run `Val, ValAdj, Hit3x%, Boom%`
-# (`sheet_lineup_sim.SIM_SLOT_HEADERS`), and on Player Pool's fold (`Val` hidden) it still reads CalPts,
-# vs Price, ValAdj.
+# `vs Price`, `CashOwn` and `GppOwn` are NOT here: PlayerPoolRaw never carries them (`BUILD_COLUMNS` below).
 DECISION = [
     "DK Sal",
     "Pts",
@@ -147,7 +144,6 @@ DECISION = [
     "CalPts",
     "EspnPts",
     "PropPts",
-    VS_PRICE,
     "Val",
     "ValAdj",
     "Hit3x%",
@@ -266,7 +262,6 @@ LINKED_COLUMNS = [
     "CalPts",
     "EspnPts",
     "PropPts",
-    VS_PRICE,
     "ValAdj",
     "Hit3x%",
     "Boom%",
@@ -294,6 +289,27 @@ LINKED_COLUMNS = [
 # PlayerPoolRaw has no tab-specific extras -- BASE_COLUMN_ORDER exactly.
 PLAYER_POOL_RAW_COLUMN_ORDER = list(BASE_COLUMN_ORDER)
 
+# The build columns (usability build PR C, 2026-12-10): what Sam decides with, right after `CalPts` on Player
+# Pool and Lineups ONLY. They never go on PlayerPoolRaw: Player Pool's and Lineups' native lookups count their
+# column in PlayerPoolRaw, so a column put there moves what every one of them reads (the 2026-12-09 hotfix,
+# 998e9a1). Nothing looks them up there. Their cells find both the player and the column on EdgeRaw by name
+# (`sheet_links.build_lookup_formula`), so no EdgeRaw position is baked into them. `dfs setup build-columns`
+# (`sheet_build_columns`) puts them on an existing sheet.
+BUILD_COLUMNS = (VS_PRICE, "CashOwn", "GppOwn")
+BUILD_ANCHOR = "CalPts"  # they sit right after it
+# Narrower than EdgeRaw's 80: the first screen has to hold them.
+BUILD_WIDTHS = {VS_PRICE: 72, "CashOwn": 72, "GppOwn": 72}
+
+
+def _with_build_columns(names: list[str]) -> list[str]:
+    at = names.index(BUILD_ANCHOR) + 1
+    return [*names[:at], *BUILD_COLUMNS, *names[at:]]
+
+
+# What links to EdgeRaw on Player Pool and Lineups: PlayerPoolRaw's list plus the build columns.
+BUILD_LINKED_COLUMNS = _with_build_columns(LINKED_COLUMNS)
+_BUILD_DECISION = _with_build_columns(DECISION)
+
 # Player Pool: "Source" (which of EdgeRaw/the add-a-player row a row came
 # from) used to sit right after IDENTITY here -- removed entirely (Week 3
 # feedback, A4, 2026-09-22): Sam had no use for it. "Edge ↗" (A3: a
@@ -316,7 +332,7 @@ PLAYER_POOL_COLUMN_ORDER = [
     "Pool",
     *IDENTITY,
     "Edge ↗",
-    *DECISION,
+    *_BUILD_DECISION,
     GAME_LABEL,
     *GAME,
     CEILING_DETAIL_LABEL,
@@ -350,7 +366,7 @@ PLAYER_POOL_COLUMN_ORDER = [
 # describing the lineup.
 LINEUPS_COLUMN_ORDER = [
     *IDENTITY,
-    *DECISION,
+    *_BUILD_DECISION,
     "% of Cap",
     "Issues",
     *LINEUP_METRIC_HEADERS,
@@ -371,7 +387,7 @@ LINEUPS_COLUMN_ORDER = [
     LINEUP_KEY_HEADER,
 ]
 
-assert set(LINKED_COLUMNS) <= set(EDGE_COLUMNS)  # noqa: S101 - internal self-check, not a public contract
+assert set(BUILD_LINKED_COLUMNS) <= set(EDGE_COLUMNS)  # noqa: S101 - internal self-check, not a public contract
 assert len(BASE_COLUMN_ORDER) == len(set(BASE_COLUMN_ORDER))  # noqa: S101
 assert len(PLAYER_POOL_COLUMN_ORDER) == len(set(PLAYER_POOL_COLUMN_ORDER))  # noqa: S101
 assert len(LINEUPS_COLUMN_ORDER) == len(set(LINEUPS_COLUMN_ORDER))  # noqa: S101
