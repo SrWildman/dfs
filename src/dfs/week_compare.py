@@ -1,7 +1,7 @@
 """The Week page's compare rows: which EdgeRaw measures the compare tray shows, and which way is better.
 
-Pure: no I/O. Its reader is the **compare tray** (`week_views.compare_spec` / `compare_json`): 2-4 players side
-by side, the best value per row in bold when the row has a stated direction.
+Pure: no I/O. Its reader is the **compare tray** (`week_views.compare_spec` / `compare_json`): 2-4 players
+side by side, the best value per row in bold when the row has a stated direction.
 
 `HIGH` / `LOW` say which end of a row is better; `None` = no clear direction, never bold. LOW rows are the
 ones where "better" is not "bigger": Bust% and OppPosRank (1 = softest matchup). Salary and the ownership rows

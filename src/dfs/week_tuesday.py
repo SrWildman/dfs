@@ -169,7 +169,7 @@ def vs_html(c: dict, k: dict | None = None) -> str:
     body = (
         '<div class="sec-b"><div class="vsdef">'
         + week
-        + fig(f"Season to date ({weeks} week{'s' if weeks != 1 else ''}), all of them", ss)
+        + fig(f"Season ({weeks} week{'s' if weeks != 1 else ''}), cash and GPP", ss)
         + "</div>"
         + (
             f'<p class="note"><span class="tagchip choice">{weeks} weeks: too few to call</span> under '
@@ -203,15 +203,15 @@ def scores_html(c: dict) -> str:
     )
     cards = c.get("scorecards") or []
     model = table(
-        ["Model", "This week", "Season", "Against its simple baseline", "Weeks", "Status"],
+        ["Model", "Status", "This week", "Season", "Against its simple baseline", "Weeks"],
         [
             [
                 e(r["model"]),
+                _status(r["status"]),  # beside the model, so a phone shows it before the table scrolls
                 e(r["week"]),
                 e(r["season"]),
                 e(r["baseline"]),
                 str(r["weeks"]),
-                _status(r["status"]),
             ]
             for r in cards
         ],
