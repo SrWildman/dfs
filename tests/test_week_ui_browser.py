@@ -690,7 +690,7 @@ def test_the_page_opens_on_the_clocks_day_every_view_has_its_hash_and_the_last_o
     # every day is reachable any day
     pg.click('#views a[data-view="build"]')
     until(pg, "window.dfsViews.current() === 'build'")
-    assert pg.locator("#status-build").is_visible() and pg.locator("#progress").is_visible()
+    assert pg.locator("#status-build").is_visible() and pg.locator("#day-line").is_visible()
     assert pg.locator("#digest").is_visible() and not pg.locator("#board").is_visible()
     pg.click('#views a[data-view="lock"]')
     until(pg, "window.dfsViews.current() === 'lock'")
@@ -987,7 +987,7 @@ def test_a_form_opened_from_another_view_shows_the_run_view(page):
     sight."""
     page.goto(page.url.split("#")[0] + "#build")
     until(page, "!!(window.dfsPool && window.dfsLive)")
-    page.locator('#progress button.runbtn[data-form="1"]').first.click()
+    page.locator('#status-close button.runbtn[data-form="1"]').first.click()
     # `dfsViews.show` sets the hash at once; the view switches in the hashchange handler, a task later: wait
     # for the view itself, then the form must be on screen
     until(page, "document.body.dataset.view === 'run' && !document.querySelector('#run-form').hidden")
@@ -1005,9 +1005,9 @@ def test_a_form_clicked_before_the_command_list_lands_opens_when_it_does(page, s
     pg.route("**/api/commands*", lambda route: held.append(route))
     pg.goto(served.url + "#build")
     until(pg, "!!(window.dfsPool && window.dfsLive)")
-    until(pg, "!!document.querySelector('#progress button.runbtn[data-form=\"1\"]')")
+    until(pg, "!!document.querySelector('#status-close button.runbtn[data-form=\"1\"]')")
     assert held, "the command list was not requested"
-    pg.locator('#progress button.runbtn[data-form="1"]').first.click()
+    pg.locator('#status-close button.runbtn[data-form="1"]').first.click()
     pg.wait_for_timeout(200)
     assert pg.evaluate("document.querySelector('#run-form').hidden") and errors == []
     held[0].continue_()

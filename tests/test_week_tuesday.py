@@ -54,7 +54,6 @@ def _notes(**over):
             "edge": {"synced_at": stamp, "error": None},
             "tffb_gps": {"synced_at": stamp, "error": None, "pending": "GPS not published"},
         },
-        "suggest_at": now - timedelta(hours=30),
         "late_swap_at": None,
         "season_at": None,
         "day": week_today.TUE,
@@ -62,29 +61,25 @@ def _notes(**over):
     return week_today.stale_notes(**args)
 
 
-def test_each_stale_thing_has_a_short_label_and_the_one_command_that_fixes_it():
-    notes = _notes()
-    assert [(n.short, n.fix) for n in notes] == [
-        ("Stale builds", "dfs lineups suggest --iterate"),
+def test_each_stale_thing_has_a_short_label_and_what_to_say_to_fix_it():
+    sun = _notes(late_swap_at=TUE - timedelta(hours=2), day=week_today.SUN)
+    assert [(n.short, n.fix) for n in sun] == [
+        ("Stale late swap", "late swap"),
         ("tffb_gps pending", ""),  # nothing fixes a source that has not published: last
     ]
-    assert "builds on Suggested are from" in notes[0].text
-    sun = _notes(late_swap_at=TUE - timedelta(hours=2), day=week_today.SUN)
-    assert [n.fix for n in sun][:2] == ["dfs lineups late-swap", "dfs lineups suggest --iterate"]
-    assert [n.fix for n in _notes(manifest={})] == ["dfs sync"]
-    # the old sentences are unchanged
-    assert week_today.stale_items(
-        now=TUE, manifest={}, suggest_at=None, late_swap_at=None, season_at=None, day=0
-    ) == [n.text for n in _notes(manifest={}, suggest_at=None)]
+    assert [n.fix for n in _notes(manifest={})] == ["sync"]
+    assert week_today.stale_items(now=TUE, manifest={}, late_swap_at=None, season_at=None, day=0) == [
+        n.text for n in _notes(manifest={})
+    ]
 
 
 def test_the_stale_notice_is_one_line_with_the_rest_behind_a_click():
-    html = week_shell.stale_html(_notes())
+    html = week_shell.stale_html(_notes(late_swap_at=TUE - timedelta(hours=2), day=week_today.SUN))
     summary = html[html.index("<summary") : html.index("</summary>")]
-    assert "Stale builds" in summary and "dfs lineups suggest --iterate" in summary and "+1 more" in summary
-    assert "builds on Suggested" not in summary.split(">", 1)[1]  # the sentence is behind the click
+    assert "Stale late swap" in summary and "say “late swap”" in summary and "+1 more" in summary
+    assert "Late swap last ran" not in summary.split(">", 1)[1]  # the sentence is behind the click
     assert html.count("<li>") == 2 and "Pending (not published yet, not a failure): tffb_gps." in html
-    assert 'class="wk-meta stale warn"' in html
-    only_pending = week_shell.stale_html(_notes(suggest_at=None))
+    assert 'class="wk-meta stale warn"' in html and "dfs " not in html  # no command text
+    only_pending = week_shell.stale_html(_notes())
     assert 'class="wk-meta stale "' in only_pending and "warn" not in only_pending  # grey: nothing to fix
     assert week_shell.stale_html([]) == '<section class="stalebox" id="stale-note"></section>'

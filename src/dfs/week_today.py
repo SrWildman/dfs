@@ -315,7 +315,7 @@ def launcher_state(
 
 @dataclass(frozen=True)
 class Stale:
-    """One thing that is out of date: `short` and `fix` (the one command that fixes it, "" when nothing does)
+    """One thing that is out of date: `short` and `fix` (the phrase that fixes it, "" when nothing does)
     make the header's one line; `text` is the full sentence behind the click."""
 
     short: str
@@ -331,13 +331,13 @@ def stale_notes(
     *,
     now: datetime,
     manifest: dict,
-    suggest_at: datetime | None,
     late_swap_at: datetime | None,
     season_at: datetime | None,
     day: int,
 ) -> list[Stale]:
     """What is out of date, most urgent first (a pending source, which nothing fixes, last). Empty when every
-    thing the page reads is fresh."""
+    thing the page reads is fresh. Builds older than the sync say so in their own tile
+    (`week_shell.build_fact`), not here."""
     notes: list[Stale] = []
     stamps = {}
     for name, v in manifest.items():
@@ -352,8 +352,8 @@ def stale_notes(
         notes.append(
             Stale(
                 "Nothing synced",
-                "dfs sync",
-                "Nothing is synced: run `dfs sync` (the page has no data to read).",
+                "sync",
+                "Nothing is synced yet, so the page has no data to read.",
             )
         )
     else:
@@ -362,31 +362,22 @@ def stale_notes(
             notes.append(
                 Stale(
                     f"Sync failed: {_names(failed)}",
-                    "dfs sync",
+                    "sync",
                     f"Failed their last sync: {', '.join(failed)}.",
                 )
             )
         if newest and now - newest > timedelta(hours=launcher.STALE_HOURS):
             age = ago(now, newest).replace(" ago", "")
             notes.append(
-                Stale(f"Data {age} old", "dfs sync", f"Data is {age} old (last sync {when(now, newest)}).")
+                Stale(f"Data {age} old", "sync", f"Data is {age} old (last sync {when(now, newest)}).")
             )
         late = late_swap_at and newest and day == SUN and late_swap_at < newest - timedelta(minutes=5)
-        if late:  # Sunday: the late swap ahead of the builds
+        if late:
             notes.append(
                 Stale(
                     "Stale late swap",
-                    "dfs lineups late-swap",
+                    "late swap",
                     f"Late swap last ran {when(now, late_swap_at)}, before the last sync: run it again.",
-                )
-            )
-        if suggest_at and newest and suggest_at < newest - timedelta(minutes=5):
-            notes.append(
-                Stale(
-                    "Stale builds",
-                    "dfs lineups suggest --iterate",
-                    f"The builds on Suggested are from {when(now, suggest_at)}, before the last sync "
-                    f"({when(now, newest)}): rebuild if the sync changed anything you care about.",
                 )
             )
         if pending:
@@ -401,8 +392,8 @@ def stale_notes(
         notes.append(
             Stale(
                 f"Season-long {ago(now, season_at).replace(' ago', '')} old",
-                "dfs season sync",
-                f"The season-long view is from {when(now, season_at)}: `season sync` refreshes it.",
+                "season sync",
+                f"The season-long view is from {when(now, season_at)}.",
             )
         )
     return notes + pend

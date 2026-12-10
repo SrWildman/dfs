@@ -43,7 +43,7 @@ def test_a_run_button_shows_running_with_elapsed_time_then_done_with_its_last_li
     s = Served(tmp_path, job_script=JOB)
     try:
         ctx, pg, errors = open_page(browser, s)
-        sel = "#progress button.runbtn:not([data-form])"
+        sel = "#status-build button.runbtn:not([data-form])"
         command = pg.evaluate(f"document.querySelector({sel!r}).dataset.command")
         label = pg.evaluate(f"document.querySelector({sel!r}).textContent")
         pg.locator(sel).first.click()

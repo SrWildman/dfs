@@ -80,7 +80,7 @@ def test_a_thanksgiving_page_names_no_saturday_sunday_or_tuesday_on_its_day_view
         steps = {s.name: s.status for s in week_board.progress(inp, {})}
     nav = re.search(r'<nav id="views".*?</nav>', page, re.S).group(0)
     assert "Wed · Build" in nav and "Thu · Lock" in nav and "Fri · Close" in nav
-    for sid in ("status-build", "status-lock", "status-close", "progress", "lock-card", "chalk-sun"):
+    for sid in ("status-build", "status-lock", "status-close", "day-line", "lock-card", "chalk-sun"):
         m = re.search(rf'id="{sid}".*?</section>', page, re.S)
         if m is None:
             continue

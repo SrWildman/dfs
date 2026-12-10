@@ -302,8 +302,12 @@ LIVE_BUTTON = "runbtn-slot"  # `week_live.augment` turns this span into a button
 STATIC_ONLY = "static-only"  # a paragraph the live page drops (it has the buttons instead)
 
 
-def run_button(command: str, label: str) -> str:
-    """Empty on the static page (which shows the phrase to say); the served page makes it a button."""
+def run_button(command: str, label: str, *, form: bool = False) -> str:
+    """Empty on the static page (which shows the phrase to say); the served page makes it a button. `form`:
+    the button opens the command's options first (the close), never runs it at a click."""
+    if form:
+        attrs = f'class="runbtn" data-command="{e(command)}" data-form="1"'
+        return f'<button type="button" {attrs}>{e(label)}</button>' if _LIVE.get() else ""
     return f'<span class="{LIVE_BUTTON}" data-command="{e(command)}" data-label="{e(label)}"></span>'
 
 
@@ -1231,18 +1235,8 @@ margin:0 0 14px;
 min-width:0}
 .card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin-bottom:6px}
 .asof{color:var(--dim);font-size:12.5px;margin-left:auto}
-.prog{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:0 0 14px}
-.step{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;
-flex-direction:column;min-width:0}
-.step span{color:var(--dim);font-size:13px}.step.done{border-color:var(--proven);
-background:var(--proven-soft)}
-.step.next{border:2px solid var(--accent);background:var(--accent-soft)}
-.step.done b::before{content:"✓ ";color:var(--proven)}
 .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:start}
 .brief ul{margin:4px 0 8px;padding-left:20px}.brief li{margin:5px 0}
-.next-btn{background:var(--accent);color:var(--on-fill);border:0;border-radius:7px;padding:7px 16px;
-font:inherit;font-weight:600;cursor:pointer}
-.nextline{margin:8px 0 0}
 button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);
 border-radius:6px;padding:3px 9px;cursor:pointer}
 button:disabled{cursor:default;opacity:.55}
@@ -1401,10 +1395,9 @@ table.board tr.fade-row td:first-child{background:var(--bad-soft)}
 table.ex tr.pos td:first-child{background:var(--bg)}
 body.live.chat-open .grid,body.live.chat-open .charts-row{grid-template-columns:minmax(0,1fr)}
 .drawer{z-index:28}
-@container (max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}
-.prog{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.prog{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:520px){.prog{grid-template-columns:repeat(2,1fr)}.games{grid-template-columns:1fr}
+@container (max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.games{grid-template-columns:1fr}
 table.board .why{min-width:160px}h1{font-size:22px}}
 """
 
@@ -1797,7 +1790,6 @@ def render(
         by_id = wb.pool_by_id(inp, live_pool)
         board = wb.board(inp)
         panel = wb.pool_panel(inp, board, pool)
-        steps = wb.progress(inp, pool)
         lv = lock_view(inp, sheet)
         st = lv.state if lv is not None else "build"
         top = lv.changes.top if lv is not None and st == "lock" else None
@@ -1847,7 +1839,6 @@ def render(
         stale = week_today.stale_notes(
             now=inp.now,
             manifest=inp.manifest,
-            suggest_at=suggest_time(inp),
             late_swap_at=parse_time((inp.late_swap or {}).get("saved_at")),
             season_at=parse_time((inp.season_long or {}).get("saved_at")),
             day=day,
@@ -1890,7 +1881,8 @@ def render(
         digest = wrap(week_saturday.digest_html(inp, board, open_=not built_any), "digest")
         # the one data-likes list, open, right under "Chalk you're not on" (before a build, which has no chalk
         # card, under the slate and the calls)
-        likes = wrap(week_top.likes_html(week_likes.data_likes(board, inp.edge or [], pool), board), "likes")
+        likes_list = week_likes.data_likes(board, inp.edge or [], pool)
+        likes = wrap(week_top.likes_html(likes_list, board), "likes")
         saturday = (
             (
                 wrap(week_saturday.chalk_html(inp, ds=chalk_ds, live=live), "chalk")
@@ -1904,25 +1896,26 @@ def render(
             + wrap(week_saturday.fades_html(inp, board, open_=False), "fades")
             + wrap(week_top.pool_panel_html(panel, live, source), "pool")
         )
-        playbook = {
-            view: week_playbook.html(
-                view,
-                week_playbook.checklist(
-                    view,
-                    runs=inp.runs,
-                    now=inp.now,
-                    steps=steps,
-                    pool_total=panel.total,
-                    likes_left=len(week_likes.data_likes(board, inp.edge or [], pool)),
-                    built=built_any,
-                ),
-                week_playbook.TITLES[view],
-            )
-            for view in ("build", "lock", "close")
-        }
+        # the day's one line (expert review, item 2): what is left today, or that's everything
+        typed = (
+            sheet.lineups
+            if sheet is not None and sheet.ok and sheet.lineups is not None
+            else (inp.sheet_lineups or {}).get("lineups")
+        )
+        today = week_playbook.day_line(inp, pool, typed, sheet.title if sheet is not None else "")
+        counts = []
+        if today.phase in (week_playbook.BUILD, week_playbook.LOCK) and built_any:
+            off = week_saturday.chalk_not_on(inp, week_sunday.cash_lineup(inp, lv)[0]) or []
+            card_id = week_sunday.CHALK_ID if today.phase == week_playbook.LOCK else week_saturday.CHALK_ID
+            if off:
+                names = "name" if len(off) == 1 else "names"
+                counts.append((f"{len(off)} chalk {names} you're not on", card_id))
+        if likes_list and today.phase in (week_playbook.POOL, week_playbook.BUILD):
+            counts.append((f"the data likes {len(likes_list)}", "likes"))
+        day_html = week_playbook.html(today, counts)
         side = (
             wrap(week_top.cash_lineup_side(inp), "side-build")
-            + wrap(week_shell.this_week_html(steps, live) + LIVE_CONTEST, "side")
+            + wrap(LIVE_CONTEST, "side")
             + wrap(week_tuesday.next_html(inp), "close")
         )
         page = (
@@ -1936,7 +1929,7 @@ def render(
             f'</head><body data-state="{e(st)}"><main>'
             + week_shell.header_html(inp, st, live, sub, week_shell.stale_html(stale))
             + "".join(wrap(lines[k], f"status-{k}") for k in ("build", "lock", "close"))
-            + "".join(wrap(playbook[k], k) for k in ("build", "lock", "close"))
+            + wrap(day_html, "day-line")
             + '<div class="layout"><div class="mainc">'
             + saturday
             + wrap(week_sunday.sunday_html(inp, lv, live), "lock")  # the design pass's Sunday
@@ -1946,7 +1939,7 @@ def render(
             + f'</div><aside class="side" aria-label="This week">{side}</aside></div>'
             + week_shell.more_html()
             + wrap(
-                week_top.brief_html(sentences, wb.next_step(steps), live, week_today.DAY_NAMES[day])
+                week_top.brief_html(sentences, week_today.DAY_NAMES[day])
                 + week_views.overview_section(inp, board, panel),
                 "overview",
             )
