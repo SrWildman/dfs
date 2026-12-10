@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from dfs import kickoff, week_playbook, week_today
+from dfs import kickoff, proof, week_playbook, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import BUILD_BUTTON, builds_of, e, num
@@ -345,7 +345,7 @@ def tuesday_facts(inp: WeekInputs) -> list[Fact]:
     cashed, entered = cash.get("cashed"), cash.get("entered")
     cards: dict[str, int] = {}
     for r in c.get("scorecards") or []:
-        st = str(r.get("status") or "")
+        st = proof.label(str(r.get("status") or ""))
         if st:
             cards[st] = cards.get(st, 0) + 1
     return [

@@ -431,7 +431,7 @@ def usage_section(inp) -> str:
 INJURY_HOW = (
     "Every player DraftKings marks OUT / D / Q / IR on the slate, and every other player on the injury report "
     "(nflverse) with a game-day designation. Practice = nflverse's practice status at each sync this week, "
-    "by the day we saw it. Benefits = the plays model's teammate bump (Shadow): his work to his teammates, "
+    "by the day we saw it. Benefits = the plays model's teammate bump (not proven): his work to his teammates, "
     "the measured bump minus what the projections already moved."
 )
 STATUS_RANK = {"OUT": 0, "IR": 0, "D": 1, "Q": 2}
@@ -570,7 +570,7 @@ MODEL_HOW = (
     "source, n = how many rate him; hover a row for each source)."
 )
 CALLS_HOW = (
-    "The plays model's calls (Shadow: not proven). Until the M1.6 labels clear the bar, a cash AVOID on a 30%+ "
+    "The plays model's calls (not proven). Until the M1.6 labels clear the bar, a cash AVOID on a 30%+ "
     'CashOwn player and any label its own reason contradicts read "no call: label under review". '
     "Cash AVOID: the bottom 30% by the sim's Cash % for the price within the position; GPP FADE: the "
     "simulated top-1% share against GppOwn. A hit: AVOID below his position's median points per $1K; FADE "
