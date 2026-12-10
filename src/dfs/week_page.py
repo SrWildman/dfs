@@ -432,49 +432,36 @@ def tier_plan_html(inp: WeekInputs) -> str:
 
 
 def contest_plan_section(inp: WeekInputs, registered: set[str] | None) -> Section:
+    from dfs import week_gpp
+
     trust = TRUST["contest_plan"]
     plan = inp.contest_plan
     tiers = tier_plan_html(inp)
+    record = week_gpp.record_html(inp)
     if not plan:
         built = registered is None or "dfs contests plan" in registered
         why = (
-            "Your ROI and the rake by format, and the H2H opponents to avoid"
+            "The rake by format and the H2H opponents to avoid"
             if built
             else "`dfs contests plan` (Plan D) is not built yet, so there is no plan to show"
         )
         return Section(
             "contest-plan",
             "Contest plan",
-            tiers + not_run(why, command="dfs contests plan" if built else None),
+            record + tiers + not_run(why, command="dfs contests plan" if built else None),
             trust,
-            ran=False,
+            ran=bool(inp.ledger),
         )
     parts = []  # no caps by format (blueprint Phase B: the ledger shows the record; nothing caps)
-    if plan.get("roi"):
-        rows = [
-            [
-                e(r["format"]),
-                e(r.get("entries", "")),
-                e(pct(num(r.get("roi")), 1)),
-                e(pct(num(r.get("rake")), 0)),
-            ]
-            for r in plan["roi"]
-        ]
-        parts.append(
-            "<h4>Your ROI and the rake, by format</h4>"
-            + table(
-                ["Format", "Entries", "ROI", "Rake"],
-                rows,
-                how="Your contest log: ROI = net / fees by format; rake = 1 - prize pool / (entries x fee).",
-            )
-        )
     if plan.get("h2h_avoid"):
         parts.append(
             "<h4>H2H opponents to avoid</h4>"
             + bullets([f"{e(o['opponent'])} ({e(o.get('record', ''))})" for o in plan["h2h_avoid"]])
         )
     parts.append(note("Last week's spend against this plan is under Last week."))
-    return Section("contest-plan", "Contest plan", tiers + "".join(parts), trust, asof=_saved(inp, plan))
+    return Section(
+        "contest-plan", "Contest plan", record + tiers + "".join(parts), trust, asof=_saved(inp, plan)
+    )
 
 
 def _saved(inp: WeekInputs, payload: dict | None) -> str:
@@ -672,87 +659,11 @@ def _chip(key: str) -> str:
     return chip_html(label, why)
 
 
-def stacks_trust(inp: WeekInputs) -> tuple[str, str]:
-    retro = inp.stacks_retro or {}
-    verdict = retro.get("verdict")
-    z = num(retro.get("combined_z"))
-    if verdict in ("tested", "weak"):
-        zt = f"z {z:.2f}" if z is not None else ""
-        return (
-            SHADOW,
-            f"The retro rates the leverage signal {verdict} ({zt}); the audit calls it weak but real: "
-            "information, not a rule.",
-        )
-    return UNTESTED, "The stacks retro has not rated the leverage signal yet."
+def gpp_section(inp: WeekInputs, stack_pick: str = "", lv=None) -> Section:  # noqa: ANN001 - LockView
+    """The GPP section (`week_gpp`)."""
+    from dfs import week_gpp
 
-
-def gpp_section(inp: WeekInputs, stack_pick: str = "") -> Section:
-    trust = TRUST["gpp"]
-    gpp = sorted(builds_of(inp, "gpp"), key=lambda b: -(num((b.get("metrics") or {}).get("p_gpp")) or 0))[:3]
-    body = []
-    if gpp:
-        rows = []
-        for b in gpp:
-            m = b.get("metrics") or {}
-            rows.append(
-                [
-                    e(b.get("number", "")),
-                    e(b.get("title", "").split("  ·  ", 1)[-1]),
-                    pns(b.get("names", [])),
-                    e(pct(num(m.get("p_gpp")), 1)),
-                ]
-            )
-        body.append(
-            table(
-                ["Build", "Shape", "Players", "Top 1%"],
-                rows,
-                how="The last dfs lineups suggest round's GPP builds, the top 3 by simulated Top 1% (the "
-                "chance to finish in the top 1% of the generated GPP field).",
-            )
-        )
-        body.append(
-            note("The audit's use for these: single-entry and small-field GPPs (under about 1,000 entrants).")
-        )
-    else:
-        body.append(
-            not_run(
-                "No GPP builds are saved for this week",
-                say="build me lineups",
-                command="dfs lineups suggest",
-                button=BUILD_BUTTON,
-            )
-        )
-    stacks = inp.stacks
-    label, why = stacks_trust(inp)
-    body.append(f"<h4>Top 3 stacks {chip_html(label, why)}</h4>")
-    if stacks and stacks.get("rows"):
-        rows = [
-            [
-                pn(r["qb"]),
-                pns(str(r.get("mates") or "").split(", ")),
-                e(r["game"]),
-                e(pct(num(r.get("top1")), 1)),
-                e(f"{r['lift']:.1f}x") if num(r.get("lift")) is not None else "-",
-                e(pct(num(r.get("lev")), 1)) if r.get("lev") is not None else "-",
-            ]
-            for r in stacks["rows"]
-        ]
-        body.append(
-            table(
-                ["QB", "Teammates", "Game", "Top 1%", "Lift", "Lev"],
-                rows,
-                how="Information: the Stacks tab's top rows as dfs stacks saved them: each QB stack's "
-                "simulated Top 1% rate against how much of the generated GPP field plays it.",
-            )
-        )
-        body.append(
-            note(f"Sorted by {stacks.get('sorted_by') or 'simulated Top 1%'}. {stacks_trust(inp)[1]}")
-        )
-    else:
-        body.append(not_run("The Stacks view has not been saved for this week", command="dfs stacks"))
-    ran = bool(gpp) or bool(stacks and stacks.get("rows"))
-    body.append(stack_pick)  # the top two stacks with their buttons (`week_top.stack_html`)
-    return Section("gpp", "GPP", "".join(body), trust, ran=ran, asof=round_label(inp))
+    return week_gpp.section(inp, stack_pick, lv)
 
 
 def unknowns_section(inp: WeekInputs) -> Section:
@@ -1565,12 +1476,7 @@ def fold_line(sid: str, inp: WeekInputs, built: dict[str, Section]) -> tuple[str
                 points = num(d.get("projection")) or 0
                 return f"Default {points:.0f} points, {k} open spot{'' if k == 1 else 's'}", False
             return (f"{len(bs)} cash builds" if bs else "no cash builds yet"), False
-        best = max((num((b.get("metrics") or {}).get("p_gpp")) or 0 for b in bs), default=0)
-        st = ((inp.stacks or {}).get("rows") or [])[:1]
-        top = f"; top stack {st[0].get('qb', '')} + {st[0].get('mates', '')}" if st else ""
-        return (
-            f"{len(bs)} GPP builds, best Top 1% {pct(best, 1)}" if bs else "no GPP builds yet"
-        ) + top, False
+        return getattr(s, "line", ""), False
     if sid in ("field-review", "exposure", "numbers"):
         from dfs import week_learn as wl
 
@@ -1800,7 +1706,7 @@ def render(
                 changes_section(inp),
                 contest_plan_section(inp, registered),
                 cash_section(inp),
-                gpp_section(inp, stack_pick),
+                gpp_section(inp, stack_pick, lv),
                 season_section(inp),
                 last_week_section(inp),
                 unknowns_into_sunday(sunday_section(inp), unknowns_section(inp)),

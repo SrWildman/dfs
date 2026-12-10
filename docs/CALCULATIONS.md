@@ -2285,13 +2285,35 @@ Read from the sheet by header and label, never by position: the Season tab's `We
 ## Sunday inactives and pivots (`inactives.py`; Week page; Plan K item 2)
 
 Lineups: `data/entered/<season>-wk<NN>.json` (`dfs entries record`), else the Lineups tab's built lineups. Flagged: `Avail` in
-OUT / IR / D / Q from the last sync, game not started (`GameStart` read as Eastern wall time). A lineup's kind is its
-build's, else its contests' (any GPP makes it GPP), else its Lineups marker (blank = cash).
+OUT / IR / D / Q from the last sync, game not started (`GameStart` read as Eastern wall time). A lineup's kind:
+entered, cash when any of its contests is a double-up, 50/50 or H2H (even if it is also in a GPP), GPP when none is, else its
+build's. On the Lineups tab, its mark; with no mark, cash only while no lineup is marked Cash (`lineup_state.kind_of`).
 
 Pivots, all at once: fits the slot (his position; FLEX takes RB / WR / TE; the slot comes from DraftKings' order of the nine
 names), `Salary <= his salary + (50,000 - the lineup's salary)` (only his salary when one of the nine is not on the slate),
-clean `Avail`, game not started, not already in the lineup. Ranked by `CalPts` for cash, by `Leverage` (ceiling rank minus
-ownership rank) for GPP; before ownership publishes a GPP lineup ranks by `CalPts` and says so. Three each.
+clean `Avail`, game not started, not already in the lineup. Ranked by `CalPts` for both; a GPP
+pivot shows his `GppOwn` beside it, the lower first on a tie. Three each.
+
+## The line that pays (`late_swap_position.paid_standing`; Week page, Sunday's late games)
+
+The median, over the live draws, of the lineup's score minus the line. Cash: the cash line. GPP: the score at the share its
+contests pay (the median `Places_Paid / Contest_Entries` of the same series this season, else of his GPPs this season, else
+22%), from a live export's places, else the top-1% line less the measured offset (47.7 points at 22%), marked "about".
+
+## The GPP section (`week_gpp.py`; Week page; expert review, item 3)
+
+**Your GPP lineups**: the recorded entries once there are any (`data/entered/`), else the Lineups tab. CalPts = the nine's
+CalPts, whole points, with the gap to his best. Under 5% = players whose `GppOwn` is under 0.05. Also in cash = players shared
+with his first cash lineup.
+
+**What each contest has paid you**: the ledger's rows (`ledger.py`), his own paid entries over the seasons shown: ROI = net /
+fees, SE by resampling whole season-weeks, this season's net in dollars. The words: within 2 SE of zero "too close to call",
+else "losing" or "winning". Information only: nothing is reordered or hidden.
+
+**The stacking line**: over the standings saved for his 2026 GPPs (52 contests, 165,000 lineups, Weeks 2, 4-9 and 11-13), the
+share of lineups in their contest's top 10%: 12.0% of those with the quarterback and two or more of his WR / TE, 9.1% of the
+rest. By week +2.8 points (SE 0.8), ahead in 8 of 10 weeks. One of about 30 splits looked at, so it reads "leans, not proven".
+Measured 2026-12-10; the constants are `week_gpp.STACK_*`.
 
 ## The Lock state's change list (`lock_state.py`; Week page, Sunday view; blueprint Phase C2)
 

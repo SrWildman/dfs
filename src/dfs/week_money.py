@@ -12,6 +12,7 @@ from dfs import consensus as cons
 from dfs import entry_plan as ep
 from dfs import inactives as ina
 from dfs import practice as prac
+from dfs.week_gpp import CSS as GPP_CSS
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import (
     DATA,
@@ -1090,3 +1091,4 @@ table.ledger svg.iv .band{fill:var(--ink);opacity:.18}
 table.ledger svg.iv .m{fill:var(--ink)}
 table.ledger td:nth-child(3){min-width:170px}
 """
+LEDGER_CSS += GPP_CSS  # the GPP section's, with the record table the contest plan shows too
