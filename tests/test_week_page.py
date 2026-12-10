@@ -409,7 +409,7 @@ def test_the_cash_fold_shows_the_default_its_core_and_open_spots_and_never_a_per
     inp = replace(full, cash_core=cash_core_payload())
     page = html.unescape(week_page.render(inp))
     text = re.sub(r"<[^>]+>", " ", page)
-    assert "Default cash lineup: 131 points" in text and "cash builds have cashed" not in text
+    assert "Default cash lineup: 131 points" in text
     assert "Open spots (1): FLEX: Puka Nacua or Wan'Dale Robinson" in text
     assert 'id="cash-board"' in page and 'id="open-spots"' in page and 'id="cash-lineup"' in page
     flat = " ".join(text.split())
@@ -421,7 +421,7 @@ def test_the_cash_fold_shows_the_default_its_core_and_open_spots_and_never_a_per
         part = page[start : page.index("</section>", start)]
         assert "58%" not in part and "Cash %" not in part
     fold = html.unescape(week_page.cash_section(inp).html())
-    for word in ("73%", "60%", "Cash %", "58%"):
+    for word in ("73%", "60%", "Cash %", "58%", "have cashed"):
         assert word not in fold
 
 
