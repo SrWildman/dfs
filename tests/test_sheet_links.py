@@ -438,8 +438,7 @@ def test_link_edge_columns_groups_and_collapses_game_ceiling_detail_movement_and
         # (L..AL until `EspnPts` / `PropPts` joined the linked columns, 2026-10-17: two more ahead of it)
         # (N..AN until `Bust%` moved out of the Ceiling detail group to sit after `Boom%`, 2026-10-17: the
         # merged block starts one column later, its end is unchanged)
-        # (O..AN until `vs Price` joined the linked columns, 2026-12-08: one more ahead of it)
-        ("Player Pool", "P", "AO", True),
+        ("Player Pool", "O", "AN", True),
     ]
 
 

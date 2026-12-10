@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from dfs import perf
 from dfs.column_reorder import compute_column_moves
-from dfs.sheet_columns import LINKED_COLUMNS
+from dfs.sheet_columns import BUILD_LINKED_COLUMNS
 from dfs.sheet_lineup_sim import is_retired_sim_header
 from dfs.sheet_links import link_edge_columns
 from dfs.sheet_native_links import rewrite_native_lookup_columns
@@ -212,7 +212,8 @@ def migrate_tab_to_designed_order(
     # The simulator's four numbers used to have columns of their own (Median, p90, P(cash), P(<target>+));
     # they now sit on each Total row, so a sheet that still has the columns has them removed first.
     retire_lineup_sim_columns(client, tab, header_row=header_row)
-    native_target = [name for name in target_order if name not in LINKED_COLUMNS]
+    linked = [name for name in BUILD_LINKED_COLUMNS if name in target_order]
+    native_target = [name for name in target_order if name not in linked]
     created = provision_missing_columns(
         client, tab, native_target, header_row=header_row, header_repeats_at=header_repeats_at
     )
@@ -220,7 +221,13 @@ def migrate_tab_to_designed_order(
 
     report.append(
         link_edge_columns(
-            client, tab, name_blocks, edge_tab, header_row=header_row, header_repeats_at=header_repeats_at
+            client,
+            tab,
+            name_blocks,
+            edge_tab,
+            header_row=header_row,
+            header_repeats_at=header_repeats_at,
+            columns=linked,
         )
     )
     if rewrite_native:
@@ -255,6 +262,7 @@ def migrate_tab_to_designed_order(
             header_row=header_row,
             header_repeats_at=header_repeats_at,
             force=True,
+            columns=linked,
         )
     )
 

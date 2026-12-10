@@ -131,14 +131,14 @@ def test_stale_native_cells_finds_a_formula_that_is_not_todays_and_refresh_rewri
 # --- 2026-12-09: the index comes from the sheet's own PlayerPoolRaw header, not the code's order -----------
 
 
-def _header_without_vs_price() -> list[str]:
-    """A sheet synced before `vs Price` existed: the code's order with that one column left out."""
-    return [name for name in PLAYER_POOL_RAW_COLUMN_ORDER if name != "vs Price"]
+def _header_missing_one() -> list[str]:
+    """A sheet behind the code: the code's order with one linked column (`AggPts`) left out."""
+    return [name for name in PLAYER_POOL_RAW_COLUMN_ORDER if name != "AggPts"]
 
 
 def test_native_lookup_index_follows_the_sheets_header_when_the_code_knows_a_column_it_lacks():
-    assert "vs Price" in PLAYER_POOL_RAW_COLUMN_ORDER  # the situation this guards: code ahead of the sheet
-    raw = _header_without_vs_price()
+    assert "AggPts" in PLAYER_POOL_RAW_COLUMN_ORDER  # the situation this guards: code ahead of the sheet
+    raw = _header_missing_one()
     for name in NATIVE_LOOKUP_COLUMNS:
         formula = native_lookup_formula(5, name, header=raw)
         index = raw.index(name) + 1
@@ -148,8 +148,8 @@ def test_native_lookup_index_follows_the_sheets_header_when_the_code_knows_a_col
 
 
 def test_native_lookup_formula_raises_for_a_column_the_sheet_lacks():
-    with pytest.raises(ValueError, match="vs Price"):
-        native_lookup_formula(5, "vs Price", header=_header_without_vs_price())
+    with pytest.raises(ValueError, match="AggPts"):
+        native_lookup_formula(5, "AggPts", header=_header_missing_one())
 
 
 class _TwoTabClient:
@@ -171,9 +171,9 @@ def test_rewrite_and_stale_check_use_the_sheets_raw_header_not_the_codes_order()
     from dfs.sheet_native_links import stale_native_cells
 
     tab_header = ["Name", *NATIVE_LOOKUP_COLUMNS]
-    client = _TwoTabClient(tab_header, _header_without_vs_price())
+    client = _TwoTabClient(tab_header, _header_missing_one())
     rewrite_native_lookup_columns(client, "Player Pool", [(3, 3)], header_row=1)
-    raw = _header_without_vs_price()
+    raw = _header_missing_one()
     written = {}
     for _tab, a1, rows in client.writes:
         start = a1.split(":")[0].rstrip("0123456789")
@@ -191,3 +191,16 @@ def test_rewrite_and_stale_check_use_the_sheets_raw_header_not_the_codes_order()
     assert len(stale_native_cells(client, "Player Pool", [(3, 3)])) > 0
     client.read_formula = lambda tab, a1: [right]
     assert stale_native_cells(client, "Player Pool", [(3, 3)]) == []
+
+
+def test_the_build_columns_never_go_on_playerpoolraw_so_no_native_lookup_moves():
+    """Every Player Pool / Lineups native lookup counts its column in PlayerPoolRaw: a column put there moves
+    what all of them read (2026-12-09). vs Price, CashOwn and GppOwn are Player Pool's and Lineups' only."""
+    from dfs.sheet_columns import BUILD_COLUMNS, LINEUPS_COLUMN_ORDER, PLAYER_POOL_COLUMN_ORDER
+    from dfs.sheet_links import LINKED_EDGE_COLUMNS
+
+    assert not set(BUILD_COLUMNS) & set(PLAYER_POOL_RAW_COLUMN_ORDER)
+    assert not set(BUILD_COLUMNS) & set(LINKED_EDGE_COLUMNS)
+    for order in (PLAYER_POOL_COLUMN_ORDER, LINEUPS_COLUMN_ORDER):
+        at = order.index("CalPts") + 1
+        assert tuple(order[at : at + 3]) == BUILD_COLUMNS

@@ -40,7 +40,7 @@ from dfs.sources.nflverse_games import GAMES_COLUMNS
 from dfs.sources.nflverse_pbp import TEAM_METRIC_COLUMNS
 from dfs.sources.tffb_gps import GPS_COLUMNS
 from dfs.sources.weather import WEATHER_COLUMNS
-from dfs.weekly_reset import LINEUPS_NAME_BLOCKS, PLAYER_POOL_NAME_BLOCKS
+from dfs.weekly_reset import LINEUPS_NAME_BLOCKS, PLAYER_POOL_HEADER_ROW, PLAYER_POOL_NAME_BLOCKS
 
 # PROMPT_BOARD_FIXES.md item 1: GamesRaw's own column order, for anything
 # that needs a GamesRaw letter without hardcoding one -- `GAMES_COLUMNS`
@@ -427,20 +427,32 @@ SLATE_TEAMS_TITLE = (
 )
 
 
-def _pp_col(name: str) -> str:
-    if name not in PLAYER_POOL_COLUMN_ORDER:
-        raise KeyError(f"{name!r} is not in PLAYER_POOL_COLUMN_ORDER -- cannot build a view referencing it.")
-    return column_letter(PLAYER_POOL_COLUMN_ORDER.index(name))
+def _pp_col(name: str, header: list[str] | None = None) -> str:
+    """A Player Pool column's letter, from the sheet's own `header` when the caller read one (the code's order
+    can know a column the sheet does not have yet), else from the designed order."""
+    order = header or PLAYER_POOL_COLUMN_ORDER
+    if name not in order:
+        raise KeyError(f"Player Pool has no {name!r} column -- cannot build a view referencing it.")
+    return column_letter(order.index(name))
 
 
-def _pp_rng(pool_tab: str, name: str, start_row: int, end_row: int) -> str:
+def _pool_header(client: SheetsClient, pool_tab: str) -> list[str]:
+    """Player Pool's header row as the sheet has it today; [] when it cannot be read as one."""
+    if not client.tab_exists(pool_tab):
+        return []
+    rows = client.read_range(pool_tab, f"A{PLAYER_POOL_HEADER_ROW}:{PLAYER_POOL_HEADER_ROW}")
+    header = [str(h).strip() for h in rows[0]] if rows else []
+    return header if "Name" in header and "Id" in header else []
+
+
+def _pp_rng(pool_tab: str, name: str, start_row: int, end_row: int, header: list[str] | None = None) -> str:
     """`Player Pool!$D$3:$D$12` for a named Player Pool column, restricted
     to one position's own fixed row block (`weekly_reset.
     PLAYER_POOL_NAME_BLOCKS`) -- Player Pool's header names differ from
     EdgeRaw's own for the native columns (`DK Sal` not `Salary`, `Pts` not
     `ProjPts`), so this is a separate lookup from `_rng`/`_col`, not a
     reuse of them."""
-    letter = _pp_col(name)
+    letter = _pp_col(name, header)
     return f"{_q(pool_tab)}!${letter}${start_row}:${letter}${end_row}"
 
 
@@ -506,7 +518,8 @@ def build_board(
 
     Every EdgeRaw-derived panel is regenerated against the CURRENT `EDGE_COLUMNS` layout via `_rng`/`_col`
     (re-run `dfs setup build-views` after any EdgeRaw column reorder); Player Pool-derived panels are the same
-    idea against `sheet_columns.PLAYER_POOL_COLUMN_ORDER` via `_pp_rng`."""
+    idea against Player Pool's own header row via `_pp_rng`."""
+    pool_header = _pool_header(client, player_pool_tab)
     existing_queue: list[tuple] = []  # (name, pos, team, reason, id), whichever layout the Board had
     existing_portfolio = ""
     if client.tab_exists(BOARD_TAB):
@@ -663,7 +676,11 @@ def build_board(
     def pp_all(column: str) -> str:
         """One Player Pool column across the five position blocks, stacked as one array."""
         return (
-            "{" + ";".join(_pp_rng(player_pool_tab, column, s, e) for s, e in PLAYER_POOL_NAME_BLOCKS) + "}"
+            "{"
+            + ";".join(
+                _pp_rng(player_pool_tab, column, s, e, pool_header) for s, e in PLAYER_POOL_NAME_BLOCKS
+            )
+            + "}"
         )
 
     p_name, p_pos, p_team = pp_all("Name"), pp_all("Pos."), pp_all("Team")
@@ -703,9 +720,9 @@ def build_board(
     )
 
     def _pool_summary_row(position: str, start: int, end: int) -> list[str]:
-        pp_name = _pp_rng(player_pool_tab, "Name", start, end)
-        pp_salary = _pp_rng(player_pool_tab, "DK Sal", start, end)
-        pp_tag = _pp_rng(player_pool_tab, "Pool", start, end)
+        pp_name = _pp_rng(player_pool_tab, "Name", start, end, pool_header)
+        pp_salary = _pp_rng(player_pool_tab, "DK Sal", start, end, pool_header)
+        pp_tag = _pp_rng(player_pool_tab, "Pool", start, end, pool_header)
         pooled = f'{pp_name}<>""'
         cheapest = f"SORT(FILTER({{{pp_name},{pp_salary}}},{pooled}),2,TRUE)"
         return [
@@ -736,7 +753,7 @@ def build_board(
     qb_block, wr_block, te_block = (PLAYER_POOL_NAME_BLOCKS[_POSITIONS.index(p)] for p in ("QB", "WR", "TE"))
 
     def _pp(column: str, block: tuple[int, int]) -> str:
-        return _pp_rng(player_pool_tab, column, block[0], block[1])
+        return _pp_rng(player_pool_tab, column, block[0], block[1], pool_header)
 
     qb_names, qb_teams, qb_opps = _pp("Name", qb_block), _pp("Team", qb_block), _pp("Opp.", qb_block)
     stacks_spill = (

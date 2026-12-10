@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +13,9 @@ from typer.testing import CliRunner
 from dfs import cli, sheet_lineup_columns
 from dfs.derived import ZONE_LABELS
 from dfs.lineup_columns import (
-    AUDIT_VISIBLE,
+    LEGACY_POOL_VISIBLE,
+    LEGACY_VISIBLE,
+    LINEUPS,
     POOL,
     POOL_VISIBLE,
     VISIBLE,
@@ -21,7 +25,7 @@ from dfs.lineup_columns import (
     span_text,
     visible_names,
 )
-from dfs.sheet_lineup_sim import SIM_SLOT_HEADERS
+from dfs.sheet_lineup_sim import LEGACY_SLOT_HEADERS, SIM_SLOT_HEADERS
 from dfs.sheet_links import zone_column_ranges
 from dfs.sheets import column_letter
 
@@ -68,10 +72,57 @@ def letters(runs):
 # --- the plan --------------------------------------------------------------------------------------------
 
 
-def test_visible_is_the_audits_13_plus_the_scoreboard_and_issues():
-    assert len(AUDIT_VISIBLE) == 13
-    assert set(VISIBLE) == {*AUDIT_VISIBLE, *SIM_SLOT_HEADERS, "Issues"}
-    assert len(VISIBLE) == 17  # ValAdj is in both the audit's 13 and the scoreboard
+# The header rows of the Template and Week 14 (headers only), read by API on 2026-12-09: before the build
+# columns. `after` is what `dfs setup build-columns` makes of them.
+REAL = json.loads((Path(__file__).parent / "fixtures" / "sheet_headers.json").read_text())
+
+
+def after(header):
+    at = header.index("CalPts") + 1
+    return [*header[:at], "vs Price", "CashOwn", "GppOwn", *header[at:]]
+
+
+def width(names):
+    from dfs.sheet_style import BUILDER_WIDTHS
+
+    return sum(BUILDER_WIDTHS[n] for n in names)
+
+
+@pytest.mark.parametrize("sheet", ["Template", "Week 14"])
+def test_every_column_that_should_show_is_on_the_real_sheets_in_order_and_fits_the_screen(sheet):
+    pool, lineups = after(REAL[sheet]["Player Pool"]), after(REAL[sheet]["Lineups"])
+    shown = visible_names(pool, POOL)
+    assert shown[:11] == [
+        "Pool", "Name", "Pos.", "Team", "Opp.", "DK Sal", "CalPts", "vs Price", "CashOwn", "GppOwn", "Ceil",
+    ]  # fmt: skip
+    assert set(shown) == {*POOL_VISIBLE, *ZONE_LABELS}
+    assert width(shown) <= 1190
+    shown = visible_names(lineups, LINEUPS)
+    assert shown[:11] == [
+        "Name", "Pos.", "Team", "Opp.", "DK Sal", "CalPts", "vs Price", "CashOwn", "GppOwn", "Avail",
+        "Issues",
+    ]  # fmt: skip
+    assert set(shown) == {*VISIBLE, *ZONE_LABELS}
+    # GppOwn holds the cash chance ("19 of 33 cashed"), which widens it to about 93
+    assert width(shown) + (93 - 72) <= 1190
+    for header, spec in ((pool, POOL), (lineups, LINEUPS)):  # the folds never touch (Sheets merges those)
+        spans = [(first, last) for first, last, *_ in group_plan(header, spec)]
+        assert all(b > a_last + 1 for (_, a_last), (b, _) in zip(spans, spans[1:], strict=False))
+    # Flags, Edge, Own% and Avail open with one click, right after Ceil
+    folded = [[pool[i] for i in range(a, b + 1)] for a, b, *_ in group_plan(pool, POOL)]
+    assert ["CeilVal", "Own%", "Avail", "Flags", "Edge"] in folded and ["In"] in folded
+
+
+@pytest.mark.parametrize("sheet", ["Template", "Week 14"])
+def test_a_sheet_without_the_build_columns_keeps_the_fold_it_had(sheet):
+    """Code merged, sheet not changed yet: the scoreboard is still in Val..Boom%, so those must not fold."""
+    shown = visible_names(REAL[sheet]["Lineups"], LINEUPS)
+    assert set(shown) == {*LEGACY_VISIBLE, *ZONE_LABELS} and set(LEGACY_SLOT_HEADERS) <= set(shown)
+    assert set(visible_names(REAL[sheet]["Player Pool"], POOL)) == {*LEGACY_POOL_VISIBLE, *ZONE_LABELS}
+
+
+def test_every_scoreboard_number_sits_in_a_column_that_shows():
+    assert set(SIM_SLOT_HEADERS) <= set(VISIBLE) and "Issues" in VISIBLE
 
 
 def test_on_todays_template_it_folds_these_runs_and_shows_the_17_and_the_zone_labels():
@@ -80,8 +131,8 @@ def test_on_todays_template_it_folds_these_runs_and_shows_the_17_and_the_zone_la
     folded = {i for first, last in runs for i in range(first, last + 1)}
     shown = [name for i, name in enumerate(TEMPLATE_HEADER) if i not in folded]
     assert shown == visible_names(TEMPLATE_HEADER)
-    assert [n for n in shown if n in VISIBLE] == [n for n in TEMPLATE_HEADER if n in VISIBLE]
-    assert [n for n in shown if n not in VISIBLE] == list(ZONE_LABELS)  # GAME, CEIL, MOVE, WX, USAGE
+    assert [n for n in shown if n in LEGACY_VISIBLE] == [n for n in TEMPLATE_HEADER if n in LEGACY_VISIBLE]
+    assert [n for n in shown if n not in LEGACY_VISIBLE] == list(ZONE_LABELS)  # GAME, CEIL, MOVE, WX, USAGE
     assert len(shown) == 22
 
 
@@ -133,13 +184,6 @@ def test_a_missing_visible_column_raises_before_anything_is_planned():
 # --- Player Pool -----------------------------------------------------------------------------------------
 
 
-def test_pool_visible_is_sams_sixteen_plus_vs_price():
-    assert POOL_VISIBLE == (
-        "Pool", "Name", "Pos.", "Team", "Opp.", "DK Sal", "CalPts", "vs Price", "ValAdj", "Ceil", "Own%",
-        "GppOwn", "CashOwn", "Flags", "Edge", "Used", "In",
-    )  # fmt: skip
-
-
 def test_on_todays_pool_it_folds_these_runs_and_leaves_gppown_cashown_for_later():
     plan = group_plan(POOL_HEADER, POOL)
     assert letters(plan) == POOL_FOLDS
@@ -152,24 +196,6 @@ def test_on_todays_pool_it_folds_these_runs_and_leaves_gppown_cashown_for_later(
     # Pts, AggPts, Val, the Hit / Boom / Bust trio, CeilVal, Avail, Edge ↗ and Overflow fold
     folded = {POOL_HEADER[i] for first, last, *_ in plan for i in range(first, last + 1)}
     assert {"Edge ↗", "Pts", "AggPts", "Val", "Hit3x%", "Avail", "Overflow", "Leverage"} <= folded
-
-
-def test_pool_shows_gppown_and_cashown_once_they_are_linked():
-    header = list(POOL_HEADER)
-    at = header.index("Own%") + 1
-    header[at:at] = ["GppOwn", "CashOwn"]
-    shown = visible_names(header, POOL)
-    assert shown[shown.index("Own%") : shown.index("Own%") + 3] == ["Own%", "GppOwn", "CashOwn"]
-
-
-def test_pool_shows_vs_price_between_calpts_and_valadj_once_it_is_linked():
-    from dfs.sheet_columns import PLAYER_POOL_COLUMN_ORDER
-
-    header = list(POOL_HEADER)
-    header.insert(header.index("Val"), "vs Price")  # where the designed order puts it
-    assert PLAYER_POOL_COLUMN_ORDER.index("vs Price") + 1 == PLAYER_POOL_COLUMN_ORDER.index("Val")
-    shown = visible_names(header, POOL)
-    assert shown[shown.index("CalPts") : shown.index("CalPts") + 3] == ["CalPts", "vs Price", "ValAdj"]
 
 
 def test_pool_needs_its_required_columns():
@@ -312,10 +338,10 @@ def test_fold_player_pool_by_its_header_row_two():
     assert result.changed
     assert letters(client.groups) == POOL_FOLDS
     assert result.visible == visible_names(POOL_HEADER, POOL)
-    assert result.absent == ["GppOwn", "CashOwn", "vs Price"]
+    assert result.absent == ["vs Price", "CashOwn", "GppOwn"]
     lines = result.lines()
     assert lines[0] == "Player Pool: folded 11 column group(s), one level"
-    assert lines[-1] == "  not on this tab yet (shown once linked): GppOwn, CashOwn, vs Price"
+    assert lines[-1] == "  not on this tab yet (shown once linked): vs Price, CashOwn, GppOwn"
     client.writes.clear()
     assert not sheet_lineup_columns.fold(client, "Player Pool", header_row=2, spec=POOL).changed
     assert client.writes == []
@@ -353,7 +379,7 @@ def test_setup_pool_columns_folds_player_pool(monkeypatch):
     out = " ".join(result.output.split())
     assert "Folding the Player Pool columns on: Copy of Week 9 - Temp Working" in out
     assert "Player Pool: folded 11 column group(s), one level" in out
-    assert "visible (19)" in out and "GppOwn, CashOwn" in out
+    assert "visible (19)" in out and "CashOwn, GppOwn" in out
     assert letters(client.groups) == POOL_FOLDS
 
 

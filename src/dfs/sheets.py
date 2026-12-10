@@ -635,6 +635,11 @@ class SheetsClient:
             }
         )
 
+    def send_requests(self, requests: list[dict]) -> None:
+        """One `batchUpdate`: Google applies every request in order, or none of them."""
+        if requests:
+            self._open().batch_update({"requests": requests})
+
     def delete_rows(self, tab_name: str, *, at_row: int, count: int) -> None:
         """Delete `count` rows starting at `at_row` (1-indexed) via a real
         Sheets API `deleteDimension` request -- everything below shifts up

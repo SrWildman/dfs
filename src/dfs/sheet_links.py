@@ -30,7 +30,16 @@ from dfs import perf
 from dfs.column_reorder import group_into_contiguous_runs
 from dfs.derived import edge_last_letter, edge_sheet_letter, edge_vlookup_index
 from dfs.sheet_color_scales import column_rule_specs
-from dfs.sheet_columns import CEILING_DETAIL, GAME, LINKED_COLUMNS, MOVEMENT, USAGE, WEATHER
+from dfs.sheet_columns import (
+    BUILD_COLUMNS,
+    BUILD_LINKED_COLUMNS,
+    CEILING_DETAIL,
+    GAME,
+    LINKED_COLUMNS,
+    MOVEMENT,
+    USAGE,
+    WEATHER,
+)
 from dfs.sheet_names import resolve_name_expr
 from dfs.sheets import SheetsClient, column_letter
 
@@ -40,6 +49,9 @@ from dfs.sheets import SheetsClient, column_letter
 # Re-exports `sheet_columns.LINKED_COLUMNS` (defined there, next to the
 # zones it's drawn from) under this module's established name.
 LINKED_EDGE_COLUMNS = LINKED_COLUMNS
+# Player Pool's and Lineups' list: those plus `sheet_columns.BUILD_COLUMNS` (vs Price, CashOwn, GppOwn), which
+# PlayerPoolRaw never carries.
+BUILD_LINKED_EDGE_COLUMNS = BUILD_LINKED_COLUMNS
 
 # Color-scaled the same way EdgeRaw itself is (sheet_style.polish_edge) --
 # these three are the ones actually worth scanning by eye.
@@ -94,6 +106,8 @@ def edge_lookup_formula(row: int, edge_tab: str, column_name: str, *, name_col: 
     (which always had this guard). Found live: a lineup/position block
     with more capacity than actual picks showed a wall of `#N/A` across
     every linked column instead of just sitting empty."""
+    if column_name in BUILD_COLUMNS:
+        return build_lookup_formula(row, edge_tab, column_name, name_col=name_col)
     index = _vlookup_index(column_name)
     # Round 5 item 6: the typed name is resolved to DK's canonical spelling first
     # (`sheet_names.resolve_name_expr`), so "kenneth walker" finds Kenneth Walker III.
@@ -101,6 +115,20 @@ def edge_lookup_formula(row: int, edge_tab: str, column_name: str, *, name_col: 
     base = f"VLOOKUP({key},{edge_tab}!${_EDGE_RANGE_START}:${_EDGE_RANGE_END},{index},false)"
     lookup = f"IFNA({base})" if column_name in _OPTIONAL_LINKED_COLUMNS else base
     return f'=IF(${name_col}{row}="","",{lookup})'
+
+
+def build_lookup_formula(row: int, edge_tab: str, column_name: str, *, name_col: str = "A") -> str:
+    """A build column's cell (`sheet_columns.BUILD_COLUMNS`): the player by name AND the column by its header
+    text on EdgeRaw's row 1, so a reordered EdgeRaw cannot make it read the wrong column. Blank while the name
+    is blank, and when EdgeRaw lacks the player or the column (a sheet not synced since it was added)."""
+    key = resolve_name_expr(f"${name_col}{row}", edge_tab)
+    last = _EDGE_RANGE_END
+    cell = (
+        f"INDEX({edge_tab}!$A:${last},"
+        f"MATCH({key},{edge_tab}!${_EDGE_RANGE_START}:${_EDGE_RANGE_START},0),"
+        f'MATCH("{column_name}",{edge_tab}!$A$1:${last}$1,0))'
+    )
+    return f'=IF(${name_col}{row}="","",IFNA({cell}))'
 
 
 def edge_row_hyperlink_formula(row: int, edge_tab: str, edge_gid: int, *, name_col: str = "A") -> str:
@@ -174,8 +202,12 @@ def link_edge_columns(
     header_row: int = 1,
     header_repeats_at: list[int] | None = None,
     force: bool = False,
+    columns: list[str] | None = None,
 ) -> str:
-    """Fill LINKED_EDGE_COLUMNS' VLOOKUP-by-Name formulas into `tab`, into
+    """`columns` are the linked columns this tab carries: `LINKED_EDGE_COLUMNS` by default,
+    `BUILD_LINKED_EDGE_COLUMNS` for Player Pool and Lineups.
+
+    Fill LINKED_EDGE_COLUMNS' VLOOKUP-by-Name formulas into `tab`, into
     whatever column already carries each name in the header. A name
     genuinely absent from the header is created by appending past the
     current width -- a fallback for a fresh sheet build that hasn't been
@@ -212,9 +244,10 @@ def link_edge_columns(
     header_row_values = client.read_range(tab, f"A{header_row}:{header_row}")
     header = list(header_row_values[0]) if header_row_values else []
 
-    missing = [name for name in LINKED_EDGE_COLUMNS if name not in header]
+    linked = list(columns) if columns is not None else LINKED_EDGE_COLUMNS
+    missing = [name for name in linked if name not in header]
     if not missing and not force:
-        return f"{tab}: already linked ({len(LINKED_EDGE_COLUMNS)} header column(s) present) -- skipped"
+        return f"{tab}: already linked ({len(linked)} header column(s) present) -- skipped"
 
     if missing:
         created_start = column_letter(len(header))
@@ -233,7 +266,7 @@ def link_edge_columns(
             a1 = f"{created_start}{header_row_num}:{created_end}{header_row_num}"
             client.update_range(tab, a1, [missing])
 
-    columns = {name: header.index(name) for name in LINKED_EDGE_COLUMNS}
+    positions = {name: header.index(name) for name in linked}
     name_col = _name_column(header)
 
     # Write one `update_range` call per contiguous run of column indices
@@ -243,12 +276,12 @@ def link_edge_columns(
     # so this still batches almost as well as the old append-only version
     # did, and stays correct (one call per column) for a name that ends up
     # isolated (CeilVal, GameEnv).
-    runs = group_into_contiguous_runs(LINKED_EDGE_COLUMNS, columns)
+    runs = group_into_contiguous_runs(linked, positions)
 
     for start, end in name_blocks:
         for run in runs:
-            start_col = column_letter(columns[run[0]])
-            end_col = column_letter(columns[run[-1]])
+            start_col = column_letter(positions[run[0]])
+            end_col = column_letter(positions[run[-1]])
             rows = [
                 [edge_lookup_formula(row, edge_tab, name, name_col=name_col) for name in run]
                 for row in range(start, end + 1)
@@ -267,7 +300,7 @@ def link_edge_columns(
     for column_name in COLOR_SCALE_LINKED_COLUMNS:
         # The shared colour dispatch (steps or a gradient, plus the grey zero chip).
         gradients, booleans = column_rule_specs(
-            column_name, column_letter(columns[column_name]), 2, last_row, header=header
+            column_name, column_letter(positions[column_name]), 2, last_row, header=header
         )
         gradient_specs += gradients
         boolean_specs += booleans
@@ -278,10 +311,10 @@ def link_edge_columns(
     # default now (Sam's own fixed left-to-right order) -- the spine
     # (DK Sal..Flag) stays expanded, everything else is one click away.
     # Built from the tab's own FULL header (`header.index`), not the
-    # `columns` dict above -- GAME and WEATHER each mix linked columns
+    # `positions` dict above -- GAME and WEATHER each mix linked columns
     # (GameEnv; Stadium/Roof/Wind) with native ones (O/U/Spread/Team
     # Implied/OppPosRank; Venue) that aren't in LINKED_EDGE_COLUMNS at
-    # all, so `columns[name]` would KeyError on the native members. Only
+    # all, so `positions[name]` would KeyError on the native members. Only
     # collapses a zone whose members actually landed contiguous in this
     # tab's header -- true once the Phase 3/6 reorder has run, but not yet
     # true right after this function's own append-missing fallback
@@ -312,7 +345,7 @@ def link_edge_columns(
     for start, end in zone_column_ranges(header):
         client.group_columns(tab, column_letter(start), column_letter(end), collapsed=True)
 
-    return f"{tab}: linked {len(LINKED_EDGE_COLUMNS)} EdgeRaw column(s) ({len(missing)} newly created)"
+    return f"{tab}: linked {len(linked)} EdgeRaw column(s) ({len(missing)} newly created)"
 
 
 def zone_column_ranges(header: list[str]) -> list[tuple[int, int]]:

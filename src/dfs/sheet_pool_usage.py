@@ -30,7 +30,6 @@ reference changes) before any row is written.
 
 from __future__ import annotations
 
-from dfs.sheet_columns import PLAYER_POOL_COLUMN_ORDER
 from dfs.sheet_lineup_keys import lineup_key_letter
 from dfs.sheet_reorder import provision_missing_columns
 from dfs.sheets import SheetsClient, column_letter
@@ -80,7 +79,9 @@ def write_pool_usage_columns(
     `LINEUPS_NAME_BLOCKS` or `PLAYER_POOL_NAME_BLOCKS` changes self-heals
     rather than needing a manual fix.
     """
-    provision_missing_columns(client, player_pool_tab, PLAYER_POOL_COLUMN_ORDER, header_row=header_row)
+    # Only these two are ever created here: provisioning the whole designed order would append every column
+    # the code knows and the sheet does not have yet, at the far right, as a bare header.
+    provision_missing_columns(client, player_pool_tab, [USED_COLUMN, IN_COLUMN], header_row=header_row)
 
     header = client.read_range(player_pool_tab, f"A{header_row}:{header_row}")[0]
     name_col = column_letter(header.index("Name"))

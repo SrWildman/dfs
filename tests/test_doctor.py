@@ -1,5 +1,7 @@
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -10,12 +12,16 @@ from dfs.config import Config
 from dfs.derived import ALL_PCT_COLUMNS, EDGE_COLUMNS, EDGE_SHEET_ORDER
 from dfs.doctor import run_doctor
 from dfs.lineups import DK_UPLOAD_HEADER, DK_UPLOAD_SHEET_HEADER
-from dfs.sheet_columns import INTERNAL, LINEUPS_COLUMN_ORDER, PLAYER_POOL_RAW_COLUMN_ORDER
+from dfs.sheet_columns import (
+    INTERNAL,
+    LINEUPS_COLUMN_ORDER,
+    PLAYER_POOL_RAW_COLUMN_ORDER,
+)
 from dfs.sheet_formula_ranges import DKSALCLEAN_TAB, RESULTS_FORMULA_HEADERS, formula_ranges
 from dfs.sheet_instructions import INSTRUCTIONS_LAST_ROW, INSTRUCTIONS_TAB, render_instructions_grid
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
-from dfs.sheet_lineup_sim import RETIRED_SLOT_HEADERS, labels, sim_slots
-from dfs.sheet_links import LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
+from dfs.sheet_lineup_sim import labels, sim_slots, stale_slots
+from dfs.sheet_links import BUILD_LINKED_EDGE_COLUMNS, LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
 from dfs.sheet_season_view import HEADER as SEASON_HEADER
 from dfs.sheet_stakes import STAKES_FIRST_COLUMN, STAKES_TITLE
 from dfs.sheet_style import EDGE_HIDDEN_HELPERS, INPUT_BG, edge_group_spans
@@ -167,7 +173,11 @@ _ALL_GOOD_TABS = {
     "EdgeRaw": [POOL_HEADER, *EDGE_SHEET_ORDER],
     "DK Upload": list(DK_UPLOAD_SHEET_HEADER),
     "Lineups": list(LINEUPS_COLUMN_ORDER),
-    "Player Pool": ["Pool", "Name", "Pos.", *LINKED_EDGE_COLUMNS],
+    "Player Pool": [
+        *("Pool", "Name", "Pos.", "Team", "Opp.", "DK Sal"),
+        *BUILD_LINKED_EDGE_COLUMNS,
+        *("Ceil", "Used"),
+    ],
     PLAYER_POOL_RAW_TAB: [
         "Name",
         "Pos.",
@@ -218,8 +228,8 @@ def _scoreboard_read(header: list[str], *, stale: str | None = None, label_rows=
     """The (range, grid) `_check_lineup_scoreboard` reads: every Remaining row's cells from the first
     scoreboard (or retired) column to the last, with the four labels (`stale` in the first retired column)."""
     slots = sim_slots(header)
-    retired = [header.index(h) for h in RETIRED_SLOT_HEADERS if h in header]
-    lo, hi = min([slots[0], *retired]), max([slots[-1], *retired])
+    retired = stale_slots(header)
+    lo, hi = min([*slots, *retired]), max([*slots, *retired])
     first, last = LINEUPS_NAME_BLOCKS[0][1] + 2, LINEUPS_NAME_BLOCKS[-1][1] + 2
     grid = [[""] * (hi - lo + 1) for _ in range(first, last + 1)]
     for _start, end in LINEUPS_NAME_BLOCKS:
@@ -462,16 +472,15 @@ def test_run_doctor_flags_a_scoreboard_label_that_is_missing_stale_or_whose_colu
             if i.check == "lineups-scoreboard"
         ]
         assert len(found) == 1 and "dfs setup polish" in found[0].detail
-    # the four columns no longer one run: the scoreboard has no home
-    split = list(header)
-    split.insert(split.index("ValAdj"), "Stray")
+    # neither the four columns nor the older four are all there: the scoreboard has no home
+    split = [h for h in header if h not in ("Avail", "Val")]
     tabs = {**_ALL_GOOD_TABS, "Lineups": split}
     found = [
         i
         for i in run_doctor(FakeDoctorClient(tabs, _lineups_rows()), cfg, title="Week 1")
         if i.check == "lineups-scoreboard"
     ]
-    assert len(found) == 1 and "contiguous" in found[0].detail
+    assert len(found) == 1 and "does not have each of" in found[0].detail
 
 
 def _whole_sheet_protection(*unprotected):
@@ -1146,12 +1155,12 @@ def test_soscomb_is_read_from_its_own_first_formula_row():
 
 
 def test_run_doctor_flags_a_native_lookup_that_reads_the_wrong_raw_column():
-    """2026-12-09: the code's PlayerPoolRaw order had `vs Price`, the sheet's header did not, so every native
+    """2026-12-09: the code's PlayerPoolRaw order had a column the sheet's header did not, so every native
     lookup after it read one column too far right and nobody saw it. The check compares each lookup's index
     with the SHEET's own header, never the code's order."""
     from dfs.sheet_native_links import NATIVE_LOOKUP_COLUMNS, native_lookup_formula
 
-    raw_header = [h for h in PLAYER_POOL_RAW_COLUMN_ORDER if h != "vs Price"]
+    raw_header = [h for h in PLAYER_POOL_RAW_COLUMN_ORDER if h != "AggPts"]
     tabs = {**_ALL_GOOD_TABS, PLAYER_POOL_RAW_TAB: raw_header}
     cfg = _base_config()
     tab = cfg.lineups.builder_tab
@@ -1174,22 +1183,34 @@ def test_run_doctor_flags_a_native_lookup_that_reads_the_wrong_raw_column():
     assert tab in issue.detail and "native-lookups --all" in issue.detail
 
 
-def test_a_missing_vs_price_link_is_a_warning_not_a_failure_until_pr_c(monkeypatch):
-    """Sam, 2026-12-09: `vs Price` goes onto Player Pool and Lineups in the usability build's PR C, after the
-    Week 14 close. Until then its missing link is a warning, so `dfs week new` (which stops on any failure) is
-    not blocked on a Template without it; any other missing link still fails."""
+@pytest.mark.parametrize("sheet", ["Template", "Week 14"])
+def test_doctor_on_the_real_headers_before_and_after_the_build_columns(sheet):
+    """The Template's and Week 14's own header rows (`fixtures/sheet_headers.json`). Before `dfs setup
+    build-columns`: a warning per tab, never a failure (`dfs week new` stops on any failure). After: silent.
+    A column put somewhere else is a failure."""
     from dfs import doctor
-    from dfs.derived import VS_PRICE
 
-    tabs = dict(_ALL_GOOD_TABS)
-    tabs["Lineups"] = ["Name", "Pos."]
-    client = FakeDoctorClient(tabs=tabs, rows=_lineups_rows())
-    issues = run_doctor(client, _base_config(), title="Week 1")
-    linked = [i for i in issues if i.check == "linked-edge-columns" and "'Lineups'" in i.detail]
-    pending = [i for i in linked if f"'{VS_PRICE}'" in i.detail]
-    assert pending and all(i.severity == "warn" for i in pending)
-    assert any(i.severity == "fail" for i in linked)  # the other linked columns are still failures
-    assert not [i for i in doctor.failures(issues) if f"'{VS_PRICE}'" in i.detail]
-    monkeypatch.setattr(doctor, "PENDING_LINKS", frozenset())  # PR C empties the set: a failure again
-    again = run_doctor(client, _base_config(), title="Week 1")
-    assert all(i.severity == "fail" for i in again if f"'{VS_PRICE}'" in i.detail)
+    real = json.loads((Path(__file__).parent / "fixtures" / "sheet_headers.json").read_text())[sheet]
+    cfg, tabs = _base_config(), set(real)
+
+    def check(headers):
+        return doctor._check_linked_edge_columns(cfg, tabs, headers)
+
+    before = check(real)
+    assert [i.severity for i in before] == ["warn", "warn"] and doctor.failures(before) == []
+    assert all("dfs setup build-columns" in i.detail for i in before)
+
+    def changed(header, at):
+        return [*header[:at], "vs Price", "CashOwn", "GppOwn", *header[at:]]
+
+    after = {
+        t: changed(h, h.index("CalPts") + 1) if t in ("Player Pool", "Lineups") else h
+        for t, h in real.items()
+    }
+    assert check(after) == []
+    wrong = {**after, "Lineups": changed(real["Lineups"], 3)}
+    (issue,) = check(wrong)
+    assert issue.severity == "fail" and "right after CalPts" in issue.detail
+    # any other missing link still fails
+    short = {**after, "Player Pool": [h for h in after["Player Pool"] if h != "Edge"]}
+    assert doctor.failures(check(short))

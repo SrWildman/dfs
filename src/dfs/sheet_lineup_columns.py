@@ -28,6 +28,7 @@ from dfs.lineup_columns import (
     absent_optional,
     group_plan,
     span_text,
+    spec_for,
     visible_columns,
     visible_names,
 )
@@ -81,6 +82,7 @@ def fold(client: SheetsClient, tab: str, *, header_row: int = 1, spec: FoldSpec 
     header = [str(h).strip() for h in (rows[0] if rows else [])]
     if not header:
         raise LineupColumnsError(f"{tab!r} has an empty header row {header_row}; nothing folded")
+    spec = spec_for(header, spec)
     plan = group_plan(header, spec)
     expected_visible = visible_names(header, spec)
 

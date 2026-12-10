@@ -1300,7 +1300,12 @@ def test_the_projection_totals_only_count_a_lineup_with_a_number_in_every_slot()
     )
     calls = {a1: rows for a1, rows in client.update_calls}
     assert calls["G11"] == [['=IF(COUNT(G2:G10)=9,SUM(G2:G10),"")']]  # AggPts
-    assert calls["H11"] == [['=IF(COUNT(H2:H10)=9,SUM(H2:H10),"")']]  # CalPts, the headline total
+    # CalPts, the headline total: a running sum of the players in so far (Pts, which had it, is folded),
+    # blank while one of them has no number
+    assert calls["H11"] == [['=IF(OR(COUNT(H2:H10)=0,COUNT(H2:H10)<COUNTA($A$2:$A$10)),"",SUM(H2:H10))']]
+    # what is left per open slot sits under it, in dollars; Pts' old cell is blanked
+    assert calls["F12"] == [[""]]
+    assert calls["H12"] == [['=IF(COUNTBLANK($A$2:$A$10)=0,"",E12/COUNTBLANK($A$2:$A$10))']]
     assert calls["I11"] == [['=IF(COUNT(I2:I10)=9,SUM(I2:I10),"")']]
     assert calls["J11"] == [['=IF(COUNT(J2:J10)=9,SUM(J2:J10),"")']]
     assert calls["J24"] == [['=IF(COUNT(J15:J23)=9,SUM(J15:J23),"")']]  # the slot count comes from the block
@@ -2679,7 +2684,7 @@ def test_style_board_colours_each_chalk_position_block_by_the_per_block_scheme()
 
 
 # Week 6, Slice 1: a lineup marked Cash whose Cash % is under 40% says so in Issues.
-_SIM_SLOTS_HEADER = [h for h in _HEADER_FOR_GUARDRAILS if h != "Val"] + [
+_SIM_SLOTS_HEADER = [h for h in _HEADER_FOR_GUARDRAILS if h not in ("Val", *SIM_SLOT_HEADERS)] + [
     "AggPts",
     "CalPts",
     "EspnPts",

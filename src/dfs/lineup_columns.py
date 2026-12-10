@@ -6,19 +6,17 @@ the columns he builds from show. Every other column folds into a collapsed colum
 column letters), so he can open any of them by hand. **Display only:** nothing moves, nothing is renamed and
 nothing is deleted. December batch item 1 does the same for Player Pool (`POOL`).
 
-**Visible on Lineups** (`VISIBLE`): the audit's 13 (Name, Pos., Team, Opp., DK Sal, Pts, CalPts, ValAdj, Ceil,
-Own%, Flags, Edge, Leverage), plus two Sam added on Nov 23 when the audit's letters turned out to hide them:
+**Visible on Lineups** (`VISIBLE`, usability build PR C, 2026-12-10): what he decides with, in the tab's
+order: Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn, GppOwn, then Avail and Issues. The
+scoreboard (Typical, Big night, Cash chance, Top 1%) sits on each Total row in vs Price, CashOwn, GppOwn and
+Avail (`sheet_lineup_sim.SIM_SLOT_HEADERS`), so it shows too.
 
-- the scoreboard's columns (`sheet_lineup_sim.SIM_SLOT_HEADERS`: Val, ValAdj, Hit3x%, Boom%). Typical, Big
-  night, Cash % and Top 1% sit on each Total row in those four columns, so folding them would hide the
-  scoreboard ("Keep K-N visible");
-- `Issues`, the one column that says a lineup is broken ("Keep Issues visible").
+**Visible on Player Pool** (`POOL_VISIBLE`): Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn,
+GppOwn, Ceil, then Used. Flags, Edge, Own% and Avail are one fold, right after Ceil; In is one after Used.
 
-**Visible on Player Pool** (`POOL_VISIBLE`, December batch item 1): Pool, Name, Pos., Team, Opp., DK Sal,
-CalPts, vs Price, ValAdj, Ceil, Own%, GppOwn, CashOwn, Flags, Edge, Used, In. `GppOwn` and `CashOwn` are not
-linked onto Player Pool today (`derived.FIELD_OWN_COLUMNS` lives on EdgeRaw only), and `vs Price`
-(2026-12-08) only once `dfs setup reorder-columns` has linked it, so they are `optional`: shown when the tab
-has them, named as absent when it does not, never a reason to stop.
+**A sheet without the build columns yet** (`sheet_columns.BUILD_COLUMNS`; `dfs setup build-columns` adds them)
+keeps the fold it had (`LEGACY`): its scoreboard is still in Val, ValAdj, Hit3x% and Boom%, and folding those
+would hide it.
 
 **One level of folds** (December batch item 2, "nested groups read as hidden data"): every group is depth 1.
 The zone labels (`derived.ZONE_LABELS`: GAME, CEIL, MOVE, WX, USAGE) stay visible on both tabs: each is the
@@ -40,11 +38,50 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from dfs.derived import ZONE_LABELS
-from dfs.sheet_lineup_sim import SIM_SLOT_HEADERS
+from dfs.sheet_columns import BUILD_COLUMNS
+from dfs.sheet_lineup_sim import LEGACY_SLOT_HEADERS, SIM_SLOT_HEADERS
 from dfs.sheets import column_letter
 
-# The audit's 13 (Nov 2026), in the tab's order.
-AUDIT_VISIBLE = (
+ISSUES_HEADER = "Issues"
+# Lineups: what he decides with, then the scoreboard's fourth column (Avail) and Issues. Every column a
+# scoreboard number sits in is here.
+VISIBLE: tuple[str, ...] = tuple(
+    dict.fromkeys(
+        (
+            "Name",
+            "Pos.",
+            "Team",
+            "Opp.",
+            "DK Sal",
+            "CalPts",
+            "vs Price",
+            "CashOwn",
+            "GppOwn",
+            *SIM_SLOT_HEADERS,
+            ISSUES_HEADER,
+        )
+    )
+)
+
+# Player Pool, by the tab's own header names ("Pos" is `Pos.`, "Salary" `DK Sal`, "Ceiling" `Ceil`).
+POOL_VISIBLE: tuple[str, ...] = (
+    "Pool",
+    "Name",
+    "Pos.",
+    "Team",
+    "Opp.",
+    "DK Sal",
+    "CalPts",
+    "vs Price",
+    "CashOwn",
+    "GppOwn",
+    "Ceil",
+    "Used",
+)
+
+# The fold of a sheet that has no build columns yet (the December batch's): the scoreboard there is in Val,
+# ValAdj, Hit3x% and Boom%.
+LEGACY_VISIBLE: tuple[str, ...] = (
     "Name",
     "Pos.",
     "Team",
@@ -58,15 +95,10 @@ AUDIT_VISIBLE = (
     "Flags",
     "Edge",
     "Leverage",
+    *LEGACY_SLOT_HEADERS,
+    ISSUES_HEADER,
 )
-ISSUES_HEADER = "Issues"
-# What stays visible: the audit's 13, the scoreboard's columns and Issues (Sam, Nov 23).
-VISIBLE: tuple[str, ...] = tuple(dict.fromkeys((*AUDIT_VISIBLE, *SIM_SLOT_HEADERS, ISSUES_HEADER)))
-
-# Player Pool's visible columns (Sam, December batch item 1), by the tab's own header names: "Pos" is
-# `Pos.`, "Opp" `Opp.`, "Salary" `DK Sal`, "Ceiling" `Ceil`; `Edge` is the chips column, not the `Edge ↗`
-# link.
-POOL_VISIBLE: tuple[str, ...] = (
+LEGACY_POOL_VISIBLE: tuple[str, ...] = (
     "Pool",
     "Name",
     "Pos.",
@@ -74,19 +106,14 @@ POOL_VISIBLE: tuple[str, ...] = (
     "Opp.",
     "DK Sal",
     "CalPts",
-    "vs Price",
     "ValAdj",
     "Ceil",
     "Own%",
-    "GppOwn",
-    "CashOwn",
     "Flags",
     "Edge",
     "Used",
     "In",
 )
-# EdgeRaw-only today: shown once linked. `vs Price` (2026-12-08) is linked by `dfs setup reorder-columns`.
-POOL_OPTIONAL: tuple[str, ...] = ("GppOwn", "CashOwn", "vs Price")
 
 # One group: 0-indexed first and last column (inclusive), depth (1 = outermost), collapsed.
 Group = tuple[int, int, int, bool]
@@ -107,7 +134,17 @@ class FoldSpec:
 
 
 LINEUPS = FoldSpec("Lineups", VISIBLE)
-POOL = FoldSpec("Player Pool", POOL_VISIBLE, POOL_OPTIONAL)
+POOL = FoldSpec("Player Pool", POOL_VISIBLE)
+LEGACY = {
+    LINEUPS: FoldSpec("Lineups", LEGACY_VISIBLE, BUILD_COLUMNS),
+    POOL: FoldSpec("Player Pool", LEGACY_POOL_VISIBLE, BUILD_COLUMNS),
+}
+
+
+def spec_for(header: Sequence[str], spec: FoldSpec) -> FoldSpec:
+    """The fold for this sheet: `spec`, or its legacy one while the tab has no build columns."""
+    names = {str(h).strip() for h in header}
+    return spec if set(BUILD_COLUMNS) <= names else LEGACY.get(spec, spec)
 
 
 class LineupColumnsError(ValueError):
@@ -116,6 +153,7 @@ class LineupColumnsError(ValueError):
 
 def missing_visible(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str]:
     """The required visible names (not `optional`) the header does not have."""
+    spec = spec_for(header, spec)
     names = {str(h).strip() for h in header}
     return [name for name in spec.visible if name not in names and name not in spec.optional]
 
@@ -123,7 +161,7 @@ def missing_visible(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str
 def absent_optional(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str]:
     """The `optional` visible names the header does not have (shown once the tab has them)."""
     names = {str(h).strip() for h in header}
-    return [name for name in spec.optional if name not in names]
+    return [name for name in spec_for(header, spec).optional if name not in names]
 
 
 def fold_runs(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[tuple[int, int]]:
@@ -136,7 +174,7 @@ def fold_runs(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[tuple[int
             f"the {spec.name} header has no {', '.join(missing)} column; nothing folded (`dfs doctor` checks "
             "the column order)"
         )
-    keep = spec.shown
+    keep = spec_for(header, spec).shown
     runs: list[tuple[int, int]] = []
     for i, name in enumerate(header):
         if str(name).strip() in keep:
@@ -156,7 +194,7 @@ def group_plan(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[Group]:
 
 def visible_names(header: Sequence[str], spec: FoldSpec = LINEUPS) -> list[str]:
     """The header names the plan leaves showing, in the tab's order."""
-    keep = spec.shown
+    keep = spec_for(header, spec).shown
     return [str(name).strip() for name in header if str(name).strip() in keep]
 
 
