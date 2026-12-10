@@ -1565,10 +1565,8 @@ def fold_line(sid: str, inp: WeekInputs, built: dict[str, Section]) -> tuple[str
             d = (inp.cash_core or {}).get("default") or {}
             if d.get("names"):
                 k = len((inp.cash_core or {}).get("open") or [])
-                return (
-                    f"Default {num(d.get('projection')) or 0:.0f} points, {k} open spot{'' if k == 1 else 's'}",
-                    False,
-                )
+                points = num(d.get("projection")) or 0
+                return f"Default {points:.0f} points, {k} open spot{'' if k == 1 else 's'}", False
             return (f"{len(bs)} cash builds" if bs else "no cash builds yet"), False
         best = max((num((b.get("metrics") or {}).get("p_gpp")) or 0 for b in bs), default=0)
         st = ((inp.stacks or {}).get("rows") or [])[:1]
