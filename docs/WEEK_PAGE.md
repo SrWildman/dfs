@@ -251,6 +251,34 @@ view). **The page's own writes** (`week_actions.py`
   game list, and a pool control on every row; pan is every chart's default (wheel / pinch / box to zoom); a Pool click keeps the scroll
   of the page and of the box it is in, and the focus.
 
+## The pool filter
+
+- **One control in the header** (`week_shell.pool_filter_html`, next to "Find a player"; Sam, 2026-12-12: "filter all my
+  visualizations and compare only the people in my pool"): **All players | My pool | Cash pool | GPP pool**. Cash pool =
+  Cash or Both; GPP pool = GPP or Both; My pool = any tag. Each button shows how many players it holds. It defaults to
+  All players, is kept per browser (localStorage `dfs-pool-filter`, in try/catch) and in the URL (`?pool=gpp`; the URL
+  wins, so a link opens the same view), and a click re-filters with no reload. The client is `window.dfsPoolFilter`
+  (`week_ui.py`, "the pool filter"): `allows(id)`, `matches(value)`, `on()`, `word()`, `empty()`. A player's value is the
+  one the page shows (an unsent click counts), so a click on a pool control moves him in or out at once.
+- **What follows it:** the Explorer (table, count and lens chart; its old Pool menu is gone, so no second control can
+  disagree, and it no longer leaves Both out of Cash), the board, the value and leverage maps (redrawn by the client from
+  `chart-data`: the axes and the leverage shade stay the whole slate's, the dots and the named ones are the filtered set's
+  best) and the full-screen viewer, the Games view (cards with a player in the pool, each with "N in pool", and the game
+  view's rows), Usage (the table's top 15 / 30 and the two scatters; axes stay the slate's) and Model vs sources (the
+  every-player table, the five furthest-from-sources lists and the AVOID / FADE calls).
+- **"Top N" is recomputed inside the set.** A list that shows the top N of a longer one carries the rest hidden
+  (`tr.more[hidden]` on the board and the every-player table; `tr.pfx` and `data-top` on the disagreement and calls tables,
+  `week_views.PF_EXTRA`) and the filter shows his pooled players among them, so the board shows every pooled player
+  (it is not cut to the top 3 per role) and a disagreement list shows the first five of his own. A chart, list or table
+  with nobody left says "Nobody in your GPP pool here." (`dfsPoolFilter.empty()`).
+- **Left alone, on purpose:** "The data likes, not in your pool" and "Chalk you're not on" (they exist to show who is
+  not pooled), the Lock view's lineups, Overview, Injuries, the team table and shares on Usage, the FADE↓ names line at the
+  foot of Model vs sources, and anything about the field.
+- **How rows are found:** `tr[data-id]`, or the row's first `a.pl[data-id]` (the names `decorate` resolved), inside
+  `#board`, `#model-card` and `#gameview` (`PFTABLES`); a group (`tbody`) with none left is hidden. `.pf-off` hides.
+  Tests: `tests/test_week_pool_filter_browser.py` (each mode in Chromium and Firefox against the exact pooled ids, a
+  Both player in both pools, a toggle with no reload, the URL and the remembered choice).
+
 ## Views, search and compare
 
 - **Plan O2 on the Week page** (`week_views.py`): the views (`VIEWS`: the three day

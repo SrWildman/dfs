@@ -628,7 +628,7 @@ CMP_HEAD = ["Player", "Team", "Salary", "CalPts", *[label for _, label in SOURCE
 DIS_HEAD = ["Player", "Team", "Salary", "CalPts", "Sources", "Range", "n", "vs sources"]
 
 
-def _dis_row(c: Compared, pos: str) -> str:
+def _dis_row(c: Compared, pos: str, extra: bool = False) -> str:
     have = [v for v in c.by_source.values() if v is not None]
     cells = [
         _name(c.row),
@@ -641,18 +641,28 @@ def _dis_row(c: Compared, pos: str) -> str:
         f"{c.diff:+.1f}",
     ]
     tip = "; ".join(f"{label} {_f(c.by_source[k])}" for k, label in SOURCES if c.by_source[k] is not None)
-    return f'<tr data-pos="{pos}" title="{e(tip)}">' + "".join(f"<td>{x}</td>" for x in cells) + "</tr>"
+    return (
+        f'<tr data-pos="{pos}" data-id="{e(_pid(c.row))}"{PF_EXTRA if extra else ""} title="{e(tip)}">'
+        + "".join(f"<td>{x}</td>" for x in cells)
+        + "</tr>"
+    )
 
 
-def _dis_table(rows: list[Compared], pos: str) -> str:
+# The pool filter (Sam, 2026-12-12): a list that shows the top N of a longer one carries the rest hidden, marked
+# `pfx`, so the page can show the top N of whoever is in his pool (the labelled ones are the best of HIS players).
+PF_EXTRA = ' class="pfx"'
+
+
+def _dis_table(rows: list[Compared], pos: str, top: int = DISAGREE) -> str:
+    """The disagreements table: the top `top` rows shown, the rest of `rows` hidden for the pool filter."""
     head = "".join(f"<th>{e(h)}</th>" for h in DIS_HEAD)
     body = (
-        "".join(_dis_row(c, pos) for c in rows)
+        "".join(_dis_row(c, pos, i >= top) for i, c in enumerate(rows))
         or f'<tr><td colspan="{len(DIS_HEAD)}" class="dim">None.</td></tr>'
     )
     return (
-        f'<div class="scroll"><table class="mvs dis" data-shade="off"><thead><tr>{head}</tr></thead>'
-        f"<tbody>{body}</tbody></table></div>"
+        f'<div class="scroll"><table class="mvs dis" data-shade="off" data-top="{top}"><thead><tr>{head}</tr>'
+        f"</thead><tbody>{body}</tbody></table></div>"
     )
 
 
@@ -700,19 +710,21 @@ def _record_line(label: str, kind: str, record: dict | None) -> str:
     return " · ".join(parts)
 
 
-def _call_row(c: dict, kind: str) -> str:
+def _call_row(c: dict, kind: str, extra: bool = False) -> str:
     from dfs import plays
 
     score = f"{kind}_score"
     if held(c, kind):
         return (
-            f'<tr class="held" data-pos="{e(c.get("position", ""))}"><td>{pn(c["name"], c.get("team", ""))}</td>'
+            f'<tr class="held{" pfx" if extra else ""}" data-pos="{e(c.get("position", ""))}">'
+            f"<td>{pn(c['name'], c.get('team', ''))}</td>"
             f"<td>{e(c.get('position', ''))}</td><td>{e(c.get('team', ''))}</td>"
             f"<td>{_money(c.get('salary'))}</td><td>{_f(c.get('calpts'))}</td><td></td>"
             f'<td class="why dim">{e(plays.HOLD_TEXT)}</td></tr>'
         )
     return (
-        f'<tr data-pos="{e(c.get("position", ""))}"><td>{pn(c["name"], c.get("team", ""))}</td>'
+        f'<tr data-pos="{e(c.get("position", ""))}"{PF_EXTRA if extra else ""}>'
+        f"<td>{pn(c['name'], c.get('team', ''))}</td>"
         f"<td>{e(c.get('position', ''))}</td><td>{e(c.get('team', ''))}</td><td>{_money(c.get('salary'))}</td>"
         f"<td>{_f(c.get('calpts'))}</td><td>{_f(c.get(score), 2)}</td>"
         f'<td class="why">{e(c.get(f"{kind}_reason", ""))}</td></tr>'
@@ -724,7 +736,7 @@ def _calls_block(inp, kind: str, label: str, record: dict | None, limit: int = 1
     score = f"{kind}_score"
     calls.sort(key=lambda c: num(c.get(score)) or 0, reverse=label not in ("AVOID", "FADE"))
     calls.sort(key=lambda c: held(c, kind))  # the calls that stand first, the held ones after them
-    rows = "".join(_call_row(c, kind) for c in calls[:limit])
+    rows = "".join(_call_row(c, kind, i >= limit) for i, c in enumerate(calls))
     n_held = sum(held(c, kind) for c in calls)
     more = f" (the top {limit} of {len(calls)})" if len(calls) > limit else ""
     more += f"; {n_held} under review" if n_held else ""
@@ -734,7 +746,7 @@ def _calls_block(inp, kind: str, label: str, record: dict | None, limit: int = 1
         f'<div class="calls-block" data-label="{label}"><h4>{label} <span class="dim">({title}, {len(calls)}'
         f'{more})</span></h4><p class="record">Record: {e(_record_line(label, kind, record))}</p>'
         + (
-            f'<div class="scroll"><table class="calls" data-shade="off"><thead><tr>{head}</tr></thead>'
+            f'<div class="scroll"><table class="calls" data-shade="off" data-top="{limit}"><thead><tr>{head}</tr></thead>'
             f"<tbody>{rows}</tbody></table></div>"
             if calls
             else '<p class="dim">None this week.</p>'
@@ -752,8 +764,8 @@ def model_section(inp) -> str:
         dis = []
         for pos in POSITIONS:
             rows = [c for c in by_pos.get(pos, []) if max(c.calpts, c.consensus) >= MIN_PTS]
-            hi = sorted([c for c in rows if c.diff > 0], key=lambda c: -c.diff)[:DISAGREE]
-            lo = sorted([c for c in rows if c.diff < 0], key=lambda c: c.diff)[:DISAGREE]
+            hi = sorted([c for c in rows if c.diff > 0], key=lambda c: -c.diff)
+            lo = sorted([c for c in rows if c.diff < 0], key=lambda c: c.diff)
             if not (hi or lo):
                 continue
             dis.append(
@@ -1166,8 +1178,9 @@ function spark(all, k) {
   const tip = 'Last ' + pts.length + ': ' + pts.map((x) => fmtM(k, x)).join(', ') + ' · season ' + fmtM(k, season);
   return '<svg class="spark" width="' + W + '" height="' + H + '" role="img" aria-label="' + tip + '"><title>' + tip + '</title><line x1="2" x2="' + (W - 2) + '" y1="' + Y(season).toFixed(1) + '" y2="' + Y(season).toFixed(1) + '"/><polyline points="' + line + '"/>' + (pts[last] != null ? '<circle r="2.4" cx="' + X(last).toFixed(1) + '" cy="' + Y(pts[last]).toFixed(1) + '"/>' : '') + '</svg>';
 }
-function usageRows() {
-  return Object.keys(U.players).filter((id) => val(id, 'Position') === US.pos).map((id) => {
+const PFX = () => window.dfsPoolFilter || {on: () => false, allows: () => true, empty: () => ''};   // the header's pool filter
+function usageRows(everyone) {   // `everyone`: the whole slate, for the charts' axes (the filter keeps them where they were)
+  return Object.keys(U.players).filter((id) => val(id, 'Position') === US.pos && (everyone || PFX().allows(id))).map((id) => {
     const g = games(id), all = (U.players[id] || []).map((a) => Object.fromEntries(U.fields.map((f, i) => [f, a[i]])));
     const m = {}; for (const k of BY_POS[US.pos]) m[k] = mean(g.map((x) => x[k]));
     return {id, g, all, m, sal: Number(val(id, 'Salary')) || null};
@@ -1183,7 +1196,7 @@ function drawUsage() {
   msel.onchange = () => { US.metric = msel.value; save(); drawUsage(); };
   const win = $('#uv-win'); win.value = US.win; win.onchange = () => { US.win = win.value; save(); drawUsage(); };
   const shw = $('#uv-show'); shw.value = US.show; shw.onchange = () => { US.show = shw.value; save(); drawUsage(); };
-  const rows = usageRows().sort((a, b) => (b.m[metric] ?? -1) - (a.m[metric] ?? -1));
+  const rows = usageRows().sort((a, b) => (b.m[metric] ?? -1) - (a.m[metric] ?? -1));   // the pool filter's players, best first: the top N is the top N of them
   const cols = BY_POS[US.pos];
   const t = el('table', 'stickyname uv');
   const head = el('tr'); for (const h of ['Player', 'Team', 'Salary', ...cols.map((k) => METRICS[k].label), 'Trend: ' + METRICS[metric].label, 'G']) head.append(el('th', null, h));
@@ -1199,8 +1212,9 @@ function drawUsage() {
   }
   t.append(tb);
   const box = $('#uv-table'); box.replaceChildren(t);
+  if (!rows.length && PFX().on()) box.append(el('p', 'pf-empty', PFX().empty()));
   adopt(box);
-  drawUsageCharts(rows);
+  drawUsageCharts();
   drawTeams();
 }
 function save() { store.set(UKEY, US); }
@@ -1217,8 +1231,9 @@ function scatterSpec(title, xl, yl, xfmt, points, how) {
   return {title, x: xl, y: yl, xfmt, yfmt: '', how, points,
           range: [Math.min(...xs) - padx, Math.max(...xs) + padx, Math.max(0, Math.min(...ys) - pady), Math.max(...ys) + pady]};
 }
-function drawUsageCharts(rows) {
+function drawUsageCharts() {
   const box = $('#uv-charts'); if (!box || !window.dfsScatter) return; box.replaceChildren();
+  const rows = usageRows(true);   // every player on the slate: the axes and the fit; the filter picks the dots
   const pos = US.pos, ok = (r) => r.g.length > 0;
   const pt = (r, x, y) => ({id: r.id, name: val(r.id, 'Name'), short: String(val(r.id, 'Name')).split(' ').slice(-1)[0], pos, x, y, sal: r.sal || 0});
   const yk = pos === 'QB' ? 'Car' : 'Tgt';
@@ -1232,9 +1247,11 @@ function drawUsageCharts(rows) {
   for (const [spec, pts] of charts) {
     const card = el('section', 'card chartcard'); const h = el('div', 'card-head'); h.append(el('h3', null, spec.title)); card.append(h);
     const plot = el('div', 'ex-plot'); card.append(plot);
+    const mine = PFX().on() ? pts.filter((p) => PFX().allows(p.id)) : pts;   // the filter picks the dots; the axes stay the slate's
     if (pts.length < 3) plot.append(el('p', 'dim', 'Not enough players with both numbers.'));
-    else plot.innerHTML = window.dfsScatter(spec, Math.max(320, Math.min(620, (box.clientWidth || 1100) / 2 - 30)), 320, 8);
-    card.append(el('p', 'cap', spec.how));
+    else if (!mine.length) plot.append(el('p', 'pf-empty', PFX().empty()));
+    else { spec.points = mine; plot.innerHTML = window.dfsScatter(spec, Math.max(320, Math.min(620, (box.clientWidth || 1100) / 2 - 30)), 320, 8); }
+    card.append(el('p', 'cap', spec.how + (PFX().on() && mine.length ? ' Showing ' + mine.length + ' of ' + pts.length + ' (' + PFX().word() + '): the axes are the whole slate\'s, the named dots are the best of yours.' : '')));
     box.append(card);
   }
 }
@@ -1389,7 +1406,8 @@ function drawVisible() {
   if ((current === 'explore' || current === 'everything') && window.dfsExplorer) window.dfsExplorer.render();
 }
 document.addEventListener('dfs-sections', () => { loadUsage(); paintNews(); drawVisible(); });
-window.addEventListener('resize', () => { if (U && !usageDirty && $('#usage-card') && !$('#usage-card').closest('.vw[hidden]')) drawUsageCharts(usageRows()); });
+document.addEventListener('dfs-poolfilter', () => { usageDirty = true; drawVisible(); });   // the header's pool filter changed
+window.addEventListener('resize', () => { if (U && !usageDirty && $('#usage-card') && !$('#usage-card').closest('.vw[hidden]')) drawUsageCharts(); });
 loadUsage();
 paintNews();
 document.addEventListener('DOMContentLoaded', () => paintNews());  // after week_ui's decorate gives every name its id
