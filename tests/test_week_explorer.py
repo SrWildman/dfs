@@ -120,13 +120,15 @@ def test_every_control_the_script_drives_is_on_the_page(tmp_path):
         "ex-game",
         "ex-kick",
         "ex-q",
-        "ex-pool",
         "ex-role",
         "ex-sig",
         "ex-name",
     }
     for i in ids:
         assert f'id="{i}"' in page, f"the script looks for #{i}, which the page does not have"
+    # one pool filter on the page, the header's: no second control in the Explorer that could disagree
+    assert "ex-pool" not in page and "ex-pool" not in week_explorer.JS
+    assert "dfsPoolFilter" in week_explorer.JS
     for n in ("3", "10", "25", "all"):
         assert f'data-show="{n}"' in page  # show 3 / 10 / 25 / all
     assert 'data-per="pos"' in page and 'data-per="all"' in page

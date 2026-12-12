@@ -530,3 +530,18 @@ def test_the_served_page_is_live_whatever_the_body_tag_carries(tmp_path):
     assert re.search(r'<body data-state="\w+">', page)
     served = live(page)
     assert re.search(r'<body class="live" data-state="\w+"><div id="pagecol">', served)
+
+
+def test_the_header_carries_one_pool_filter_the_script_reads():
+    """Sam, 2026-12-12: one header control (All players, My pool, Cash pool, GPP pool) every list follows."""
+    from dfs import week_shell
+
+    html = week_shell.pool_filter_html()
+    modes = re.findall(r'data-pool="(\w+)"', html)
+    assert modes == ["all", "mine", "cash", "gpp"]
+    for label in ("All players", "My pool", "Cash pool", "GPP pool"):
+        assert label in html
+    assert html.count('aria-pressed="true"') == 1  # All players, until the script says otherwise
+    # the script's rule: Both is in the Cash pool and in the GPP pool, any tag is in My pool
+    assert "(v === 'Cash' || v === 'Both')" in week_ui.JS and "(v === 'GPP' || v === 'Both')" in week_ui.JS
+    assert "localStorage" in week_ui.JS and "searchParams.set('pool'" in week_ui.JS

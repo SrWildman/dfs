@@ -111,6 +111,26 @@ def small_slate_html(inp: WeekInputs) -> tuple[str, str]:
     )
 
 
+POOL_FILTERS = (
+    ("all", "All players", "Every chart and list shows every player"),
+    ("mine", "My pool", "Only players you have in your pool, Cash, GPP or Both"),
+    ("cash", "Cash pool", "Only players you have as Cash or Both"),
+    ("gpp", "GPP pool", "Only players you have as GPP or Both"),
+)
+
+
+def pool_filter_html() -> str:
+    """The page-wide pool filter (Sam, 2026-12-12: "filter all my visualizations and compare only the people in my
+    pool"): one control, in the header. The script (`week_ui`) reads it, remembers it per browser and in the
+    URL (`?pool=gpp`) and makes every chart and player list follow it."""
+    buttons = "".join(
+        f'<button type="button" data-pool="{k}" title="{e(tip)}" aria-pressed="{"true" if k == "all" else "false"}">'
+        f'{e(label)}<i class="pfc"></i></button>'
+        for k, label, tip in POOL_FILTERS
+    )
+    return f'<span class="poolf" role="group" aria-label="Show these players">{buttons}</span>'
+
+
 def header_html(inp: WeekInputs, clock_state: str, live: bool, meta: str, stale: str) -> str:
     tabs = "".join(
         f'<a href="#{k}" data-view="{k}"{" class=on" if k == clock_state else ""}>{e(label)}'
@@ -127,7 +147,9 @@ def header_html(inp: WeekInputs, clock_state: str, live: bool, meta: str, stale:
     return (
         f'<header class="wk-top"><div class="wk">Week {inp.week}{slate_badge()}{badge}<span>{e(kickoff.format_et(inp.now))}</span></div>'
         f'<nav id="views" class="daytabs" aria-label="Day views">{tabs}</nav>'
-        '<div class="wk-tools"><span class="vsearch"><input id="psearch" type="search" placeholder="Find a player  /" '
+        '<div class="wk-tools">'
+        + pool_filter_html()
+        + '<span class="vsearch"><input id="psearch" type="search" placeholder="Find a player  /" '
         'autocomplete="off" aria-label="Find a player"><span id="psearch-list" class="srlist" hidden></span></span>'
         f"{ask}</div></header>"
         f'<p class="sub wk-meta">{meta}</p>' + note + stale

@@ -1232,9 +1232,6 @@ def explorer_html(inp: WeekInputs, data: dict) -> str:
         + sel("ex-kick", "Kickoff")
         + '<label>Status<select id="ex-q"><option value="">any</option><option value="healthy">healthy only</option>'
         '<option value="q">Questionable / Doubtful</option></select></label>'
-        '<label>My pool<select id="ex-pool"><option value="">any</option><option value="any">in it</option>'
-        '<option>Cash</option><option>GPP</option><option>Both</option><option value="none">not in it</option>'
-        "</select></label>"
         + sel("ex-role", "Role chip")
         + sel("ex-sig", "Signal chip")
         + '<label>Name<input id="ex-name" placeholder="search" size="12"></label>'

@@ -601,7 +601,7 @@ for (const l of D.lenses) {
   b.addEventListener('click', () => { S.lens = l.key; S.sortKey = null; S.page = 0; render(); });
   lensBar.append(b);
 }
-const F = {pos: $('#ex-pos'), team: $('#ex-team'), game: $('#ex-game'), kick: $('#ex-kick'), q: $('#ex-q'), pool: $('#ex-pool'), role: $('#ex-role'), sig: $('#ex-sig'), smin: $('#ex-smin'), smax: $('#ex-smax'), name: $('#ex-name')};
+const F = {pos: $('#ex-pos'), team: $('#ex-team'), game: $('#ex-game'), kick: $('#ex-kick'), q: $('#ex-q'), role: $('#ex-role'), sig: $('#ex-sig'), smin: $('#ex-smin'), smax: $('#ex-smax'), name: $('#ex-name')};
 function opts(sel, values) { for (const x of values) sel.append(new Option(x, x)); }
 const uniq = (key) => [...new Set(D.rows.map((r) => v(r, key)).filter(Boolean))].sort();
 /* a game's label in DraftKings' spelling: GameID is nflverse's (the Rams are LA there, LAR on every row) */
@@ -650,10 +650,8 @@ function passes(r) {
   const st = v(r, 'Avail');
   if (f.q === 'healthy' && st) return false;
   if (f.q === 'q' && !(st === 'Q' || st === 'D')) return false;
-  const pool = v(r, 'Pool');
-  if (f.pool === 'none' && pool) return false;
-  if (f.pool === 'any' && !pool) return false;
-  if (['Cash', 'GPP', 'Both'].includes(f.pool) && pool !== f.pool) return false;
+  // the page-wide pool filter (the header's All players / My pool / Cash pool / GPP pool): the one pool filter here
+  if (window.dfsPoolFilter && !window.dfsPoolFilter.allows(D.ids[r.__i])) return false;
   if (f.role && !v(r, 'Roles').split(', ').includes(f.role)) return false;
   if (f.sig && !v(r, 'Edge').includes(f.sig)) return false;
   const sal = v(r, 'Salary');
@@ -707,7 +705,9 @@ function render(redrawPicker = true) {
   drawChart();
   const pages = Math.max(1, Math.ceil(all.length / PAGE)); if (S.page >= pages) S.page = pages - 1;
   const rows = all.slice(S.page * PAGE, S.page * PAGE + PAGE);
-  $('#ex-count').textContent = all.length + ' players' + (pages > 1 ? ' · page ' + (S.page + 1) + ' of ' + pages : '');
+  const PFX = window.dfsPoolFilter;
+  $('#ex-count').textContent = (!all.length && PFX && PFX.on()) ? PFX.empty()
+    : all.length + ' players' + (PFX && PFX.on() ? ' in ' + PFX.word() : '') + (pages > 1 ? ' · page ' + (S.page + 1) + ' of ' + pages : '');
   $('#ex-prev').disabled = S.page === 0; $('#ex-next').disabled = S.page >= pages - 1;
   const table = $('#ex-table'); table.replaceChildren();
   const thead = el('thead'); const hr = el('tr');
@@ -785,7 +785,7 @@ function drawChart() {
   const n = spec.empty ? 0 : spec.points.length;
   const src = [spec.lc.x, spec.lc.alt_x, spec.lc.y].filter(Boolean).map((k) => (COL[k] || {}).label || k);
   chartCap.textContent = spec.lc.formula + ' ' + n + ' players (the filters above apply). From: ' + src.join(', ') + '. ' + D.asof;
-  if (spec.empty) { window.dfsCharts && delete window.dfsCharts.explorer; chartBox.querySelector('.ex-plot').innerHTML = '<p class="dim">No player passes the filters with both numbers.</p>'; return; }
+  if (spec.empty) { window.dfsCharts && delete window.dfsCharts.explorer; chartBox.querySelector('.ex-plot').innerHTML = '<p class="dim">' + (window.dfsPoolFilter && window.dfsPoolFilter.on() && !D.rows.some(passes) ? window.dfsPoolFilter.empty() : 'No player passes the filters with both numbers.') + '</p>'; return; }
   if (window.dfsCharts) window.dfsCharts.explorer = spec;
   const w = Math.max(320, Math.min(640, chartBox.clientWidth || 560));
   chartBox.querySelector('.ex-plot').innerHTML = window.dfsScatter ? window.dfsScatter(spec, w, 340, 8) : '';
@@ -794,6 +794,7 @@ function drawChart() {
 window.dfsExplorerChart = lensSpec;
 function gameLink(r, team) { const a = el('a', 'tm', team); a.href = '#'; a.dataset.team = team; a.dataset.game = v(r, 'GameID') || ''; a.title = 'Open the game'; return a; }
 window.dfsExplorer = { setPool(id, value) { const i = IDX[id]; if (i != null) D.rows[i][COL.Pool.i] = value; }, render: () => render(false) };
+document.addEventListener('dfs-poolfilter', () => { S.page = 0; render(false); });   // the header's pool filter changed
 
 /* ---------- the drawer: click any name, anywhere ---------- */
 const drawer = $('#drawer');

@@ -119,6 +119,26 @@ a.tm:hover{color:var(--accent);border-color:var(--accent)}
 .expand{font-size:12px;padding:1px 8px}
 @media(max-width:700px){.vbody{flex-direction:column}.vside{width:auto;border-left:0;border-top:1px solid var(--line);
 max-height:38vh}}
+/* the pool filter (header control; every chart and list follows it): a row, a group, a table or a chart that is
+   not in the chosen pool is `pf-off`. A list that shows the top N of a longer one keeps the rest hidden (`pfx`,
+   `tr.more[hidden]`) and the filter shows the pooled ones among them, so the top N are the best of HIS players */
+.pf-off{display:none!important}
+body.pf-on tr.more[hidden]:not(.pf-off){display:table-row}
+body.pf-on tr.morerow,body.pf-on tr.showrow{display:none}
+tr.pfx{display:none}body.pf-on tr.pfx:not(.pf-off){display:table-row}
+.pf-empty{margin:8px 0;font-size:13.5px;color:var(--ink-2,var(--dim))}
+.pf-line{margin:4px 0;font-size:12px;color:var(--ink-3,var(--dim))}
+.pf-chart{min-height:0}.pf-chart svg{display:block;max-width:100%;height:auto}
+.game .gh .pfn{font-size:11px;font-weight:600;color:var(--accent);margin-left:8px;white-space:nowrap}
+.poolf{display:inline-flex;gap:2px;background:var(--sunk);border-radius:8px;padding:3px}
+.poolf button{border:0;background:transparent;color:var(--ink-2);padding:4px 10px;border-radius:6px;white-space:nowrap;
+cursor:pointer;font:inherit}
+.poolf button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:var(--elev)}
+.poolf button:hover{color:var(--ink)}
+.poolf .pfc{font-style:normal;font-weight:400;color:var(--ink-3);margin-left:5px;font-size:12px}
+.poolf .pfc:empty{display:none}
+@media(max-width:700px){.wk-tools{flex-wrap:wrap;margin-left:0;width:100%}.poolf{width:100%;overflow-x:auto}
+.poolf button{flex:1 1 auto;padding:6px 5px;font-size:13px}.poolf .pfc{margin-left:3px}.wk-tools .vsearch{flex:1 1 140px}.wk-tools #psearch{width:100%}}
 """
 
 JS = r"""
@@ -198,6 +218,7 @@ function paint(id) {
   const st = stateOf(id), q = CSS.escape(id);
   for (const [sel, key, fn] of PAINT) for (const n of $$(sel + '[' + attrOf(key) + '="' + q + '"]')) fn(n, ...st);
   if (window.dfsExplorer) window.dfsExplorer.setPool(id, st[0]);
+  if (window.dfsPoolFilter) window.dfsPoolFilter.touch(id);   // his pool value moved: he may now be in or out of the filter
 }
 function paintIn(root) {
   const memo = {};
@@ -209,6 +230,7 @@ function paintIn(root) {
 }
 function paintAll() {
   paintIn(document);
+  if (window.dfsPoolFilter) window.dfsPoolFilter.applyIn(document);   // the game view just drawn, a section restored
   if (window.dfsExplorer) for (const id of Object.keys(P.val)) window.dfsExplorer.setPool(id, P.val[id] || '');
 }
 const pool = {
@@ -220,6 +242,7 @@ const pool = {
   adopt(root, since) {
     const moved = adoptFromDom(root, since); decorate(root); paintIn(root);
     for (const id of moved) paint(id);
+    if (window.dfsPoolFilter) window.dfsPoolFilter.applyIn(root);   // a section put back follows the header's pool filter
     if (window.dfsShade) window.dfsShade.all(root);
   },
   adoptExplorer(d, since) { adoptFromExplorer(d, since); },
@@ -629,6 +652,7 @@ function viewerOpen(key) {
     b.onclick = () => { V.mode = m; for (const x of modes.children) x.classList.toggle('on', x.dataset.mode === m); }; modes.append(b);
   }
   bar.append(modes);
+  if (window.dfsPoolFilter && window.dfsPoolFilter.on()) bar.append(el('span', 'pf-line', 'Showing ' + window.dfsPoolFilter.word() + ' only (the header\'s filter)'));
   const pf = el('span', 'grp');
   for (const p of positions) { const lab = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = true; cb.dataset.pos = p; cb.onchange = () => { V.show[p] = cb.checked; draw(); }; lab.append(cb, document.createTextNode(p)); pf.append(lab); }
   bar.append(pf);
@@ -643,7 +667,7 @@ function viewerOpen(key) {
   const sy = (v) => H - M.b - (v - V.view[2]) / (V.view[3] - V.view[2]) * (H - M.t - M.b);
   const dx = (px) => V.view[0] + (px - M.l) / (W - M.l - M.r) * (V.view[1] - V.view[0]);
   const dy = (py) => V.view[2] + (H - M.b - py) / (H - M.t - M.b) * (V.view[3] - V.view[2]);
-  const visible = () => spec.points.filter((p) => V.show[p.pos]);
+  const visible = () => spec.points.filter((p) => V.show[p.pos] && (!window.dfsPoolFilter || window.dfsPoolFilter.allows(p.id)));
   let raf = 0;
   function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawNow); }
   function drawNow() {
@@ -864,6 +888,128 @@ document.addEventListener('keydown', (e) => {
   const d = $('#drawer'); if (d && !d.hidden) return;   // the drawer closes first
   for (const id of ['viewer', 'gameview']) { const o = document.getElementById(id); if (o && !o.hidden) { if (id === 'viewer' && window.dfsViewer) window.dfsViewer.close(); else { o.hidden = true; GCUR = null; } return; } }
 });
+
+/* ---------- the pool filter (Sam, 2026-12-12: "filter all my visualizations and compare only the people in my pool") ----------
+   One control in the header: All players | My pool | Cash pool | GPP pool (Cash pool = Cash or Both; GPP pool = GPP
+   or Both; My pool = any tag). It is remembered per browser (localStorage) and in the URL (`?pool=gpp`), defaults to
+   All players, and everything that lists or draws players follows it, live: the Explorer (its table and lens chart),
+   the board, the value and leverage maps and the chart viewer, the games (the cards and the game view), Usage and
+   Model vs sources. Labels and "top N" are recomputed inside the filtered set. Left alone, on purpose: the lists that
+   exist to show who is NOT pooled ("The data likes", "Chalk you're not on"), the lineups on the Lock view, and
+   anything about the field. A player's value is the one on the page (an unsent click counts: he moves at once). */
+const PFMODES = {all: 'All players', mine: 'My pool', cash: 'Cash pool', gpp: 'GPP pool'};
+const PFWORD = {mine: 'your pool', cash: 'your cash pool', gpp: 'your GPP pool'};
+const PFTABLES = '#board table, #model-card table, #gameview table';
+const PFLABELS = {value: 8, leverage: 6, usage: 8};
+const PF = {mode: 'all', dirty: false, raf: 0, last: {}};
+const shownVal = (id) => (id in P.saving ? P.saving[id] : (P.val[id] || ''));
+PF.matches = (v, mode) => { mode = mode || PF.mode; return mode === 'all' ? true : mode === 'mine' ? !!v : mode === 'cash' ? (v === 'Cash' || v === 'Both') : (v === 'GPP' || v === 'Both'); };
+PF.allows = (id) => PF.mode === 'all' || PF.matches(shownVal(id));
+PF.on = () => PF.mode !== 'all';
+PF.word = () => PFWORD[PF.mode] || 'all players';
+PF.empty = () => 'Nobody in ' + PF.word() + ' here.';
+function pfRowId(tr) {
+  if (tr.dataset.id) return tr.dataset.id;
+  const a = tr.querySelector('a.pl[data-id]'); return a ? a.dataset.id : '';
+}
+function pfNote(after, text, cls) {   // one line after `after`: the empty message or the "N of M" line
+  let n = after.nextElementSibling; if (n && !n.classList.contains('pf-note')) n = null;
+  if (!text) { if (n) n.remove(); return; }
+  if (!n) { n = el('p'); n.classList.add('pf-note'); after.after(n); }
+  n.className = 'pf-note ' + cls; n.textContent = text;
+}
+function pfTable(table) {
+  const top = Number(table.dataset.top) || 0;   // a list of the top N of a longer one (the rest are `pfx` rows)
+  let any = false, shown = 0;
+  for (const tb of table.tBodies) {
+    let n = 0, ok = 0, vis = 0;
+    for (const tr of tb.rows) {
+      const id = pfRowId(tr); if (!id) continue;
+      n++; const pass = PF.allows(id); if (pass) ok++;
+      // filter on: his pooled rows (the top N of them where the list has a top N); off: every row as drawn
+      const show = !PF.on() || (pass && (!top || ok <= top));
+      tr.classList.toggle('pf-off', !show); if (show) vis++;
+    }
+    tb.classList.toggle('pf-off', PF.on() && n > 0 && vis === 0);
+    any = any || n > 0; shown += vis;
+  }
+  const none = PF.on() && any && shown === 0;
+  const wrap = table.parentElement && table.parentElement.classList.contains('scroll') ? table.parentElement : table;
+  wrap.classList.toggle('pf-off', none);
+  pfNote(wrap, none ? PF.empty() : '', 'pf-empty');
+}
+PF.applyIn = (root) => {
+  if (!PF.on() && !PF.dirty) return;
+  const scope = root || document;
+  const tables = scope.matches && scope.matches('table') ? [scope] : $$(PFTABLES, scope);
+  for (const t of tables) pfTable(t);
+};
+function pfCharts() {
+  const specs = jsonOf('chart-data') || {};
+  for (const card of $$('section[data-chart]')) {
+    const key = card.dataset.chart, spec = specs[key], svg = card.querySelector(':scope > svg.chart');
+    if (!svg) continue;
+    let box = card.querySelector(':scope > .pf-chart');
+    if (!PF.on() || !spec) { const n = card.querySelector(':scope > .pf-note'); if (n) n.remove(); if (box) box.remove(); svg.classList.remove('pf-off'); continue; }
+    const pts = spec.points.filter((p) => PF.allows(p.id));
+    svg.classList.add('pf-off');
+    if (!box) { box = el('div', 'pf-chart'); svg.after(box); }
+    if (!pts.length) { box.innerHTML = ''; pfNote(box, PF.empty(), 'pf-empty'); continue; }
+    box.innerHTML = scatterSvg(Object.assign({}, spec, {points: pts}), Number(svg.getAttribute('width')) || 520, Number(svg.getAttribute('height')) || 340, PFLABELS[key] || 8);
+    pfNote(box, pts.length + ' of ' + spec.points.length + ' players: ' + PF.word() + '. The axes are the whole slate\'s; the named dots are the best of yours.', 'pf-line');
+  }
+}
+function pfGames() {
+  const cards = $$('#games .game[data-game]'); if (!cards.length) return;
+  let shown = 0;
+  for (const c of cards) {
+    const g = G[c.dataset.game]; let n = 0, b = c.querySelector('.pfn');
+    if (PF.on() && g) for (const t of Object.keys(g.teams || {})) for (const grp of g.teams[t]) for (const p of grp[1]) if (PF.allows(p.id)) n++;
+    c.classList.toggle('pf-off', PF.on() && n === 0);
+    if (!PF.on() || n === 0) { if (b) b.remove(); } else { if (!b) { b = el('span', 'pfn'); (c.querySelector('.gh') || c).append(b); } b.textContent = n + ' in pool'; }
+    if (!PF.on() || n > 0) shown++;
+  }
+  const box = $('#games .games'); if (box) pfNote(box, PF.on() && !shown ? PF.empty() : '', 'pf-empty');
+}
+function pfControl() {
+  const counts = {mine: 0, cash: 0, gpp: 0};
+  for (const id of Object.keys(P.val)) { const v = shownVal(id); if (v) counts.mine++; if (PF.matches(v, 'cash')) counts.cash++; if (PF.matches(v, 'gpp')) counts.gpp++; }
+  for (const b of $$('.poolf button[data-pool]')) {
+    const m = b.dataset.pool; b.setAttribute('aria-pressed', m === PF.mode ? 'true' : 'false');
+    const c = b.querySelector('.pfc'); if (c) c.textContent = m === 'all' ? '' : String(counts[m]);
+  }
+}
+function pfRefresh() {
+  document.body.classList.toggle('pf-on', PF.on()); document.body.dataset.pool = PF.mode;
+  pfControl();
+  if (!PF.on() && !PF.dirty) return;
+  PF.last = {}; for (const id of Object.keys(P.val)) PF.last[id] = PF.allows(id);
+  PF.applyIn(document); pfCharts(); pfGames();
+  PF.dirty = PF.on();
+  document.dispatchEvent(new CustomEvent('dfs-poolfilter', {detail: PF.mode}));   // the Explorer, Usage and the viewer redraw
+  if (window.dfsViewer) window.dfsViewer.redraw();
+}
+PF.refresh = () => { if (!PF.raf) PF.raf = requestAnimationFrame(() => { PF.raf = 0; pfRefresh(); }); };
+PF.counts = () => { if (!PF.cr) PF.cr = requestAnimationFrame(() => { PF.cr = 0; pfControl(); }); };
+PF.touch = (id) => {   // a pool value moved: redraw only when he crossed the filter's edge; else the header's counts
+  const now = PF.allows(id), was = PF.last[id]; PF.last[id] = now;
+  if (PF.on() && was !== now) PF.refresh(); else PF.counts();
+};
+PF.set = (m) => {
+  if (!(m in PFMODES)) m = 'all';
+  PF.mode = m; store.set('pool-filter', m);
+  try { const u = new URL(location.href); if (m === 'all') u.searchParams.delete('pool'); else u.searchParams.set('pool', m); history.replaceState(history.state, '', u); } catch (e) {}
+  pfRefresh();
+};
+window.dfsPoolFilter = PF;
+document.addEventListener('click', (e) => { const b = e.target.closest('.poolf button[data-pool]'); if (b) PF.set(b.dataset.pool); });
+{
+  let m = null; try { m = new URLSearchParams(location.search).get('pool'); } catch (e) {}
+  if (!(m in PFMODES)) m = store.get('pool-filter', 'all');
+  PF.mode = m in PFMODES ? m : 'all';
+}
+document.addEventListener('DOMContentLoaded', () => { pfRefresh(); });
+document.addEventListener('dfs-sections', () => PF.refresh());
 
 /* ---------- start ---------- */
 adoptFromExplorer(jsonOf('explorer-data'));
