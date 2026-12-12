@@ -1384,7 +1384,7 @@ def test_polish_lineups_totals_rows_self_heals_a_corrupted_pts_or_rstr_total():
     calls = {a1: rows for a1, rows in client.update_calls}
     assert calls["K18"] == [["=SUM(K9:K17)"]]
     assert calls["N18"] == [["=SUM(N9:N17)"]]
-    assert "3 sum(s) written (Ceil/Pts/Own%)" in result
+    assert "3 sum(s) written (Ceil/Pts/Own%/CashOwn/GppOwn)" in result
 
 
 def test_polish_lineups_totals_rows_skips_when_lineups_missing():
@@ -2710,7 +2710,11 @@ def test_style_board_colours_each_chalk_position_block_by_the_per_block_scheme()
 
 
 # Week 6, Slice 1: a lineup marked Cash whose Cash % is under 40% says so in Issues.
-_SIM_SLOTS_HEADER = [h for h in _HEADER_FOR_GUARDRAILS if h not in ("Val", *SIM_SLOT_HEADERS)] + [
+_SIM_SLOTS_HEADER = [
+    h for h in _HEADER_FOR_GUARDRAILS if h not in ("Val", "CashOwn", "GppOwn", *SIM_SLOT_HEADERS)
+] + [
+    "CashOwn",
+    "GppOwn",
     "AggPts",
     "CalPts",
     "EspnPts",

@@ -98,13 +98,19 @@ def test_every_column_that_should_show_is_on_the_real_sheets_in_order_and_fits_t
     assert set(shown) == {*POOL_VISIBLE, *ZONE_LABELS}
     assert width(shown) <= 1190
     shown = visible_names(lineups, LINEUPS)
-    assert shown[:11] == [
+    assert shown[:13] == [
         "Name", "Pos.", "Team", "Opp.", "DK Sal", "CalPts", "vs Price", "CashOwn", "GppOwn", "Avail",
-        "Issues",
+        "Flags", "Edge", "Issues",
     ]  # fmt: skip
     assert set(shown) == {*VISIBLE, *ZONE_LABELS}
-    # GppOwn holds the cash chance ("19 of 33 cashed"), which widens it to about 93
-    assert width(shown) + (93 - 72) <= 1190
+    # The first screen (~1,190 px, less the row-number gutter): the cash chance's column (the scoreboard's
+    # third) and the start of Issues are both on it. Issues itself runs past the edge.
+    gutter = 46
+    scoreboard = list(SIM_SLOT_HEADERS)
+    through_cash_chance = shown[: shown.index(scoreboard[2]) + 1]
+    through_edge = shown[: shown.index("Edge") + 1]
+    assert gutter + width(through_cash_chance) <= 1190
+    assert gutter + width(through_edge) < 1190
     for header, spec in ((pool, POOL), (lineups, LINEUPS)):  # the folds never touch (Sheets merges those)
         spans = [(first, last) for first, last, *_ in group_plan(header, spec)]
         assert all(b > a_last + 1 for (_, a_last), (b, _) in zip(spans, spans[1:], strict=False))

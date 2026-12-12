@@ -548,9 +548,9 @@ portfolio-level counterpart: `Distinct QBs`, `Shared QB?` (Yes/No), and
 `Distinct games`, across the whole lineup build rather than one lineup.
 
 **The lineup simulator and the Cash/GPP marker (usability round, 2026-10-08).** Each lineup's **Total row** now carries the four
-outcome numbers up front, in four columns that are blank there: `vs Price`, `CashOwn`, `GppOwn`, `Avail`
+outcome numbers up front, in four columns that are blank there: `vs Price`, `Avail`, `Flags`, `Edge`
 (`sheet_lineup_sim.SIM_SLOT_HEADERS`: the one place the position lives; every reader, the writer, the notes row, the labels and
-`dfs doctor`'s `lineups-scoreboard` check find them by header, `sim_slots`). **Moved 2026-12-10** from `Val`, `ValAdj`, `Hit3x%`,
+`dfs doctor`'s `lineups-scoreboard` check find them by header, `sim_slots`). **Moved 2026-12-12** (the Total row's `CashOwn` and `GppOwn` now sum the nine players' ownership, like `Own%`; `TOTAL_SUM_HEADERS`) from `vs Price`, `CashOwn`, `GppOwn`, `Avail`, and 2026-12-10 before that from `Val`, `ValAdj`, `Hit3x%`,
 `Boom%`, which are folded now (a sheet without the build columns keeps them there, `LEGACY_SLOT_HEADERS`). The Total row's
 `CalPts` is the lineup's running total (blank while a typed player has no number), the Remaining row's `CalPts` the average
 salary per open slot, and the Total row's `Pos.` repeats `Issues` so it shows without scrolling. Small labels on the **Remaining row** under them: `Typical`, `Big night` (the simulated median and 90th-percentile score),

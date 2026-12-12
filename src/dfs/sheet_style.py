@@ -132,7 +132,7 @@ from dfs.sheet_columns import BUILD_WIDTHS, INTERNAL
 from dfs.sheet_consider import CONSIDER_BG, add_consider_rule, consider_formula, listed_formula
 from dfs.sheet_edge_header import ensure_trailing_headers
 from dfs.sheet_lineup_keys import LINEUP_KEY_HEADER
-from dfs.sheet_lineup_sim import sim_slots
+from dfs.sheet_lineup_sim import TOTAL_SUM_HEADERS, sim_slots
 from dfs.sheet_links import LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
 from dfs.sheet_pool_cells import POOL_COLUMN_WIDTH, POOL_OPTIONS
 from dfs.sheet_views import (
@@ -2228,6 +2228,13 @@ def polish_lineups_identity_cells(
     return f"{tab}: Name/Pos./Team plain white across {len(name_blocks)} lineup block(s)"
 
 
+# A Total row's ownership sum: a percent on the right (the scoreboard's cell until 2026-12-12).
+_OWN_TOTAL_FORMAT = {
+    "numberFormat": {"type": "PERCENT", "pattern": "0.0%"},
+    "horizontalAlignment": "RIGHT",
+    "wrapStrategy": "OVERFLOW_CELL",
+    "textFormat": {"bold": False, "fontSize": 10},
+}
 _ISSUES_SUMMARY_FORMAT = {"horizontalAlignment": "LEFT", "textFormat": {"bold": True}}
 
 # The projections that get a nine-slot Total on Lineups (2026-10-17): `CalPts` is the headline one, `AggPts`
@@ -2389,6 +2396,15 @@ def polish_lineups_totals_rows(
             rstr_sum = f"=SUM({rstr_col}{start}:{rstr_col}{end})"
             client.update_range(tab, f"{rstr_col}{totals_row}", [[rstr_sum]])
             summed += 1
+        # CashOwn and GppOwn add up like Own% does (the lineup's total ownership, in each kind). Found by
+        # header name; a column the scoreboard sits in is never summed (`sheet_lineup_sim.TOTAL_SUM_HEADERS`).
+        for name in TOTAL_SUM_HEADERS:
+            if name == "Own%" or not col(name) or name in scoreboard:
+                continue  # Own% is summed above
+            letter = col(name)
+            client.update_range(tab, f"{letter}{totals_row}", [[f"=SUM({letter}{start}:{letter}{end})"]])
+            client.format_range(tab, f"{letter}{totals_row}", _OWN_TOTAL_FORMAT)
+            summed += 1
         if total_label_col:
             client.update_range(tab, f"{total_label_col}{totals_row}", [["Total"]])
             labeled += 1
@@ -2446,7 +2462,7 @@ def polish_lineups_totals_rows(
 
     return (
         f"{tab}: {len(name_blocks)} totals row(s) -- {cleared} dead VLOOKUP(s) cleared, "
-        f"{summed} sum(s) written (Ceil/Pts/Own%), {labeled} label(s) written, "
+        f"{summed} sum(s) written (Ceil/Pts/Own%/CashOwn/GppOwn), {labeled} label(s) written, "
         f"{reset} Name cell(s) un-typo-guarded"
     )
 
