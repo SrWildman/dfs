@@ -499,8 +499,8 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "should hold a later kickoff. The grey notes under a Total row are things to weigh, not faults. The "
         f"Total row holds Typical, Big night, {P_CASH_HEADER} and "
         f"{TOP1_HEADER} under labels of their own, the Cash or GPP marker you set, and beside Total a short "
-        "copy of what is wrong, and CashOwn and GppOwn on it add up the nine players' ownership; the portfolio "
-        "line is on the Board. Only the columns you build from show "
+        "copy of what is wrong, and CashOwn and GppOwn on it add up the nine players' ownership; "
+        "the portfolio line is on the Board. Only the columns you build from show "
         f"({', '.join(v for v in VISIBLE)}); every other column is folded into a group, one level "
         "deep: click the + above the column letters to open one. Each zone (GAME, CEIL, MOVE, WX, USAGE) "
         "opens with the + on its label.",
