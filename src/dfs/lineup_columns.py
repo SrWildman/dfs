@@ -7,9 +7,10 @@ column letters), so he can open any of them by hand. **Display only:** nothing m
 nothing is deleted. December batch item 1 does the same for Player Pool (`POOL`).
 
 **Visible on Lineups** (`VISIBLE`, usability build PR C, 2026-12-10): what he decides with, in the tab's
-order: Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn, GppOwn, then Avail and Issues. The
-scoreboard (Typical, Big night, Cash chance, Top 1%) sits on each Total row in vs Price, CashOwn, GppOwn and
-Avail (`sheet_lineup_sim.SIM_SLOT_HEADERS`), so it shows too.
+order: Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn, GppOwn, then Avail, Flags, Edge and Issues.
+The scoreboard (Typical, Big night, Cash chance, Top 1%) sits on each Total row in vs Price, Avail, Flags and
+Edge (`sheet_lineup_sim.SIM_SLOT_HEADERS`), so it shows too; the Total row's CashOwn and GppOwn are the
+lineup's ownership sums.
 
 **Visible on Player Pool** (`POOL_VISIBLE`): Pool, Name, Pos., Team, Opp., DK Sal, CalPts, vs Price, CashOwn,
 GppOwn, Ceil, then Used. Flags, Edge, Own% and Avail are one fold, right after Ceil; In is one after Used.

@@ -13,9 +13,9 @@ they are the old fixed lines (the typed Cash Line median, `[sim] gpp_target`). *
 `Top 1%`** (it was `190+ %`, a header that followed `gpp_target`, until the Week 6 relabel); with the
 fixed lines the number under it is the chance of reaching `gpp_target`, and its hover note says so.
 
-**Where they sit** (moved 2026-12-10, usability build PR C, so they show beside the columns Sam builds from).
-On each lineup's **Total row**, in four columns that are blank there (`vs Price`, `CashOwn`, `GppOwn`,
-`Avail`, each found by header name: `SIM_SLOT_HEADERS`), with small
+**Where they sit** (moved 2026-12-10, usability build PR C, and again 2026-12-12, so `CashOwn` and `GppOwn`
+can hold the lineup's ownership sums). On each lineup's **Total row**, in four columns that are blank there
+(`vs Price`, `Avail`, `Flags`, `Edge`, each found by header name: `SIM_SLOT_HEADERS`), with small
 labels on the **Remaining row** under them (`Typical`, `Big night`, `Cash chance`, `Top 1%`; they were
 `Median`, `p90`, `P(cash)`, `P(190+)` until the Week 6 round), scoreboard style. The cash chance goes green at
 `lean` and Top 1% at 2% or more (twice what an average entry has). They used to
@@ -71,8 +71,18 @@ TOP1_HEADER = "Top 1%"  # the fourth label; it was `190+ %` (following `[sim] gp
 # The retired far-right column (`P(190+)`, `P(187.5+)`): matched so an old sheet is cleaned up.
 GPP_HEADER_RE = re.compile(r"^P\((\d+(?:\.\d+)?)\+\)$")
 # The columns the four numbers sit in: visible ones that are blank on a Total row. Every reader finds each by
-# name (`sim_slots`), never by position, and they need not touch.
-SIM_SLOT_HEADERS = (*BUILD_COLUMNS, "Avail")
+# name (`sim_slots`), never by position, and they need not touch. Since 2026-12-12 they are `vs Price`,
+# `Avail`, `Flags` and `Edge` (Typical, Big night, Cash chance, Top 1%): `CashOwn` and `GppOwn` carry the
+# lineup's ownership sums on the Total row, like `Own%` always has (`TOTAL_SUM_HEADERS`). Flags and Edge show
+# beside Avail and Issues; the cash chance and the start of Issues still fit a ~1,190 px first screen.
+SIM_SLOT_HEADERS = (BUILD_COLUMNS[0], "Avail", "Flags", "Edge")
+# The columns whose Total row is a sum of the nine players' cells (found by header name). `Own%` is folded;
+# `CashOwn` and `GppOwn` show. The scoreboard never writes in these.
+TOTAL_SUM_HEADERS = ("CashOwn", "GppOwn", "Own%")
+# Where the scoreboard sat 2026-12-10 to 2026-12-12 (`vs Price`, `CashOwn`, `GppOwn`, `Avail`): on a sheet
+# that has the current slots, the Remaining-row labels in the ones that are now sums are blanked
+# (`stale_cells`); the Total row there is the sum's.
+PREVIOUS_SLOT_HEADERS = (*BUILD_COLUMNS, "Avail")
 # Where they sat before (2026-10-17 to 2026-12-10). A sheet that has no build columns yet
 # (`dfs setup build-columns`) keeps them there; once it has, these cells are blanked (`stale_cells`).
 LEGACY_SLOT_HEADERS = ("Val", "ValAdj", "Hit3x%", "Boom%")
@@ -100,8 +110,11 @@ def slot_headers(header: list) -> tuple[str, ...] | None:
     """Which four columns hold the scoreboard on this sheet: the current ones when the tab has all four, else
     the ones before them, else None."""
     names = [str(h).strip() for h in header]
-    for headers in (SIM_SLOT_HEADERS, LEGACY_SLOT_HEADERS):
-        if all(names.count(h) == 1 for h in headers):
+    # A sheet is on the current layout only once it has every build column (`dfs setup build-columns`): the
+    # scoreboard's own slots (Flags, Edge) exist on an older sheet too, and must not pull it half-way.
+    current = all(names.count(h) == 1 for h in (*BUILD_COLUMNS, *SIM_SLOT_HEADERS))
+    for headers in (SIM_SLOT_HEADERS if current else None, LEGACY_SLOT_HEADERS):
+        if headers and all(names.count(h) == 1 for h in headers):
             return headers
     return None
 
@@ -118,7 +131,8 @@ def stale_slots(header: list) -> list[int]:
     if slot_headers(header) != SIM_SLOT_HEADERS:
         return []
     names = [str(h).strip() for h in header]
-    return [names.index(h) for h in LEGACY_SLOT_HEADERS if h in names]
+    older = [*LEGACY_SLOT_HEADERS, *(h for h in PREVIOUS_SLOT_HEADERS if h not in SIM_SLOT_HEADERS)]
+    return [names.index(h) for h in older if h in names]
 
 
 def slot_cells(slots: list[int], row: int, values: list) -> dict[str, list[list]]:
@@ -149,10 +163,12 @@ def stale_cells(header: list, name_blocks: list[tuple[int, int]]) -> dict[str, l
     """Blank updates for the Total- and Remaining-row cells the scoreboard used to sit in, so a sheet that
     moved it keeps no old number or label behind."""
     old = stale_slots(header)
+    # A column that is now a sum (`TOTAL_SUM_HEADERS`) keeps its Total cell: it is the sum's.
+    old_totals = [i for i in old if str(header[i]).strip() not in TOTAL_SUM_HEADERS]
     out: dict[str, list[list]] = {}
     for _start, end in name_blocks:
-        for row in (end + 1, end + 2):
-            out.update(slot_cells(old, row, [""] * len(old)))
+        out.update(slot_cells(old_totals, end + 1, [""] * len(old_totals)))
+        out.update(slot_cells(old, end + 2, [""] * len(old)))
     return out
 
 

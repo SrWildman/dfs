@@ -23,7 +23,10 @@ HEADER = [
     "CalPts",
     "EspnPts",
     "PropPts",
+    "CashOwn",
+    "GppOwn",
     *sls.SIM_SLOT_HEADERS,
+    "Own%",
     "Edge ↗",
 ]
 RESULTS = [
@@ -153,6 +156,40 @@ def _slot_letters():
     return [column_letter(HEADER.index(h)) for h in sls.SIM_SLOT_HEADERS]
 
 
+def _scoreboard(updates: dict, row: int) -> list:
+    """The four values written on `row`, in slot order, wherever their columns sit (one range per run)."""
+    import re
+
+    found = {}
+    for key, rows in updates.items():
+        m = re.fullmatch(rf"([A-Z]+){row}(?::([A-Z]+){row})?", key)
+        if m:
+            lo = m.group(1)
+            for k, value in enumerate(rows[0]):
+                found[column_letter(_index(lo) + k)] = value
+    return [found.get(letter) for letter in _slot_letters()]
+
+
+def _index(letters: str) -> int:
+    n = 0
+    for ch in letters:
+        n = n * 26 + ord(ch) - 64
+    return n - 1
+
+
+def _scoreboard_in(updates: dict, row: int, slots: list[int]) -> list:
+    """The values written on `row` in the given column indices."""
+    import re
+
+    found = {}
+    for key, rows in updates.items():
+        m = re.fullmatch(rf"([A-Z]+){row}(?::([A-Z]+){row})?", key)
+        if m:
+            for k, value in enumerate(rows[0]):
+                found[_index(m.group(1)) + k] = value
+    return [found.get(i) for i in slots]
+
+
 def _top1(cell: str) -> float:
     """The number inside the Top 1% cell's formula."""
     return float(cell.rstrip(")").rsplit(",", 1)[1])
@@ -162,30 +199,27 @@ def test_each_built_lineup_gets_its_four_numbers_on_its_total_row_and_a_blank_fo
     client = FakeClient([FULL_A, None])
     report = _run(client)
     assert report.simulated == 1 and report.skipped == 1
-    first, _, _, last = _slot_letters()
-    # the four columns right after the shadow totals: Val, ValAdj, Hit3x%, Boom%
-    assert (first, last) == ("K", "N")
-    row_a = client.updates[f"{first}11:{last}11"][0]  # block 1's Total row is end + 1
+    # vs Price, then Avail, Flags, Edge: never CashOwn or GppOwn, which hold the ownership sums
+    assert _slot_letters() == [column_letter(HEADER.index(h)) for h in ("vs Price", "Avail", "Flags", "Edge")]
+    row_a = _scoreboard(client.updates, 11)  # block 1's Total row is end + 1
     assert row_a[0] > 0 and row_a[1] > row_a[0]
     # no ownership and no calibration here, so no word, as on the page; Top 1% dashes on a Cash lineup
     assert row_a[2] == "no band\nnone scored"
     assert row_a[3].startswith('=IF($A$11="Cash","–",') and 0 <= _top1(row_a[3]) <= 1
-    assert client.updates[f"{first}24:{last}24"] == [["", "", "", ""]]  # the unbuilt block is cleared
+    assert _scoreboard(client.updates, 24) == ["", "", "", ""]  # the unbuilt block is cleared
 
 
 def test_the_labels_go_on_every_remaining_row_whatever_the_configured_target():
     client = FakeClient([FULL_A, None])
     _run(client, gpp_target=200.0)
-    first, _, _, last = _slot_letters()
-    assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
-    assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
+    assert _scoreboard(client.updates, 12) == ["Typical", "Big night", "Cash chance", "Top 1%"]
+    assert _scoreboard(client.updates, 25) == ["Typical", "Big night", "Cash chance", "Top 1%"]
 
 
 def test_the_portfolio_is_in_the_report_for_the_board_not_written_to_lineups():
     client = FakeClient([FULL_A, FULL_B])
     report = _run(client)
-    first, _, _, last = _slot_letters()
-    single = [client.updates[f"{first}{r}:{last}{r}"][0] for r in (11, 24)]
+    single = [_scoreboard(client.updates, r) for r in (11, 24)]
     p = report.portfolio
     assert 0 <= p["p_any_cash"] <= p["expected_cashes"] <= 2
     assert p["p_any_gpp"] >= max(_top1(single[0][3]), _top1(single[1][3])) - 1e-4
@@ -257,10 +291,13 @@ def test_the_lineups_column_order_no_longer_has_the_four_columns():
 
     assert not [h for h in LINEUPS_COLUMN_ORDER if sls.is_retired_sim_header(h)]
     assert all(h in LINEUPS_COLUMN_ORDER for h in sls.SIM_SLOT_HEADERS)
-    # three of the four right after CalPts, beside the columns he builds from; Avail further right
+    # CashOwn and GppOwn sit beside CalPts and hold the ownership sums; the scoreboard is in vs Price and
+    # then Avail, Flags, Edge, which are contiguous and come before Issues
     i = LINEUPS_COLUMN_ORDER.index("CalPts")
-    assert LINEUPS_COLUMN_ORDER[i + 1 : i + 4] == list(sls.SIM_SLOT_HEADERS[:3])
-    assert sls.SIM_SLOT_HEADERS[3] == "Avail"
+    assert LINEUPS_COLUMN_ORDER[i + 1 : i + 4] == ["vs Price", "CashOwn", "GppOwn"]
+    assert not {"CashOwn", "GppOwn"} & set(sls.SIM_SLOT_HEADERS)
+    j = LINEUPS_COLUMN_ORDER.index("Avail")
+    assert LINEUPS_COLUMN_ORDER[j : j + 3] == list(sls.SIM_SLOT_HEADERS[1:])
 
 
 def test_a_sheet_without_the_build_columns_keeps_the_scoreboard_where_it_was():
@@ -277,9 +314,12 @@ def test_a_sheet_without_the_build_columns_keeps_the_scoreboard_where_it_was():
 def test_once_the_columns_are_there_the_old_cells_are_blanked_on_both_rows():
     header = [*HEADER, *sls.LEGACY_SLOT_HEADERS]
     first, last = column_letter(len(HEADER)), column_letter(len(HEADER) + 3)
+    cash, gpp = column_letter(HEADER.index("CashOwn")), column_letter(HEADER.index("GppOwn"))
     assert sls.stale_cells(header, [(2, 10)]) == {
         f"{first}11:{last}11": [["", "", "", ""]],
         f"{first}12:{last}12": [["", "", "", ""]],
+        # where the scoreboard sat until 2026-12-12: the labels go, the Total row is the sums' (never blanked)
+        f"{cash}12:{gpp}12": [["", ""]],
     }
 
 
@@ -385,9 +425,8 @@ def test_an_older_wording_on_the_labels_is_replaced_even_when_no_lineup_has_play
     client = _EmptyLineupsClient(labels=older)
     message = _run(client)
     assert isinstance(message, str) and "labels updated" in message
-    first, _, _, last = _slot_letters()
-    assert client.updates[f"{first}12:{last}12"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
-    assert client.updates[f"{first}25:{last}25"] == [["Typical", "Big night", "Cash chance", "Top 1%"]]
+    assert _scoreboard(client.updates, 12) == ["Typical", "Big night", "Cash chance", "Top 1%"]
+    assert _scoreboard(client.updates, 25) == ["Typical", "Big night", "Cash chance", "Top 1%"]
     assert client.notes  # and their notes
 
 
@@ -395,13 +434,9 @@ def test_write_labels_puts_the_current_wording_on_every_remaining_row_and_nothin
     """`polish` runs it: the template never syncs, so its `190+ %` labels only change here."""
     client = _EmptyLineupsClient(labels=["Typical", "Big night", "Cash %", "190+ %"])
     message = sls.write_labels(client, "Lineups", header_row=1, name_blocks=BLOCKS)
-    first, _, _, last = _slot_letters()
-    assert client.updates == {
-        **{
-            f"{first}{end + 2}:{last}{end + 2}": [["Typical", "Big night", "Cash chance", "Top 1%"]]
-            for _start, end in BLOCKS
-        },
-    }
+    for _start, end in BLOCKS:
+        assert _scoreboard(client.updates, end + 2) == sls.labels()
+        assert _scoreboard(client.updates, end + 1) == [None] * 4  # the Total row is not touched
     assert "labels written" in message and client.single == [] and client.notes == []
 
 
@@ -410,21 +445,30 @@ def test_the_scoreboard_is_found_by_label_wherever_the_columns_sit():
     the shadow-projection columns did, changes nothing but where the letters land."""
     base = ["Name", "Pos.", "Team", "Opp.", "DK Sal", "Pts"]
     for header in (
-        [*base, "AggPts", "CalPts", *sls.SIM_SLOT_HEADERS, "Edge ↗"],
-        [*base, "AggPts", "CalPts", "EspnPts", "PropPts", *sls.SIM_SLOT_HEADERS, "Edge ↗"],
-        ["Note", *base, "x", "y", "z", *sls.SIM_SLOT_HEADERS],
+        [*base, "AggPts", "CalPts", "CashOwn", "GppOwn", *sls.SIM_SLOT_HEADERS, "Edge ↗"],
+        [
+            *base,
+            "AggPts",
+            "CalPts",
+            "EspnPts",
+            "PropPts",
+            "CashOwn",
+            "GppOwn",
+            *sls.SIM_SLOT_HEADERS,
+            "Edge ↗",
+        ],
+        ["Note", *base, "x", "y", "z", "CashOwn", "GppOwn", *sls.SIM_SLOT_HEADERS],
     ):
         slots = sls.sim_slots(header)
         assert slots is not None and [header[i] for i in slots] == list(sls.SIM_SLOT_HEADERS)
         client = _ScoreboardClient()
         client.header = header
         assert sls.write_labels(client, "Lineups", header_row=1, name_blocks=BLOCKS)
-        first, last = column_letter(slots[0]), column_letter(slots[-1])
-        assert client.updates[f"{first}12:{last}12"] == [sls.labels()]
+        assert _scoreboard_in(client.updates, 12, slots) == sls.labels()
         assert sls.apply_label_notes(client, "Lineups", header_row=1, name_blocks=BLOCKS, target=190.0) == 4
         assert [cell for cell, _ in client.notes] == [f"{column_letter(i)}12" for i in slots]
     # the four need not touch; a missing or doubled one is not a scoreboard
-    split = [*base, sls.SIM_SLOT_HEADERS[0], "EspnPts", *sls.SIM_SLOT_HEADERS[1:]]
+    split = [*base, "CashOwn", "GppOwn", sls.SIM_SLOT_HEADERS[0], "EspnPts", *sls.SIM_SLOT_HEADERS[1:]]
     assert [split[i] for i in sls.sim_slots(split)] == list(sls.SIM_SLOT_HEADERS)
     assert sls.sim_slots([*base, *sls.SIM_SLOT_HEADERS[:3]]) is None
     assert sls.sim_slots([*base, *sls.SIM_SLOT_HEADERS, "Avail"]) is None
@@ -464,3 +508,109 @@ def test_the_cash_chance_is_the_pages_band_and_record_never_a_percentage():
         assert sls._values_for(stats, (19, 33), lines, 11, "A")[2] == "no band\n19 of 33"
     small = SimpleNamespace(display_field=object(), small=True)
     assert sls._values_for(stats, (19, 33), small, 11, "A")[2] == "no band\n19 of 33"
+
+
+# --- the Total row: the scoreboard and the ownership sums share it without a collision -------------------
+
+
+class _TotalsRecorder:
+    """Just enough client for `polish_lineups_totals_rows`: records every single-cell write in order."""
+
+    def __init__(self, header):
+        self.header = header
+        self.writes: list[tuple[str, list[list]]] = []
+
+    def tab_exists(self, tab):
+        return True
+
+    def read_range(self, tab, rng):
+        return [self.header]
+
+    def update_range(self, tab, rng, rows):
+        self.writes.append((rng, rows))
+
+    def format_range(self, tab, rng, fmt):
+        pass
+
+    def clear_data_validation(self, tab, rng):
+        pass
+
+
+def _apply(grid: dict, key: str, rows: list[list]) -> None:
+    """Write one `A1` / `A1:B1` range of values into `grid[(row, column index)]`."""
+    import re
+
+    m = re.fullmatch(r"([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?", key)
+    assert m, key
+    col, row = _index(m.group(1)), int(m.group(2))
+    for r, line in enumerate(rows):
+        for c, value in enumerate(line):
+            grid[(row + r, col + c)] = value
+
+
+def _sum_of(grid: dict, formula: str):
+    import re
+
+    m = re.fullmatch(r"=SUM\(([A-Z]+)(\d+):\1(\d+)\)", formula)
+    assert m, formula
+    col = _index(m.group(1))
+    return sum(grid.get((r, col), 0) for r in range(int(m.group(2)), int(m.group(3)) + 1))
+
+
+@pytest.mark.parametrize("sim_first", [True, False])
+def test_each_total_row_sums_cashown_gppown_and_own_while_the_scoreboard_sits_in_its_own_columns(sim_first):
+    """Both writers run on one sheet, in either order: every Total cell ends up holding what its header says,
+    found by header name, and no cell is written by both."""
+    from dfs.sheet_style import polish_lineups_totals_rows
+
+    block_a = FULL_A  # block 1 is built; block 2 is not
+    sim = FakeClient([block_a, None])
+    report = _run(sim)
+    assert report.simulated == 1
+    recorder = _TotalsRecorder(list(HEADER))
+    polish_lineups_totals_rows(recorder, "Lineups", header_row=1, name_blocks=BLOCKS, salary_cap=50000)
+
+    column = {h: i for i, h in enumerate(HEADER)}
+    grid: dict = {}
+    for start, end in BLOCKS:  # the nine players' own numbers: 0.10 .. 0.18 CashOwn, 0.01 .. GppOwn, ...
+        for r in range(start, end + 1):
+            n = r - start + 1
+            grid[(r, column["CashOwn"])] = n / 10
+            grid[(r, column["GppOwn"])] = n / 100
+            grid[(r, column["Own%"])] = n / 50
+
+    sim_writes = [(k, v) for k, v in sim.updates.items()]
+    sheet_writes = [(k, v) for k, v in recorder.writes]
+    order = [sim_writes, sheet_writes] if sim_first else [sheet_writes, sim_writes]
+    written_by: dict[tuple[int, int], set[str]] = {}
+    for source, writes in zip(("sim", "sheet"), (sim_writes, sheet_writes), strict=True):
+        probe: dict = {}
+        for key, rows in writes:
+            _apply(probe, key, rows)
+        for cell in probe:
+            written_by.setdefault(cell, set()).add(source)
+    for writes in order:
+        for key, rows in writes:
+            _apply(grid, key, rows)
+
+    for start, end in BLOCKS:
+        total = end + 1
+        for name in ("CashOwn", "GppOwn", "Own%"):
+            assert (
+                grid[(total, column[name])]
+                == f"=SUM({column_letter(column[name])}{start}:{column_letter(column[name])}{end})"
+            )
+            assert written_by[(total, column[name])] == {"sheet"}  # the scoreboard never writes here
+            expected = sum(grid[(r, column[name])] for r in range(start, end + 1))
+            assert _sum_of(grid, grid[(total, column[name])]) == pytest.approx(expected)
+        for h in sls.SIM_SLOT_HEADERS:  # the scoreboard's cells: written by the simulator alone
+            assert written_by[(total, column[h])] == {"sim"}
+            assert written_by[(end + 2, column[h])] == {"sim"}
+    # block 1's numbers are the lineup's; block 2 (unbuilt) is blank; the labels sit under them
+    typical, big_night, cash_chance, top1 = (grid[(11, column[h])] for h in sls.SIM_SLOT_HEADERS)
+    assert typical > 0 and big_night > typical and cash_chance.startswith("no band")
+    assert str(top1).startswith("=IF(")
+    assert [grid[(12, column[h])] for h in sls.SIM_SLOT_HEADERS] == sls.labels()
+    assert [grid[(24, column[h])] for h in sls.SIM_SLOT_HEADERS] == ["", "", "", ""]
+    # nothing is left in the cells the scoreboard used to occupy (Remaining row of CashOwn / GppOwn is blank)
+    assert grid.get((12, column["CashOwn"]), "") == "" and grid.get((12, column["GppOwn"]), "") == ""
