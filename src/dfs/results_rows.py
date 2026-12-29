@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from dfs import slate, slate_chain
 from dfs.config import ResultsConfig
-from dfs.sheet_formula_ranges import shift_rows
+from dfs.sheet_formula_ranges import RESULTS_FORMULA_HEADERS, shift_rows
+from dfs.sheets import column_index, column_letter
 
 LABEL_SPARE = 12  # rows read past `last_row` when looking for labels (one per slate row a season can add)
 LAST_COLUMN = "J"  # Week .. the three team-colour columns (`week.RESULTS_VALUE_COLUMN_RANGES`)
@@ -66,12 +67,17 @@ def ensure_row(client, rc: ResultsConfig, week: int, key: str) -> tuple[int, lis
     above = client.read_formula(rc.tab, f"A{rc.first_row}:{LAST_COLUMN}{pattern}")
     label = slate_chain.season_label(week, key)
     updates = {f"A{at}": [[label]]}
-    # Each formula from the nearest row above that has it: a `Cash Results` cell Sam cleared has none.
-    for row in range(rc.first_row, pattern + 1):
-        cells = above[row - rc.first_row] if row - rc.first_row < len(above) else []
-        for i, cell in enumerate(cells):
+    header = [str(h).strip() for h in (client.read_range(rc.tab, f"A1:{LAST_COLUMN}1") or [[]])[0]]
+    for i in range(column_index(LAST_COLUMN) + 1):
+        # The week row's own formulas. Only the tab's formula columns look further up when it has none (a
+        # `Cash Results` cell Sam cleared): anywhere else an older row's formula is something he typed.
+        own = i < len(header) and header[i] in RESULTS_FORMULA_HEADERS
+        for row in range(pattern, (rc.first_row if own else pattern) - 1, -1):
+            cells = above[row - rc.first_row] if row - rc.first_row < len(above) else []
+            cell = cells[i] if i < len(cells) else ""
             if isinstance(cell, str) and cell.startswith("="):
-                updates[f"{chr(ord('A') + i)}{at}"] = [[shift_rows(cell, row, at)]]
+                updates[f"{column_letter(i)}{at}"] = [[shift_rows(cell, row, at)]]
+                break
     client.update_ranges(rc.tab, updates)
     return at, [f"{rc.tab}: inserted row {at} for {label!r} (date order)"]
 

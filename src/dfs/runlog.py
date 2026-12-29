@@ -119,13 +119,30 @@ def read(path: Path | None = None) -> list[Run]:
     return sorted(runs, key=lambda r: r.time)
 
 
+# A command run with one of these flags does a small part of its work, so it never counts as the command:
+# `dfs week close --money-only` copies Bankroll into Season and closes nothing. It is logged and holds the run
+# lock like any other run (unlike `TEST_MODE_FLAGS`).
+PARTIAL_FLAGS = {"dfs week close": frozenset({"--money-only"})}
+
+
+def is_run_of(run: Run, path: str) -> bool:
+    """Whether `run` really ran `path` (a command's name, no options). Every "has it run?" on the page asks
+    this, never the logged text."""
+    return run.path == path and not (PARTIAL_FLAGS.get(path, frozenset()) & run.flags)
+
+
 def last_run(runs: list[Run], command: str, *, only_ok: bool = False) -> Run | None:
     """The latest run of `command` (a path such as `dfs sync`, or with options: `dfs sync --live`, which only
     counts a run that typed all of those options)."""
     words = command.split()
     path = " ".join(w for w in words if not w.startswith("-"))
     need = frozenset(w for w in words if w.startswith("--"))
+    named = need & PARTIAL_FLAGS.get(path, frozenset())  # a partial run is found only when asked for by name
     for run in reversed(runs):
-        if run.path == path and need <= run.flags and (run.ok or not only_ok):
+        if (
+            (is_run_of(run, path) or (named and run.path == path))
+            and need <= run.flags
+            and (run.ok or not only_ok)
+        ):
             return run
     return None

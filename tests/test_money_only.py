@@ -5,11 +5,14 @@ through the real commands (`tests/test_slate_money.py`'s Sheet)."""
 import copy
 
 import pytest
+import requests
 import typer
+from gspread.exceptions import APIError
 
 from dfs import cli, season_check, season_edits, week_inputs
 from dfs.config import BankrollConfig, Config
-from dfs.season import WeekBankrollNet, WeekClose
+from dfs.season import WeekBankrollNet, WeekClose, bankroll_number, read_week_close
+from dfs.sheets import SheetsError
 from dfs.step_timer import StepTimer, clock
 from tests.test_slate_money import CASH, GPP, SEASON, _cfg, season  # noqa: F401 - the fixture
 
@@ -145,6 +148,154 @@ def test_a_blank_and_a_zero_are_not_a_difference():
     row = [16, "", "", "", "", 370.13]
     close = WeekClose(WeekBankrollNet(16, 0.0, 0.0, 0.0, 0.0), None, 370.13)
     assert season_check.differences(row, close, None, other_columns=True) == []
+
+
+# -- what the review of the fix batch found ------------------------------------------------------------------
+
+
+def _week12(sheets, monkeypatch, thu=None):
+    """Week 12, open, as the live sheet after Week 11 (and Thanksgiving's sheet between them)."""
+    w12 = sheets["W12"] = copy.deepcopy(sheets["W11"])
+    w12.title = "Week 12"
+    w12.cells["Bankroll"] = {"B1": 105.0, "A39": "played", "D39": 0.0, "F39": 5.0}
+    monkeypatch.setattr(cli, "_load_config_or_exit", lambda: _cfg("W12", "W11", thu))
+    return w12
+
+
+def test_the_weeks_review_does_not_make_an_open_week_closed(money, monkeypatch, capsys):
+    """`dfs week review` saves the `close` input for an open week too."""
+    sheets, _, _ = money
+    w12 = _week12(sheets, monkeypatch)
+    week_inputs.save_input("close", {"x": 1}, season=SEASON, week=12)
+    try:
+        before = {c: w12.cells["Season"].get(f"{c}{w12.season_row('12')}") for c in "BCDFGH"}
+        _money_only()
+        assert {c: w12.cells["Season"].get(f"{c}{w12.season_row('12')}") for c in "BCDFGH"} == before
+    finally:
+        week_inputs.input_path("close", SEASON, 12).unlink(missing_ok=True)
+    assert "Week 12 is not closed yet" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("cell", ["H12", "D13", "B2"])
+@pytest.mark.parametrize("bad", ["#VALUE!", "#REF!", "tbd"])
+def test_a_broken_bankroll_total_is_never_written_as_zero(money, monkeypatch, capsys, cell, bad):
+    sheets, cfg, row = money
+    w11 = sheets["W11"]
+    w11.cells["Bankroll"]["D39"] = 17.5
+    real = w11._read
+    monkeypatch.setattr(
+        w11, "_read", lambda tab, a1: [[bad]] if (tab, a1) == ("Bankroll", cell) else real(tab, a1)
+    )
+    before = copy.deepcopy(w11.cells["Season"])
+    with pytest.raises(typer.Exit) as stop:
+        _money_only()
+    assert stop.value.exit_code == 1 and w11.cells["Season"] == before
+    out = " ".join(capsys.readouterr().out.split())
+    assert f"Bankroll!{cell} holds" in out and bad in out and "agree" not in out
+    assert any(f"Bankroll!{cell}" in w for w in cli._money_warnings(cfg))
+
+
+def test_a_blank_ending_is_never_agreement(money, monkeypatch, capsys):
+    sheets, cfg, row = money
+    w11 = sheets["W11"]
+    real = w11._read
+    monkeypatch.setattr(w11, "_read", lambda t, a1: [] if (t, a1) == ("Bankroll", "B2") else real(t, a1))
+    with pytest.raises(typer.Exit):
+        _money_only()
+    out = " ".join(capsys.readouterr().out.split())
+    assert "blank Ending Bankroll" in out and "agree" not in out
+    assert w11.cells["Season"][f"F{row}"] == 105.0  # the last good one stays
+    assert any("blank Ending Bankroll" in w for w in cli._money_warnings(cfg))
+
+
+@pytest.mark.parametrize(
+    ("value", "number"),
+    [
+        ("", None),
+        (None, None),
+        ("  ", None),
+        (0, 0.0),
+        (-8.58, -8.58),
+        ("$1,234.50", 1234.5),
+        ("($5.00)", -5.0),
+        ("$(5.00)", -5.0),
+        ("-$5", -5.0),
+        ("$-5.25", -5.25),
+        ("\u22125", -5.0),
+        ("12%", 0.12),
+        ("$ -", 0.0),
+        (".5", 0.5),
+    ],
+)
+def test_money_text_still_parses(value, number):
+    assert bankroll_number(value, "Bankroll!B2") == (None if number is None else pytest.approx(number))
+
+
+@pytest.mark.parametrize("value", ["#VALUE!", "#N/A", "nan", "inf", "tbd", "1-1-1", True])
+def test_what_is_not_money_names_its_cell(value):
+    with pytest.raises(SheetsError, match="Bankroll!B2 holds"):
+        bankroll_number(value, "Bankroll!B2")
+
+
+def test_an_error_in_the_betting_ledger_is_not_an_open_bet(season):  # noqa: F811
+    sheets, _ = season
+    w12 = sheets["W12"]
+    _with_bets(w12, [("Lions ML", 5.0, "#REF!")])
+    bank = BankrollConfig.model_validate({"cash": CASH, "gpp": GPP, "bets": BETS})
+    with pytest.raises(SheetsError, match="Bankroll!E17"):
+        read_week_close(w12, bank, 12)
+
+
+def test_an_error_on_season_is_not_a_zero():
+    row = [16, "#REF!", "", "", "", 370.13]
+    close = WeekClose(WeekBankrollNet(16, 0.0, 0.0, 0.0, 0.0), None, 370.13)
+    (d,) = season_check.differences(row, close, None, other_columns=True)
+    assert d.column == "B" and "#REF!" in d.text()
+
+
+def test_an_open_thanksgiving_is_left_for_its_own_close(money, monkeypatch, capsys):
+    sheets, _, row = money
+    w12 = _week12(sheets, monkeypatch, thu="THU")
+    thu = sheets["THU"]
+    thu.title = "Week 12 Thanksgiving"
+    thu.cells["Bankroll"].update({"B1": 105.0, "A39": "open entry", "F39": 5.0})
+    sheets["W11"].cells["Bankroll"]["D39"] = 17.5
+    before = _snapshot(thu)
+    _money_only()
+    assert "12 Thu" not in w12.labels()  # no row made for it, so no Ending
+    assert w12.cells["Season"][f"F{row}"] == 112.5  # the main week before it is still copied
+    assert thu.cells["Season"] == before["Season"]
+    assert "Week 12 Thu is not closed yet" in capsys.readouterr().out
+
+
+def _api_error():
+    response = requests.Response()
+    response.status_code = 429
+    response._content = b'{"error": {"code": 429, "message": "Quota exceeded"}}'
+    return APIError(response)
+
+
+@pytest.mark.parametrize("error", [_api_error(), requests.ConnectionError("connection reset")])
+@pytest.mark.parametrize("where", [("Season", "read"), ("Bankroll", "read"), ("Season", "write")])
+def test_a_google_error_is_one_line_and_exit_1(money, monkeypatch, capsys, error, where):
+    sheets, _, _ = money
+    w11 = sheets["W11"]
+    w11.cells["Bankroll"]["D39"] = 17.5
+    tab, what = where
+    name = "_read" if what == "read" else "update_range"
+    real = getattr(w11, name)
+
+    def fail(t, *a, **k):
+        if t == tab:
+            raise error
+        return real(t, *a, **k)
+
+    monkeypatch.setattr(w11, name, fail)
+    with pytest.raises(typer.Exit) as stop:
+        _money_only()
+    assert stop.value.exit_code == 1
+    out = capsys.readouterr().out
+    assert "Could not read the sheet" in out and ("Quota exceeded" in out or "connection reset" in out)
 
 
 # -- bets with no result -------------------------------------------------------------------------------------

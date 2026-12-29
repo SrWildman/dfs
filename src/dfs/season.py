@@ -11,6 +11,7 @@ itself and Results.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from dfs.config import BankrollConfig, SeasonConfig
@@ -22,7 +23,7 @@ from dfs.sheet_bankroll_view import (
     WeeklyBettingStats,
     compute_weekly_betting_stats,
 )
-from dfs.sheets import SheetsClient
+from dfs.sheets import SheetsClient, SheetsError
 
 ENDING_BANKROLL_CELL = "B2"  # Bankroll's Ending Bankroll (= B1 Starting + B9 Weekly Net)
 
@@ -65,6 +66,31 @@ class WeekBankrollNet:
     key: str = "main"  # the slate (`slate_chain`): "main" is the row labelled "12", "thu" the row "12 Thu"
 
 
+_MONEY = re.compile(r"-?\d+(\.\d*)?|-?\.\d+")
+
+
+def bankroll_number(value: object, where: str) -> float | None:
+    """A Bankroll total as a number: None when the cell is truly blank, else the number, also from text such
+    as `$1,234.50`, `($5.00)`, `-$5` or `12%`. Anything else (`#VALUE!`, `#REF!`, words) raises SheetsError
+    naming the cell: read as 0 it would be written into Season as a real 0."""
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return float(value)
+    text = str(value if value is not None else "").strip()
+    if not text:
+        return None
+    bare = re.sub(r"[$,\s]", "", text.replace("\u2212", "-"))
+    negative = bare.startswith("(") and bare.endswith(")")
+    bare = bare[1:-1] if negative else bare
+    percent = bare.endswith("%")
+    bare = bare.removesuffix("%")
+    if bare == "-":
+        return 0.0  # how an accounting format shows a zero
+    if not _MONEY.fullmatch(bare):
+        raise SheetsError(f"{where} holds {text!r}, not a number. Fix that cell and run it again")
+    number = float(bare) / (100 if percent else 1)
+    return -number if negative else number
+
+
 def read_ledger_week_totals(
     client: SheetsClient, bankroll_tab: str, week: int, key: str = "main"
 ) -> WeekBankrollNet:
@@ -74,12 +100,12 @@ def read_ledger_week_totals(
     Round 5 (Sam, 2026-09-29): "Season should follow the ledger. I sometimes
     zero things out because of promos." A DK export knows what DraftKings
     charged; the ledger knows what Sam actually paid. Read UNFORMATTED so a
-    currency display format can't turn a number into a string."""
+    currency display format can't turn a number into a string. A blank total is 0; one that is not a number
+    raises SheetsError (`bankroll_number`)."""
 
     def _num(cell: str) -> float:
         rows = client.read_range_unformatted(bankroll_tab, cell)
-        v = rows[0][0] if rows and rows[0] else 0
-        return float(v) if isinstance(v, (int, float)) else 0.0
+        return bankroll_number(rows[0][0] if rows and rows[0] else None, f"{bankroll_tab}!{cell}") or 0.0
 
     cost, net = SUMMARY_COST_COLUMN, SUMMARY_NET_COLUMN
     # Plan D item 2: the Other Sports line (row 11); blank (0) on a sheet from before it existed.
@@ -280,19 +306,24 @@ def read_week_close(
             bankroll.tab, f"B{bankroll.bets.first_row}:E{bankroll.bets.last_row}"
         )
 
-        def _cell(row: list, idx: int) -> float | None:
+        first = bankroll.bets.first_row
+
+        def _cell(at: int, row: list, idx: int) -> float | None:
             v = row[idx] if idx < len(row) else None
+            if isinstance(v, str) and v.strip().startswith("#"):  # an error value, never a bet with no number
+                bankroll_number(v, f"{bankroll.tab}!{'BCDE'[idx]}{first + at}")
             return v if isinstance(v, (int, float)) else None
 
         from dfs.sheet_bankroll_view import odds_cells_are_percent
 
         betting = compute_weekly_betting_stats(
-            [(_cell(r, 0), _cell(r, 2), _cell(r, 3)) for r in rows],
+            [(_cell(i, r, 0), _cell(i, r, 2), _cell(i, r, 3)) for i, r in enumerate(rows)],
             percent_cells=odds_cells_are_percent(client, bankroll.tab, bankroll.bets.first_row),
         )
     ending_rows = client.read_range_unformatted(bankroll.tab, ENDING_BANKROLL_CELL)
     ending = ending_rows[0][0] if ending_rows and ending_rows[0] else None
-    return WeekClose(totals, betting, ending if isinstance(ending, (int, float)) else None)
+    where = f"{bankroll.tab}!{ENDING_BANKROLL_CELL}"
+    return WeekClose(totals, betting, bankroll_number(ending, where))
 
 
 def close_cells(close: WeekClose, *, other_columns: bool) -> dict[str, object]:

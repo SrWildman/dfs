@@ -286,14 +286,14 @@ def _entered_item(inp: WeekInputs) -> Item:
 
 def _close_items(inp: WeekInputs, sheet_title: str) -> list[Item]:
     """Tuesday: the week that just locked is closed, and the next one's sheet exists."""
-    from dfs import slate
+    from dfs import runlog, slate
 
     days = week_today.slate_days(inp.edge)
     lock_date = inp.now.astimezone().date() - timedelta(days=(_day(inp.now) - days.lock) % 7)
     after = datetime.combine(lock_date + timedelta(days=1), time.min).astimezone()
 
     def ran(command: str) -> bool:
-        return any(r.ok and r.path == command and after <= r.time <= inp.now for r in inp.runs)
+        return any(r.ok and runlog.is_run_of(r, command) and after <= r.time <= inp.now for r in inp.runs)
 
     week = nfl_calendar.week_for_date(lock_date, inp.season)
     closed = ran("dfs week close")

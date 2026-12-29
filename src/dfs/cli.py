@@ -6676,7 +6676,7 @@ def _season_check_after_close(cfg: Config, closed: int | None) -> None:
 def _print_season_check(found) -> None:  # noqa: ANN001 - season_check.Check or None
     if found is None:
         return
-    colour = "yellow" if found.differences else "green"
+    colour = "yellow" if found.differences or found.no_ending else "green"
     for line in found.lines():
         console.print(f"[{colour}]{escape(line)}[/{colour}]", highlight=False, soft_wrap=True)
 
@@ -6721,33 +6721,56 @@ def _starting_bankroll_line(cfg: Config, client: SheetsClient, week: int, prev) 
 
 
 def _refresh_money(cfg: Config, week: int | None) -> None:
+    """`_copy_money`, with any sheet or connection error that outlasts the client's retries said in one line
+    and exit 1, never a traceback."""
+    from google.auth.exceptions import GoogleAuthError
+    from gspread.exceptions import GSpreadException
+    from requests.exceptions import RequestException
+
+    try:
+        _copy_money(cfg, week)
+    except (
+        SheetsError,
+        SeasonSlateRowError,
+        GSpreadException,
+        GoogleAuthError,
+        RequestException,
+        OSError,
+        ValueError,
+    ) as e:
+        console.print(
+            f"[red]Could not read the sheet:[/red] {escape(str(e) or type(e).__name__)}\n"
+            "Season may not have every change yet. It is safe to run it again."
+        )
+        raise typer.Exit(code=1) from e
+
+
+def _copy_money(cfg: Config, week: int | None) -> None:
     """`week close --money-only`: Season's row(s) read again from the Bankroll tabs as they stand now, and
     nothing else of the close. This sheet's own week when it is already closed (an open week's row would hold
     a half-played Ending), and the week before it (and a secondary slate between them) from its own sheet,
-    which is only read. The STAKES block and the Week page's bankroll curve follow when a row moved. Never
-    writes the close record, so it cannot mark a week closed."""
+    which is only read; one that is not closed yet is left for its own close. The STAKES block and the
+    Week page's bankroll curve follow when a row moved. Never writes
+    the close record, so it cannot mark a week closed."""
     from dfs import season_check
+    from dfs.slate_chain import season_label
 
     season = nfl_calendar.current_season()
     console.print("[bold]Money only[/bold]: the Bankroll tab copied into Season again, and nothing else.\n")
-    try:
-        client, sheet_week, title, before, prev = _money_links(cfg)
-        if week is not None and week != sheet_week:
-            console.print(
-                f"[red]This is the Week {sheet_week} sheet, not Week {week}'s:[/red] --money-only copies a "
-                "sheet's own Bankroll into its own Season row. Nothing changed."
-            )
-            raise typer.Exit(code=1)
-        console.print(f"Sheet: [bold]{escape(title)}[/bold]\n{client.describe()[1]}\n")
-        _warn_open_bets(cfg, client)
-        key = slate.current()
-        other_columns = has_other_columns(client, cfg.season)
-        rows = {(sheet_week, key): client, **{(x.week, x.key): _client_for(cfg, x.sheet_id) for x in before}}
-        was = {at: read_season_row(client, cfg.season, *at) for at in rows}
-        closed = season_check.was_closed(was[(sheet_week, key)], season, sheet_week)
-    except (SheetsError, ValueError) as e:
-        console.print(f"[red]Could not read the sheet:[/red] {escape(str(e))}")
-        raise typer.Exit(code=1) from e
+    client, sheet_week, title, before, prev = _money_links(cfg)
+    if week is not None and week != sheet_week:
+        console.print(
+            f"[red]This is the Week {sheet_week} sheet, not Week {week}'s:[/red] --money-only copies a "
+            "sheet's own Bankroll into its own Season row. Nothing changed."
+        )
+        raise typer.Exit(code=1)
+    console.print(f"Sheet: [bold]{escape(title)}[/bold]\n{client.describe()[1]}\n")
+    _warn_open_bets(cfg, client)
+    key = slate.current()
+    other_columns = has_other_columns(client, cfg.season)
+    rows = {(sheet_week, key): client, **{(x.week, x.key): _client_for(cfg, x.sheet_id) for x in before}}
+    was = {at: read_season_row(client, cfg.season, *at) for at in rows}
+    closed = season_check.was_closed(was[(sheet_week, key)])
     if closed:
         _refresh_closed_week_row(
             cfg, client, client, old_title=title, other_columns=other_columns, week=sheet_week, key=key
@@ -6756,25 +6779,28 @@ def _refresh_money(cfg: Config, week: int | None) -> None:
         del rows[(sheet_week, key)]
         console.print(f"Week {sheet_week} is not closed yet: its Season row is written by `dfs week close`.")
     for link in before:
+        at = (link.week, link.key)
+        # a close writes its Ending on its own sheet first; a main week's may be on this one alone
+        done = season_check.was_closed(read_season_row(rows[at], cfg.season, *at))
+        if not done and not (link.key == slate.MAIN and season_check.was_closed(was[at])):
+            del rows[at]
+            console.print(f"Week {link.label} is not closed yet: its Season row is written by its own close.")
+            continue
         _refresh_closed_week_row(
             cfg,
-            rows[(link.week, link.key)],
+            rows[at],
             client,
             old_title=link.title,
             other_columns=other_columns,
             week=link.week,
             key=link.key,
         )
-    try:
-        checks = [
-            season_check.check(client, source, cfg.season, cfg.bankroll, at[0], season=season, key=at[1])
-            for at, source in rows.items()
-        ]
-        moved = any(read_season_row(client, cfg.season, *at) != was[at] for at in rows)
-        start = _starting_bankroll_line(cfg, client, sheet_week, prev)
-    except (SheetsError, ValueError) as e:
-        console.print(f"[red]Could not read Season back:[/red] {escape(str(e))}")
-        raise typer.Exit(code=1) from e
+    checks = [
+        season_check.check(client, source, cfg.season, cfg.bankroll, at[0], season=season, key=at[1])
+        for at, source in rows.items()
+    ]
+    moved = any(read_season_row(client, cfg.season, *at) != was[at] for at in rows)
+    start = _starting_bankroll_line(cfg, client, sheet_week, prev)
     if moved:
         _refresh_stakes_block(cfg, client)
         if slate.is_main():
@@ -6784,7 +6810,10 @@ def _refresh_money(cfg: Config, week: int | None) -> None:
         _print_season_check(found)
     if start:
         console.print(f"[yellow]{escape(start)}[/yellow]", highlight=False)
-    if any(found is not None and found.stale for found in checks):
+    missing = [at for at, found in zip(rows, checks, strict=True) if found is None]
+    for at in missing:
+        console.print(f"[yellow]Week {season_label(*at)}'s Season row was not filled (see above).[/yellow]")
+    if missing or any(found.stale or found.no_ending for found in checks):
         raise typer.Exit(code=1)  # the refresh did not take: say so in the exit code too
 
 
@@ -6802,7 +6831,7 @@ def _money_warnings(cfg: Config) -> list[str]:
         out = []
         for wk, key, source in rows:
             found = season_check.check(client, source, cfg.season, cfg.bankroll, wk, season=season, key=key)
-            if found is not None and found.differences:
+            if found is not None and (found.differences or found.no_ending):
                 out += found.lines()
         start = _starting_bankroll_line(cfg, client, week, prev)
         return out + ([start] if start else [])
