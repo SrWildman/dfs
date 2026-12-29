@@ -302,6 +302,9 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   `derived.val_adj` / `vs_price` / `rebase_val_adj` / `VS_PRICE`, called from `edge_finder._enrich` while `[projection]
   val_adj_on_calpts` (`edge_finder.val_adj_on_calpts`); the study `research/value_plays.py` (`python -m dfs.research.value_plays
   [--write]`, report in `docs/research/value/`, gitignored); the page's Value role `week_plays.VALUE_BAND` / `value_key`.
+  `CalPts` is 0 for a player who is not playing: `calibration.not_playing` (`tests/test_calibration.py`). The stale-source
+  rule (ST1, 2026-12-29) failed its bar and is not in any build: `research/stale_sources.py`,
+  `docs/research/stale_sources/ST1_STALE_SOURCES.md`, `tests/research/test_stale_sources.py`.
   Close-report lines: `model_use.py` (`valadj_gains`, `valadj_per_week`). Tests: `tests/test_cash_own_field.py`,
   `tests/test_calpts_residual.py`, `tests/test_model_use.py`, `tests/test_value_plays.py`.
 - `dfs week close --research [--monthly]` / `dfs research close-report [--week N] [--only scorecards,refresh,stacks,calls,calls_flashback] [--monthly] [--deadline MIN]` -- Monday
