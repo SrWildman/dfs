@@ -869,12 +869,18 @@ def test_the_sunday_view_opens_by_itself_and_swap_records_without_a_sheet_write(
         s.close()
 
 
-def test_the_stale_notice_is_one_line_at_both_widths_with_the_rest_behind_a_click(browser, served):
+def test_the_stale_notice_is_one_line_at_both_widths_with_the_rest_behind_a_click(
+    browser, served, monkeypatch
+):
     """Sam, 2026-11-18: the yellow notice was three lines on a desktop and seven on a phone. Now: what is
     stale and the one command that fixes it, on one line; every sentence behind the click."""
     import json
     from datetime import UTC, datetime, timedelta
 
+    from dfs import week_playbook
+
+    # the server runs on the real clock: on a Tuesday the slate is played, and old data is not a notice then
+    monkeypatch.setattr(week_playbook, "phase", lambda inp: week_playbook.POOL)
     old = (datetime.now(UTC) - timedelta(days=3)).isoformat()
     manifest = {
         "edge": {"synced_at": old, "error": None},
