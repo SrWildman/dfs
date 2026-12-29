@@ -387,7 +387,8 @@ def test_the_gpp_builds_are_found_whatever_the_simulation_draws_turn_out_to_be(e
     found. Five builds (no player in more than 3) and two (none shared) exist whichever seed is drawn."""
     five = run(edge, cash_builds=0, gpp_builds=5, seed=seed)
     two = run(edge, cash_builds=0, gpp_builds=2, seed=seed)
-    problems = [n for n in five.notes + two.notes if "Ownership has not published" not in n]
+    expected = ("Ownership has not published", "More QBs with a stack than GPP builds")  # six QBs for 5 and 2
+    problems = [n for n in five.notes + two.notes if not any(text in n for text in expected)]
     assert len(five.builds) == 5 and len(two.builds) == 2 and problems == [], problems
     for build in (*five.builds, *two.builds):
         assert_legal(build)

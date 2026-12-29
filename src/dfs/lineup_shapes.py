@@ -347,6 +347,7 @@ def shape_lineups(
     rb_dst_options: int = RB_DST_OPTIONS,
     contrarian_cores: int = CONTRARIAN_CORES,
     fixed: Sequence[SwapPlayer] = (),
+    also: Callable[[list[SwapPlayer], list[str]], bool] | None = None,
 ) -> tuple[list[list[SwapPlayer]], bool]:
     """The best lineups of `shape` from `pool` by projection: about `per_qb` for each quarterback, best first
     (ties by salary, then names). One exact search per QB, as `lineup_suggest.stacked_lineups` always did: he
@@ -366,7 +367,10 @@ def shape_lineups(
     `fixed` players (the iterate rerun's locks and Always-use names) are seated in every lineup: a fixed QB
     is the only QB searched, and a fixed DST is the only DST (`rb_dst` then tries just him). `pool` must hold
     them (a locked player outside the pool is added by the caller). Players that cannot be seated together
-    (two QBs, three RBs and no FLEX left) leave no lineup at all."""
+    (two QBs, three RBs and no FLEX left) leave no lineup at all.
+
+    `also(placed, slots left)` is a second prune beside the shape's own (`gpp_fill.Ask.feasible`): False
+    only when no completion of the partial lineup can pass `leaf_ok`."""
     if shape == CONTRARIAN and (own is None or max_stack_own is None):
         raise ValueError("the contrarian shape needs ownership and a cutoff")
     rule = rule_for(shape)
@@ -396,7 +400,10 @@ def shape_lineups(
             rest = [p for p in rest if not (p.team == qb.opp and p.position in SKILL)]
         if any(p.position == "DST" for p in merged):
             rest = [p for p in rest if p.position != "DST"]
-        return fixed, rest, feasible_for(shape, qb, **feasible_kwargs), qb
+        reach = feasible_for(shape, qb, **feasible_kwargs)
+        if also is None:
+            return fixed, rest, reach, qb
+        return fixed, rest, lambda placed, left: also(placed, left) and reach(placed, left), qb
 
     anchors: list[list] = []  # per QB, his searches: (fixed slots, players to search among, feasibility, him)
     for qb in quarterbacks:

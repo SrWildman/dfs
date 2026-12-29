@@ -268,3 +268,62 @@ def test_the_saved_round_keeps_the_calibrated_cash_percent_as_p_cash_shown(cfg, 
     assert cash_heads, out
     for line in [default, *cash_heads]:
         assert "42%" not in line and "Cash %" not in line, line
+
+
+# --- the GPP count and the rules box (Track A of the December fix batch) ------------------------------------
+
+
+def with_rules(cfg, edge, capsys, monkeypatch, *, spread="", **typed):
+    """A fresh run on a stubbed builder, with rules on the tab: (the builder's arguments, the output)."""
+    from dfs import sheet_suggested as ss
+
+    calls = syn.stub_builder(monkeypatch, cli)
+    builder = cli.suggest_builds
+
+    def noisy(*args, **kw):
+        cli.console.print("SEARCH STARTS")
+        report = builder(*args, **kw)
+        report.spread = spread
+        return report
+
+    monkeypatch.setattr(cli, "suggest_builds", noisy)
+    blank = syn.cli_report()
+    blank.builds, blank.rules = [], suggest_state.RulesText(**typed).by_label()
+    grid = ss.build_layout(blank, edge, metric="CalPts", cash_line=145.0, gpp_target=190.0).rows
+    tags = dict.fromkeys(edge["Name"], "Both")
+    options = {"cash": 1, "gpp": None, "write": False}
+    client = StubClient(edge, tags, suggested=[list(r) for r in grid])
+    cli._run_suggest(cfg, now=NOW, client=client, **options)
+    return calls[-1], capsys.readouterr().out
+
+
+def test_builds_wanted_is_the_count_when_gpp_is_left_off_and_the_rules_reach_the_builder(
+    cfg, edge, capsys, monkeypatch
+):
+    kw, _ = with_rules(
+        cfg, edge, capsys, monkeypatch, wanted="cash 1, gpp 15", exposure="T00 RB1: >= 3; any QB: 2"
+    )
+    assert kw["gpp_builds"] == 15 and kw["rules"].floors == {"T00 RB1": 3}
+    assert kw["rules"].max_per_qb == 2 and kw["max_per_qb"] is None
+    kw, _ = with_rules(cfg, edge, capsys, monkeypatch)
+    assert kw["gpp_builds"] is None  # neither typed: two for every QB with a stack
+
+
+def test_a_rules_box_problem_is_printed_before_the_search_and_only_once(cfg, edge, capsys, monkeypatch):
+    kw, out = with_rules(cfg, edge, capsys, monkeypatch, exposure="T00 RB1: 3 T01 RB1: 3")
+    flat = " ".join(out.split())
+    assert flat.count("put a `;` between players") == 1
+    assert flat.index("Rules box: Max exposure") < flat.index("SEARCH STARTS")
+
+
+def test_the_last_line_of_the_run_is_the_spread(cfg, edge, capsys, monkeypatch):
+    _, out = with_rules(cfg, edge, capsys, monkeypatch, spread="GPP spread, 15 builds: x", never="T00 RB1")
+    notes = " ".join(out.split())
+    assert notes.index("does not read Never use") < notes.index("GPP spread, 15 builds: x")
+
+
+def test_max_per_qb_is_an_option_of_the_command():
+    import inspect
+
+    option = inspect.signature(cli.lineups_suggest).parameters["max_per_qb"].default
+    assert option.default is None and "--max-per-qb" in option.param_decls

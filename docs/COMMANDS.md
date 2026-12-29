@@ -116,7 +116,8 @@ Build complete lineups from your Player Pool and write them to the Suggested tab
 | Option | What it does |
 |---|---|
 | `--cash INT RANGE` | How many cash builds (0 for none). Default: `1`. |
-| `--gpp INT RANGE` | How many GPP builds (0 for none). Left off, every QB stack gets a build and ideally two. |
+| `--gpp INT RANGE` | How many GPP builds (0 for none): exactly this many when that many legal, different lineups exist. Left off, the rules box's Builds wanted line says how many, and with neither, two for every QB with a stack. |
+| `--max-per-qb INT RANGE` | At most this many GPP builds for one QB (default 3, or the rules box's `any QB: 3` on Max exposure; this option wins over that line, and a QB's own line, `Geno: 5`, over both). Raised just enough, with a note, when that is too few for the builds you want. Also for --iterate. |
 | `--no-write` | Print the builds here and leave the Suggested tab alone. |
 | `--seconds FLOAT RANGE` | The search budget, in seconds of search work (default 120, or 12 for --iterate; a fresh run gives cash 40%, GPP the rest). A second is a fixed amount of search, about a real second on a Mac, so the same pool always gives the same builds. Raise it for a big pool when the run says the time limit cut it short. |
 | `--fixed-lines` | Score against the old FIXED lines (your season-median typed Cash Line, and [sim] gpp_target) instead of lines that move with the slate (the field's average score plus a margin, [sim.lines]). Kept for one season so the old and new numbers can be compared. |

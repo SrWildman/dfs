@@ -296,6 +296,33 @@ def _draw(r: np.ndarray, n_sims: int, rng: np.random.Generator) -> np.ndarray:
     return rng.standard_normal((n_sims, len(r))) @ root
 
 
+def _player_points(
+    players: list[PlayerSpec],
+    n_sims: int,
+    seed: int,
+    correlations: CorrelationLookup | None,
+    tables: pd.DataFrame | None,
+    independent: bool,
+    tail_delta: dict[str, float] | None,
+) -> tuple[np.ndarray, RepairInfo, list[str]]:
+    """Every player's points in every draw (one column each, in `players` order), the correlation repair and
+    the notes."""
+    z, repair, notes = _correlated_normals(
+        players, None if independent else correlations or default_lookup(), n_sims, seed, independent
+    )
+    u = ndtr(z)
+    points = np.zeros((n_sims, len(players)))
+    for position in ("QB", "RB", "WR", "TE", "DST"):
+        cols = [i for i, p in enumerate(players) if p.position == position and p.projection > 0]
+        if not cols:
+            continue
+        delta = None if tail_delta is None else [tail_delta.get(players[i].role, 0.0) for i in cols]
+        mg = marginal.marginals(position, [players[i].projection for i in cols], tables=tables, delta=delta)
+        for k, col in enumerate(cols):
+            points[:, col] = marginal.ppf(mg, k, u[:, col])
+    return points, repair, notes
+
+
 def simulate_lineups(
     lineups: list[list[PlayerSpec]],
     *,
@@ -310,6 +337,7 @@ def simulate_lineups(
     field: field_model.FieldModel | None = None,
     tail_delta: dict[str, float] | None = None,
     universe: Iterable[PlayerSpec] = (),
+    draws: dict | None = None,
 ) -> SimResult:
     """Simulate every lineup on the same draws.
 
@@ -326,6 +354,11 @@ def simulate_lineups(
     `tail_delta` (role -> delta, default none) stretches each player's upper quantiles about his median by
     `1 + delta` for his role (`dfs.tail_check`, a research hook: the shipped simulator passes none).
 
+    `draws` (default none) is a dict the caller keeps between calls: it holds the last call's player points,
+    and a call for exactly the same players, draws and seed reads them instead of drawing them again. Only the
+    time changes. The caller must not change the specs, `correlations`, `tables`, `independent` or
+    `tail_delta` between the calls that share one.
+
     `field` switches to relative lines (see the module docstring): `cash_line` and `gpp_target` are then
     ignored, and the players of `field.cover` are simulated alongside the lineups' (a player who is in both is
     one random variable, so a lineup of chalk is correlated with the field mean).
@@ -337,20 +370,15 @@ def simulate_lineups(
     players = sorted(_distinct_players([*lineups, *(e for e in extra if e)]), key=lambda p: p.id)
     lineup_ids = {p.id for lineup in lineups for p in lineup}
     index = {p.id: i for i, p in enumerate(players)}
-    m = len(players)
-    z, repair, notes = _correlated_normals(
-        players, None if independent else correlations or default_lookup(), n_sims, seed, independent
-    )
-    u = ndtr(z)
-    points = np.zeros((n_sims, m))
-    for position in ("QB", "RB", "WR", "TE", "DST"):
-        cols = [i for i, p in enumerate(players) if p.position == position and p.projection > 0]
-        if not cols:
-            continue
-        delta = None if tail_delta is None else [tail_delta.get(players[i].role, 0.0) for i in cols]
-        mg = marginal.marginals(position, [players[i].projection for i in cols], tables=tables, delta=delta)
-        for k, col in enumerate(cols):
-            points[:, col] = marginal.ppf(mg, k, u[:, col])
+    same = (tuple((p.id, p.projection) for p in players), n_sims, seed)
+    if draws is not None and draws.get("for") == same:
+        points, repair, notes = draws["points"], draws["repair"], list(draws["notes"])
+    else:
+        points, repair, notes = _player_points(
+            players, n_sims, seed, correlations, tables, independent, tail_delta
+        )
+        if draws is not None:
+            draws.update({"for": same, "points": points, "repair": repair, "notes": list(notes)})
 
     # Each lineup's players summed in column (id) order, so the same nine in another seat order add up to
     # the same float.

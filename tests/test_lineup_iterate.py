@@ -192,7 +192,7 @@ def test_a_typed_name_on_a_kept_build_is_validated_applied_and_rescored(edge, sp
     build.names[4] = new
     build.decision = "Keep"
     result = rerun(edge, specs, tab_state, prior)
-    kept = next(b for b in result.report.builds if new in names(b))
+    kept = find_build(result, build.names)
     assert kept.origin == "kept" and new in kept.yours and kept.p_cash >= 0
 
 
