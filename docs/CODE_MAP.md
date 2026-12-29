@@ -276,7 +276,7 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   also re-reads the slate it carried from onto this sheet's Season tab (the `"12 Thu"` row).
 - **Season against Bankroll** (`season_check.py`): the close reads Bankroll once, so a boost, promo or settled bet
   typed later left Season behind until the next `week new`. `dfs week close --money-only` (`cli._refresh_money`)
-  re-reads the money alone; it never writes the close record, and a week not closed yet (no Ending on Season) keeps its row for its close.
+  re-reads the money alone; it never writes the close record, and a week not closed yet (no `closed_week` record and no Ending on Season) keeps its row for its close.
   A Bankroll total that is an error or words stops it, naming the cell (`season.bankroll_number`), never a 0. The run log
   holds the run, but it never counts as a close (`runlog.is_run_of`, `PARTIAL_FLAGS`).
   The close ends with the comparison and `dfs doctor` repeats it (`cli._season_check_after_close`,

@@ -95,12 +95,18 @@ def _same_money(season: object, bankroll: object) -> bool:
     return season_edits.same(number or 0.0, season_edits.number_of(bankroll) or 0.0)
 
 
-def was_closed(row: list) -> bool:
-    """A week that has been closed: its Season row has an Ending Bankroll (only a close writes one). An open
-    week's row is still being filled, so it is neither compared nor written. The saved `close` input says
-    nothing here: `dfs week review` writes it for an open week too."""
+def was_closed(row: list, season: int, week: int, key: str = "main") -> bool:
+    """A week that has been closed: its close record is saved (`closed_week.record`), or its Season row has an
+    Ending Bankroll (only a close writes one). Both, since either can be missing on a closed week: he clears a
+    Season cell to take the Bankroll's number, and a record can fail to save. An open week's row is still
+    being filled, so it is neither compared nor written. The saved `close` page input says nothing here:
+    `dfs week review` writes it for an open week too."""
+    from dfs import closed_week
+
     index = column_index(season_tab.ENDING_BANKROLL_COLUMN)
-    return index < len(row) and season_edits.number_of(row[index]) is not None
+    if index < len(row) and season_edits.number_of(row[index]) is not None:
+        return True
+    return closed_week.record_path(season, week, key).exists()
 
 
 def differences(
@@ -129,7 +135,7 @@ def check(
     """Week `week`'s Season row against its Bankroll tab; None when the row is missing or the week was never
     closed. Reads only."""
     row = season_tab.read_season_row(season_client, season_cfg, week, key)
-    if not row or not was_closed(row):
+    if not row or not was_closed(row, season, week, key):
         return None
     close = season_tab.read_week_close(bankroll_client, bankroll_cfg, week, key)
     label = season_label(week, key)
