@@ -16,6 +16,29 @@ step that fits right now marked `>`. It asks for anything a command needs
 
 ---
 
+**"Week N is closed: run `dfs week new` first."**
+Cause: `dfs week close` recorded that week as closed (`data/week/closed/<season>-wk<NN>.json`), and the sheet you are
+writing to (config.toml's, or `--sheet-id`) is that week's. Usually `dfs week new` was declined or stopped, so
+config.toml still points at the old week.
+Fix: run `dfs week new "<url>"`. To fix a bet or a score on the week just closed, rerun `dfs week close` (also allowed:
+`dfs results update`, `dfs contests update`). To reopen a week for everything, delete its file.
+
+---
+
+**`dfs week new` or `dfs week close` stopped and the terminal is gone.**
+Fix: read the newest file in `data/logs/` (a slate's are in `data/slates/<key>/logs/`): everything it printed, the
+error, and its exit code; keys and tokens are blanked. Then run the same command again: both can be repeated.
+
+---
+
+**`dfs week close --slate thu` is refused.**
+Cause: `[slates.thu]` in config.toml is still Thanksgiving's sheet (`week = 12`), and the week being closed is another
+one, or Week 12 is closed already.
+Fix: none needed for a normal week: `dfs week close` books that week's Thursday entries in the main ledger. For a new
+slate, set its sheet up first (`dfs week new --slate <key> "<url>"`).
+
+---
+
 **`dfs week new` stops: "The new sheet still holds last week's data" (a cell, its value and why).**
 Cause: the read-back after the reset (`sheet_week_reset.verify`) found a week-specific range that is not empty
 (`weekly_reset.WEEK_SPECIFIC`): usually a reset step that failed just above it (a quota error, a tab in an older

@@ -1,4 +1,6 @@
 from dfs.config import EntryTableConfig
+from dfs.derived import EDGE_SHEET_ORDER
+from dfs.sources.edge import POOL_HEADER
 from dfs.weekly_reset import (
     DK_UPLOAD_RANGE,
     LINEUPS_NAME_BLOCKS,
@@ -216,6 +218,23 @@ def test_lineups_blocks_skip_the_repeated_sub_header_row():
 class SpyTabClient:
     def __init__(self):
         self.write_tab_calls: list[tuple[str, list, bool]] = []
+        self.cleared: list[tuple[str, list[str]]] = []
+        self.updated: list[tuple[str, str, list]] = []
+
+    def tab_exists(self, tab_name):
+        return True
+
+    def row_count(self, tab_name):
+        return 800
+
+    def column_count(self, tab_name):
+        return 60
+
+    def clear_ranges(self, tab_name, ranges):
+        self.cleared.append((tab_name, ranges))
+
+    def update_range(self, tab_name, a1_range, rows):
+        self.updated.append((tab_name, a1_range, rows))
 
     def write_tab(self, tab_name, rows, *, create_if_missing: bool = True, clear_first: bool = True):
         self.write_tab_calls.append((tab_name, rows, clear_first))
@@ -231,11 +250,15 @@ def test_clear_synced_tabs_blanks_every_mapped_source_tab():
     assert {tab for tab, _rows, _clear in client.write_tab_calls} == {
         "TFFBOptoRaw",
         "DKSalRaw",
-        "EdgeRaw",
     }
     assert all(rows == [] for _tab, rows, _clear in client.write_tab_calls)
     assert all(clear_first is True for _tab, _rows, clear_first in client.write_tab_calls)
     assert len(summary) == 3
+    # EdgeRaw is cleared under its header, which is written over itself: never blank, so a `week new` that
+    # stops later can be run again (`dfs doctor`'s edgeraw-header failed the second run on Dec 29)
+    assert client.cleared == [("EdgeRaw", ["A2:BH800"])]
+    ((tab, _a1, rows),) = client.updated
+    assert tab == "EdgeRaw" and rows == [[POOL_HEADER, *EDGE_SHEET_ORDER]]
 
 
 def test_clear_synced_tabs_skips_a_source_with_no_tab_mapping():

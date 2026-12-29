@@ -18,6 +18,7 @@ from dfs.config import Config
 from dfs.sheets import SheetsClient, column_letter
 from dfs.weekly_reset import (
     DK_UPLOAD_RANGE,
+    LINEUPS_TOTALS_ROWS,
     PLAYER_POOL_CONTROL_DEFAULT_TYPE,
     PLAYER_POOL_CONTROL_HINT,
     PLAYER_POOL_CONTROL_ROW,
@@ -113,9 +114,10 @@ def read_source(client: SheetsClient, cfg: Config, title: str, week: int) -> She
 
 
 def reset_views(client: SheetsClient, cfg: Config) -> list[str]:
-    """Exposure's Target, the Edge Finder, the Board's Queue and Portfolio line, the Stacks tab and the
-    Contests decisions block, each back to what a new week starts with. A tab the sheet does not have is
-    skipped and said. Raises on a Sheets error (the read-back would stop `week new` anyway)."""
+    """The Lineups scoreboard, Exposure's Target, the Edge Finder, the Board's Queue and Portfolio line, the
+    Stacks tab and the Contests decisions block, each back to what a new week starts with. A tab the sheet
+    does not have is skipped and said. Raises on a Sheets error (the read-back would stop `week new`
+    anyway)."""
     from dfs import edge_finder_tab as eft
     from dfs import sheet_edge_finder
     from dfs import sheet_views as sv
@@ -124,6 +126,15 @@ def reset_views(client: SheetsClient, cfg: Config) -> list[str]:
 
     edge_tab = cfg.google_sheets.tab_mappings.get("edge", "EdgeRaw")
     done: list[str] = []
+
+    lineups = cfg.lineups.builder_tab
+    if client.tab_exists(lineups):
+        cells = _scoreboard_cells(client, lineups)
+        if cells:
+            client.clear_ranges(lineups, cells)
+            done.append(f"{lineups}: cleared the scoreboard on {len(LINEUPS_TOTALS_ROWS)} Total rows")
+        else:
+            done.append(f"{lineups}: no scoreboard columns -- left as it is")
 
     if client.tab_exists(sv.EXPOSURE_TAB):
         header = _header(client, sv.EXPOSURE_TAB)
@@ -175,6 +186,14 @@ def reset_views(client: SheetsClient, cfg: Config) -> list[str]:
     return done
 
 
+def _scoreboard_cells(client: SheetsClient, tab: str) -> list[str]:
+    """The simulator's cells on every Total row, by header (`sheet_lineup_sim.sim_slots`); [] without them."""
+    from dfs.sheet_lineup_sim import sim_slots
+
+    slots = sim_slots(_header(client, tab)) or []
+    return [f"{column_letter(i)}{row}" for row in LINEUPS_TOTALS_ROWS for i in slots]
+
+
 def _no_changes() -> pd.DataFrame:
     return pd.DataFrame({"Id": [], "Name": [], "Position": [], "Team": [], "Reason": []})
 
@@ -216,6 +235,19 @@ def _check_lineups(client, cfg, _names) -> list[Leftover]:  # noqa: ANN001
         hit = _first_filled(rows, row, col)
         if hit:
             return [Leftover("lineups", f"{tab}!{hit[0]}", hit[1])]
+    return []
+
+
+def _check_scoreboard(client, cfg, _names) -> list[Leftover]:  # noqa: ANN001
+    tab = cfg.lineups.builder_tab
+    if not client.tab_exists(tab):
+        return []
+    cells = _scoreboard_cells(client, tab)
+    if not cells:
+        return []
+    for cell, rows in zip(cells, client.batch_read_ranges([(tab, c) for c in cells]), strict=True):
+        if filled_cells(rows):
+            return [Leftover("lineups-scoreboard", f"{tab}!{cell}", str(rows[0][0]))]
     return []
 
 
@@ -409,7 +441,8 @@ def _check_synced(client, cfg, source_names) -> list[Leftover]:  # noqa: ANN001
         tab = mappings.get(name)
         if not tab or not client.tab_exists(tab):
             continue
-        hit = _first_filled(client.read_tab(tab), 1)
+        rows = client.read_tab(tab)
+        hit = _first_filled(rows[1:], 2) if name == "edge" else _first_filled(rows, 1)  # its header stays
         if hit:
             return [Leftover("synced-tabs", f"{tab}!{hit[0]}", hit[1])]
     return []
@@ -417,6 +450,7 @@ def _check_synced(client, cfg, source_names) -> list[Leftover]:  # noqa: ANN001
 
 _CHECKS = {
     "lineups": _check_lineups,
+    "lineups-scoreboard": _check_scoreboard,
     "pool-box": _check_pool_box,
     "pool-names": _check_pool_names,
     "dk-upload": _check_dk_upload,

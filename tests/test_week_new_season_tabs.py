@@ -73,4 +73,4 @@ def test_week_new_hands_it_the_new_sheet_last_and_never_in_test_mode():
         "_refresh_season_tabs(new_cfg, new_client, new_sheet_id, closed_sheet_id=old_sheet_id"
     )
     assert source.index("Test mode done") < source.index("rewrite_sheet_id(") < call
-    assert source.index("run_sync(") < call < source.rindex("if any_failed:")
+    assert source.index("run_sync(") < call < source.rindex("_setup_summary(")

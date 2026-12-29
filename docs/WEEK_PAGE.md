@@ -22,6 +22,11 @@ More view and on Everything.
   the Sunday and inactives folds, the plan reminder and the Your tools groups take the same days. Player search (`#psearch`, `/` focuses it) and **Ask Claude**. Every day view is reachable on any
   day; the clock (`lock_state.state`) only picks the one that opens first, and carries the "now" dot. The last view is
   kept per week and clock state (`dfs-view-<season>-<week>-<state>`), so Saturday's choice never hides Sunday's page.
+- **The sheet's week** (`week_shell.sheet_week_html`; `section#sheet-week` in the header, `section#sheet-note` under it):
+  "Sheet: Week 17", the title of the sheet config.toml points at (the server's own read, else the last title a command saw,
+  `data/week/sheet.json`). Red with "(closed)" once that week is closed (`closed_week`), with what to run; and a past week
+  that was never closed is named ("Week 15 was never closed"). A page edit on a closed week's sheet is refused
+  (`week_writes.SheetEdits._guard`).
 - **The stale notice** (under the header, every view; `week_shell.stale_html` over `week_today.stale_notes`; Sam,
   2026-11-18): one line, the most urgent thing that is out of date (`Stale.short`), what to say to fix it
   (`Stale.fix`: "sync", "late swap", "season sync"; never a command) and "+N more"; a click opens every sentence

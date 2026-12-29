@@ -232,7 +232,8 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "reruns, up to about 45 minutes, unattended) and prints a short summary to paste to planning; plain "
         "dfs week close skips them. If the stats are not posted yet it says so; run dfs results update a "
         "day later. Then read the Close view: your cash lineup against the Default, your GPP "
-        "lineups and the money. One week proves nothing.",
+        "lineups and the money. One week proves nothing. The close marks the week closed: after that nothing "
+        "but the close writes to its sheet (run it again after fixing a bet).",
     ),
     (
         "Tuesday: start the new week",
@@ -245,7 +246,8 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "Suggested, the Edge Finder, the Board's Queue, Stacks, synced tabs) and reads it all back, "
         "rebuilds the STAKES block on Bankroll and runs the first full sync. If anything still holds last "
         "week's data it stops, naming the cell, before it switches to the new sheet. It asks you to confirm "
-        "before it writes anything.",
+        "before it writes anything. If it stops or you say no, you are still on the old week's sheet: run it "
+        "again. A week that is already over is set up without a sync.",
     ),
     (
         "Wed to Fri: fill the pool",

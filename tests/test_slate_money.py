@@ -470,7 +470,7 @@ def _week_new_main(monkeypatch, tmp_path, base: Config, sheets, new_id: str):
         week, season = 12, SEASON
 
         @classmethod
-        def current(cls):
+        def current(cls, week=None):
             return cls
 
     monkeypatch.setattr(cli, "SyncContext", Ctx)
