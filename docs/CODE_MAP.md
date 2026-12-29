@@ -274,6 +274,12 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   `data/contests/season_written.json` (by season and row label); `season.write_week_close(..., season=, kept=)`
   leaves a cell holding anything else as he typed it and the close prints the difference. `dfs bankroll carry`
   also re-reads the slate it carried from onto this sheet's Season tab (the `"12 Thu"` row).
+- **Season against Bankroll** (`season_check.py`): the close reads Bankroll once, so a boost, promo or settled bet
+  typed later left Season behind until the next `week new`. `dfs week close --money-only` (`cli._refresh_money`)
+  re-reads the money alone; it never writes the close record, and a week not closed yet keeps its row for its close.
+  The close ends with the comparison and `dfs doctor` repeats it (`cli._season_check_after_close`,
+  `cli._money_warnings`: yellow, never a failure). The close starts with the bets that have no Won
+  (`season_check.open_bets`) and times its steps (`step_timer.StepTimer`). Test: `test_money_only.py`.
 
 - `dfs setup other-sports [--history] [--csv <file>] [--dry-run] [--sheet-id <id>]` -- once per sheet, template
   first: non-NFL DK contests get their own Bankroll ledger (`[bankroll.other]`, default rows 151-171, its line on

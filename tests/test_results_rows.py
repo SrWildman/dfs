@@ -92,6 +92,13 @@ def test_a_slate_row_goes_in_date_order_with_its_own_formulas():
     assert results_rows.label_rows(tab, RC)[(12, "main")] == 14
 
 
+def test_a_slate_row_under_a_cleared_cash_results_cell_still_gets_its_formula():
+    tab = Tab()
+    del tab.cells["D12"]  # Week 11's, cleared by hand
+    results_rows.ensure_row(tab, RC, 12, "thu")
+    assert tab.cells["D13"] == '=IF(B13, B13>=C13, "")' and "D12" not in tab.cells
+
+
 def test_a_monday_slate_goes_after_its_sunday_and_a_main_week_is_never_inserted():
     tab = Tab()
     assert results_rows.ensure_row(tab, RC, 18, "mon")[0] == 20  # under week 18, above the blank row

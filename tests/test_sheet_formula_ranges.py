@@ -222,10 +222,17 @@ class LabelledResults(FakeClient):
         labels = [str(w) for w in range(1, 12)] + ["12 Thu"] + [str(w) for w in range(12, 19)]
         rows: dict[int, dict[int, str]] = {}
         for i, label in enumerate(labels, start=2):
-            rows[i] = {0: label, 3: f'=IF(B{i},B{i}>=C{i},"")', 6: f'=IF(E{i}="","",IFERROR(F{i}/E{i},""))'}
+            rows[i] = {
+                0: label,
+                3: f'=IF(B{i},IF(C{i}="","",B{i}>=C{i}),"")',
+                6: f'=IF(E{i}="","",IFERROR(F{i}/E{i},""))',
+            }
         last = 2 + len(labels)  # 21
         rows[last] = (
-            {3: f'=IF(B{last},B{last}>=C{last},"")', 6: f'=IF(E{last}="","",IFERROR(F{last}/E{last},""))'}
+            {
+                3: f'=IF(B{last},IF(C{last}="","",B{last}>=C{last}),"")',
+                6: f'=IF(E{last}="","",IFERROR(F{last}/E{last},""))',
+            }
             if blank_row_formula
             else {}
         )
@@ -261,3 +268,58 @@ def test_results_with_a_slate_row_and_every_formula_in_place_is_clean():
     client = LabelledResults(blank_row_formula=True)
     (spec,) = formula_ranges(_cfg(), _RESULTS_HEADER, client)
     assert spec.last_row == 21 and find_gaps(client, spec) == []
+
+
+# -- Cash Results with no Cash Line (Weeks 15 and 16 read TRUE with no double-up entered) -----------
+
+
+class TypedResults(FakeClient):
+    """Results rows 2-6 by (Cash Pts, Cash Line, Cash Results formula); weeks 1-5."""
+
+    def __init__(self, rows):
+        super().__init__(
+            {"Results": {r: {0: str(r - 1), 1: b, 2: c, 3: d} for r, (b, c, d) in enumerate(rows, start=2)}}
+        )
+
+
+def _with_line_columns() -> FormulaRange:
+    return FormulaRange("Results", {3: "Cash Results"}, 2, 6, guarded=True, cash_points=1, cash_line=2)
+
+
+def test_results_ranges_find_cash_pts_and_cash_line_by_header():
+    header = ["Week", "Notes", "Cash Line", "Cash Pts", "Cash Results"]
+    (spec,) = formula_ranges(_cfg(), {"Results": header})
+    assert (spec.cash_points, spec.cash_line) == (3, 2)
+
+
+def test_a_cash_results_that_ignores_a_blank_line_is_rewritten_and_a_cleared_cell_stays_empty(monkeypatch):
+    client = TypedResults(
+        [
+            ("151.2", "148", '=IF(B2, B2>=C2, "")'),
+            ("99", "148", '=IF(B3, B3>C3, "")'),  # the older strict form: one repair fixes both
+            ("88.4", "", ""),  # Cash Pts, no line, no formula: Sam cleared it
+            ("", "", ""),  # nothing in the row: a lost formula, as ever
+            ("120", "130", ""),  # a week with a line needs its formula
+        ]
+    )
+    spec = _with_line_columns()
+    gaps = {g.kind: g.rows for g in find_gaps(client, spec)}
+    assert gaps == {"missing": (5, 6), "strict-tie": (3,), "blank-line": (2,)}
+    assert mod.cleared_rows(client, spec) == [4]
+    monkeypatch.setattr(mod, "formula_ranges", lambda cfg, headers, client=None: [spec])
+    repair_formula_ranges(client, _cfg(), {})
+    written = {a1: rows for _, a1, rows in client.updates}
+
+    def good(r):
+        return f'=IF(B{r}, IF(C{r}="", "", B{r}>=C{r}), "")'
+
+    assert written == {"D2:D2": [[good(2)]], "D3:D3": [[good(3)]], "D5:D6": [[good(5)], [good(6)]]}
+
+
+def test_the_new_cash_results_formula_is_clean_and_an_unknown_one_is_left_alone():
+    good = '=IF(B2, IF(C2="", "", B2>=C2), "")'
+    assert mod.blank_without_a_line('=IF($B2,$B2>=$C2,"")', "B", "C", 2) == good
+    assert mod.blank_without_a_line(good, "B", "C", 2) == good
+    assert mod.blank_without_a_line('=IF(B2>0, "yes", "")', "B", "C", 2) == '=IF(B2>0, "yes", "")'
+    rows = [("151", "148", f'=IF(B{r}, IF(C{r}="", "", B{r}>=C{r}), "")') for r in range(2, 7)]
+    assert find_gaps(TypedResults(rows), _with_line_columns()) == []

@@ -210,14 +210,14 @@ def card_html(inp: WeekInputs, lineups: list[dict] | None) -> str:
 
 
 def _from(inp: WeekInputs, default: dict) -> tuple[str, str]:
-    """("from Tue 9:09 pm, before ownership", the Build again button) when the numbers have moved on since
+    """("from Tue 9:09 pm ET, before ownership", the Build again button) when the numbers have moved on since
     the Default was built; ("", "") when it is up to date."""
     from dfs.week_page import BUILD_BUTTON, run_button
 
     at = parse_time((inp.cash_core or {}).get("at"))
     if at is None:
         return "", ""
-    when = kickoff.format_et(at, suffix=False)
+    when = kickoff.format_et(at)
     button = run_button(BUILD_BUTTON[0], "Build again")
     if all(p.get("cash_own") is None for p in default.get("players") or []):
         return f"from {when}, before ownership", button

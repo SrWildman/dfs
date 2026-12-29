@@ -94,7 +94,7 @@ def test_before_a_lineup_is_marked_cash_the_card_is_the_default(tmp_path):
 
 def test_a_default_built_before_ownership_says_so_with_the_build_button(tmp_path):
     html = week_cash.card_html(page(tmp_path, cash_core=core(cash_own=None)), [])
-    assert "from Sat 1:00 pm, before ownership" in html and 'data-label="Build again"' in html
+    assert "from Sat 1:00 pm ET, before ownership" in html and 'data-label="Build again"' in html
     # built with ownership, but the numbers have moved on since
     from dfs import runlog
 

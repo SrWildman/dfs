@@ -475,4 +475,5 @@ def _slot_into_tab_strip(client: SheetsClient) -> None:
     `sheet_style.WEEK_ORDER` says (after Season) and colours it."""
     from dfs.sheet_style import apply_tab_chrome
 
-    apply_tab_chrome(client, hide_staging=False)
+    with client.batched():  # one request per tab: sent together
+        apply_tab_chrome(client, hide_staging=False)

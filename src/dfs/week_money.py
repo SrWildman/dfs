@@ -11,6 +11,7 @@ from __future__ import annotations
 from dfs import consensus as cons
 from dfs import entry_plan as ep
 from dfs import inactives as ina
+from dfs import kickoff
 from dfs import practice as prac
 from dfs.week_gpp import CSS as GPP_CSS
 from dfs.week_inputs import WeekInputs, parse_time
@@ -363,7 +364,7 @@ def pivot_text(p: ina.Pivot, by: str) -> str:
     value = f"{p.calpts:.1f} pts" if p.calpts else ""
     if by == ina.GPP_RANKED_BY and p.gpp_own is not None:
         value = f"{value}, {p.gpp_own:.0f}% GPP owned".lstrip(", ")
-    return f"{p.name} ({p.position} {p.team}, ${p.salary:,}, {value}, {p.kickoff_text})"
+    return f"{p.name} ({p.position} {p.team}, ${p.salary:,}, {value}, {kickoff.with_et(p.kickoff_text)})"
 
 
 def pivot_html(p: ina.Pivot, by: str, inp: WeekInputs) -> str:
@@ -436,7 +437,7 @@ def inactives_section(inp: WeekInputs) -> Section:
                     f"<b>{pn(f.name, f.team, row.get('Id', ''))}</b> {e(f.position)} {e(f.team)}",
                     f'<span class="{tone}">{e(ina.STATUS_WORD[f.status])}</span>',
                     e(f.slot),
-                    e(f.kickoff_text),
+                    e(kickoff.with_et(f.kickoff_text)),
                     practice_cell(inp, row),
                     pivots + f'<br><span class="dim">up to ${f.budget:,}; by {e(f.ranked_by)}</span>'
                     if f.budget is not None
@@ -445,7 +446,7 @@ def inactives_section(inp: WeekInputs) -> Section:
             )
         body.append(
             table(
-                ["Player", "Status", "Slot", "Kickoff (ET)", "Practice", "Pivots (best first)"],
+                ["Player", "Status", "Slot", "Kickoff", "Practice", "Pivots (best first)"],
                 rows,
                 cls="stickyname",
                 how="Every OUT / Doubtful / Questionable player in your entered lineups (else the Lineups "

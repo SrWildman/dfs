@@ -107,15 +107,15 @@ def first_kickoff(inp: WeekInputs) -> datetime | None:
 
 
 def _clock(at: datetime) -> str:
-    """ "12:46 pm", in Eastern time."""
-    return kickoff.format_et(at, suffix=False).split(" ", 1)[1]
+    """ "12:46 pm ET"."""
+    return kickoff.format_et(at).split(" ", 1)[1]
 
 
 def clock_or_day(at: datetime, now: datetime) -> str:
-    """ "12:46 pm" today, "Tue 9:09 pm" on another day (Eastern)."""
+    """ "12:46 pm ET" today, "Tue 9:09 pm ET" on another day."""
     if at.astimezone().date() == now.astimezone().date():
         return _clock(at)
-    return kickoff.format_et(at, suffix=False)
+    return kickoff.format_et(at)
 
 
 # -- what the run log says -----------------------------------------------------------------------------------
@@ -180,7 +180,7 @@ def _sync_item(inp: WeekInputs) -> Item:
 
 def _final_sync_item(inp: WeekInputs) -> Item:
     cutoff = inactives_at(inp)
-    word = _clock(cutoff).removesuffix(" am").removesuffix(" pm")
+    word = _clock(cutoff).replace(" am", "").replace(" pm", "")  # "11:30 ET"
     end = sync_today(inp)
     if end is None:
         return Item("sync", f"Sync after {word}", False)

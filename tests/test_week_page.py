@@ -974,3 +974,34 @@ def test_the_cash_board_flags_a_cheap_pair_with_the_lineup_without_it_one_click_
     )
     core.pop("cheap_pair")
     assert "pairflag" not in week_top.core_body(core, [], {}, False, {})  # an older build: nothing
+
+
+_CLOCK_WITHOUT_ZONE = re.compile(r"\b\d{1,2}(?::\d{2})?\s?[ap]m\b(?! ET| / )", re.I)
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 11, 5, 18, tzinfo=UTC),  # Thursday
+        SAT,
+        datetime(2026, 11, 8, 16, 10, tzinfo=UTC),  # Sunday, after the inactives
+        datetime(2026, 11, 8, 19, tzinfo=UTC),  # Sunday, the early games on
+        datetime(2026, 11, 10, 17, tzinfo=UTC),  # Tuesday
+    ],
+)
+def test_every_clock_time_on_the_page_says_et(tmp_path, now):
+    """Sam reads the page in Central: a time with no zone is a time to work out."""
+    fixtures(tmp_path, now=now)
+    page = html.unescape(week_page.render(load(tmp_path, now=now)))
+    assert " pm ET" in page
+    bare = [page[max(0, m.start() - 60) : m.end() + 10] for m in _CLOCK_WITHOUT_ZONE.finditer(page)]
+    assert bare == []
+
+
+def test_the_pages_own_script_writes_its_times_with_et():
+    from dfs import week_explorer, week_live
+
+    script = "\n".join(str(v) for v in vars(week_live).values() if isinstance(v, str))
+    assert script.count("timeZone: 'America/New_York'") == script.count("+ ' ET'") > 0
+    js = "\n".join(str(v) for v in vars(week_explorer).values() if isinstance(v, str))
+    assert "new Option(k + ' ET', k)" in js and week_explorer.HEADER["Kickoff"] == "Kickoff (ET)"

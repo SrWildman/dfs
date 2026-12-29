@@ -771,7 +771,7 @@ def news_due(row: dict, now: datetime) -> str:
     day = now.astimezone().weekday()
     inactive = (start - timedelta(minutes=90)).astimezone()
     if day in (5, 6) or start - now < timedelta(days=2):
-        return f"inactives {kickoff.format_et(inactive, suffix=False)}"
+        return f"inactives {kickoff.format_et(inactive)}"
     return "news by Friday's final injury report"
 
 
@@ -953,6 +953,8 @@ def brief(inp: WeekInputs, b: Board, panel: PoolPanel, lock_first: Sentence | No
         else:
             out["builds"] = Sentence("builds", "No builds yet this week: build once the pool is set.")
     if day == 6:
+        from dfs import week_playbook
+
         ls = inp.late_swap or {}
         at = parse_time(ls.get("saved_at"))
         start = datetime.combine(
@@ -960,7 +962,9 @@ def brief(inp: WeekInputs, b: Board, panel: PoolPanel, lock_first: Sentence | No
         ).astimezone()
         if at is not None and at >= start:
             out["swap"] = Sentence(
-                "swap", f"Late swap last ran {at.astimezone():%-I:%M %p}: run it again before the 4 pm games."
+                "swap",
+                f"Late swap last ran {week_playbook.clock_or_day(at, inp.now)}: "
+                "run it again before the 4 pm ET games.",
             )
         else:
             out["swap"] = Sentence("swap", "Late swap has not run today: run it after inactives.")

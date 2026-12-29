@@ -101,6 +101,7 @@ HEADER = {  # a shorter header where EdgeRaw's own is long or cryptic
     "EspnPts": "ESPN",
     "PropPts": "Props",
     "Own%": "TFFB Own%",
+    "Kickoff": "Kickoff (ET)",
     "CashOwn": "CashOwn",
     "GppOwn": "GppOwn",
     "OurOwn": "Our own",
@@ -607,7 +608,7 @@ const uniq = (key) => [...new Set(D.rows.map((r) => v(r, key)).filter(Boolean))]
 /* a game's label in DraftKings' spelling: GameID is nflverse's (the Rams are LA there, LAR on every row) */
 const gameLabel = (g) => String(g || '').split('_').slice(2).map((t) => (D.team_alias || {})[t] || t).join(' @ ');
 opts(F.pos, D.positions); opts(F.team, uniq('Team')); opts(F.game, [...new Set(uniq('GameID').map(gameLabel))]);
-opts(F.kick, uniq('Kickoff')); opts(F.role, D.roles); opts(F.sig, D.signals);
+for (const k of uniq('Kickoff')) F.kick.append(new Option(k + ' ET', k)); opts(F.role, D.roles); opts(F.sig, D.signals);
 for (const [k, inp] of Object.entries(F)) {
   if (S.f[k] != null) inp.value = S.f[k];
   inp.addEventListener(inp.tagName === 'INPUT' ? 'input' : 'change', () => { S.f[k] = inp.value; S.page = 0; render(); });
@@ -833,7 +834,7 @@ function openDrawer(id) {
   const game = [COL.Spread && v(r, 'Spread') != null && v(r, 'Spread') !== '' ? 'spread ' + (v(r, 'Spread') > 0 ? '+' : '') + fmt(COL.Spread, v(r, 'Spread')) : '',
     COL.OverUnder && v(r, 'OverUnder') ? 'total ' + fmt(COL.OverUnder, v(r, 'OverUnder')) : '',
     v(r, 'Implied') != null && v(r, 'Implied') !== '' ? 'implied ' + fmt(COL.Implied, v(r, 'Implied')) : ''];
-  const rest = [...game, fmt(COL.Salary, v(r, 'Salary')), v(r, 'Kickoff'), v(r, 'Avail')].filter(Boolean).join(' · ');
+  const rest = [...game, fmt(COL.Salary, v(r, 'Salary')), v(r, 'Kickoff') ? v(r, 'Kickoff') + ' ET' : '', v(r, 'Avail')].filter(Boolean).join(' · ');
   sub.append(document.createTextNode(' · ' + rest)); sub.className = 'dim dgame'; drawer.append(sub);
   const prac = (D.practice || {})[id]; if (prac) drawer.append(el('p', 'prac', 'Practice this week: ' + prac));
   if (window.dfsNews && window.dfsNews.get(id).length) { const p = el('p', 'newsline'); p.title = window.dfsNews.note; p.append(window.dfsNews.chips(id, true)); drawer.append(p); }

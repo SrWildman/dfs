@@ -11,6 +11,8 @@ This module says where such ranges are and finds gaps in them:
 * a row with **no formula** (a typed value or nothing);
 * a row whose formula is an **unguarded** division/average (Results' `H2H %`) -- it
   would show `#DIV/0!` on an empty week; see `sheet_empty_guards`;
+* a `Cash Results` formula that says TRUE on a week with no Cash Line (`blank_without_a_line`), or counts a
+  tie at the line as a miss;
 * a row whose formula **points at a different row** (`=DKSalRaw!A3083` on row 1000) --
   on Results, Season and DkSalClean row N reads row N, so a formula reading another
   row's cells is a leftover from an old row deletion. (Not checked on PlayerPoolRaw,
@@ -56,6 +58,12 @@ _REF = re.compile(r"(?<![A-Za-z0-9_$])(\$?[A-Z]{1,3})(\d+)(?![\d(A-Za-z_])")
 _STRICT_GREATER = re.compile(r"(?<![<>=!])>(?!=)")
 
 
+# With no Cash Line, `B2>=C2` compares against a blank (0) and says TRUE: Weeks 15 and 16, when he entered no
+# double-up, read as cashed. The formula is `=IF(B2, IF(C2="", "", B2>=C2), "")`: no line, no result.
+CASH_POINTS_HEADER = "Cash Pts"
+CASH_LINE_HEADER = "Cash Line"
+
+
 def is_strict_tie_formula(formula: str) -> bool:
     return bool(_STRICT_GREATER.search(formula))
 
@@ -63,6 +71,15 @@ def is_strict_tie_formula(formula: str) -> bool:
 def count_ties_as_cashed(formula: str) -> str:
     """`=IF(B2, B2>C2, "")` -> `=IF(B2, B2>=C2, "")`; a formula that already has `>=` is unchanged."""
     return _STRICT_GREATER.sub(">=", formula)
+
+
+def blank_without_a_line(formula: str, points: str, line: str, row: int) -> str:
+    """The known formula `=IF(B2, B2>=C2, "")` with the blank-line test added; any other is returned as it
+    is (never guessed at, never flagged)."""
+    b, c = f"{points}{row}", f"{line}{row}"
+    if formula.replace("$", "").replace(" ", "").upper() == f'=IF({b},{b}>={c},"")':
+        return f'=IF({b}, IF({c}="", "", {b}>={c}), "")'
+    return formula
 
 
 @dataclass(frozen=True)
@@ -82,6 +99,9 @@ class FormulaRange:
     # True where a division/average must carry its empty-state guard (`sheet_empty_guards`):
     # Results' `H2H %` reads `=IF(E2="","",IFERROR(F2/E2,""))`, not `=F2/E2`.
     guarded: bool = False
+    # Results only: 0-based columns of `Cash Pts` and `Cash Line`, which `Cash Results` reads.
+    cash_points: int | None = None
+    cash_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -90,7 +110,7 @@ class FormulaGap:
     column: str  # letter
     header: str
     rows: tuple[int, ...]
-    kind: str  # "missing" | "wrong-row" | "unguarded" | "strict-tie"
+    kind: str  # "missing" | "wrong-row" | "unguarded" | "strict-tie" | "blank-line"
 
 
 def referenced_rows(formula: str) -> set[int]:
@@ -123,9 +143,21 @@ def formula_ranges(cfg: Config, headers_by_tab: dict[str, list[str]], client=Non
     hub_first_row = min(start for start, _ in PLAYER_POOL_RAW_BLOCK)
 
     if cfg.results.tab in headers_by_tab:
-        cols = _columns_from_header(headers_by_tab[cfg.results.tab], RESULTS_FORMULA_HEADERS)
+        header = headers_by_tab[cfg.results.tab]
+        cols = _columns_from_header(header, RESULTS_FORMULA_HEADERS)
         last_row = results_last_row(client, cfg) if client is not None else cfg.results.last_row
-        ranges.append(FormulaRange(cfg.results.tab, cols, cfg.results.first_row, last_row, guarded=True))
+        both = CASH_POINTS_HEADER in header and CASH_LINE_HEADER in header
+        ranges.append(
+            FormulaRange(
+                cfg.results.tab,
+                cols,
+                cfg.results.first_row,
+                last_row,
+                guarded=True,
+                cash_points=header.index(CASH_POINTS_HEADER) if both else None,
+                cash_line=header.index(CASH_LINE_HEADER) if both else None,
+            )
+        )
     if cfg.season.tab in headers_by_tab:
         cols = _columns_from_header(headers_by_tab[cfg.season.tab], SEASON_FORMULA_HEADERS)
         ranges.append(FormulaRange(cfg.season.tab, cols, SEASON_FIRST_ROW, SEASON_LAST_ROW))
@@ -160,6 +192,40 @@ def _grid_cell(grid: list[list], row_offset: int, col: int) -> str:
     return row[col] if col < len(row) and isinstance(row[col], str) else ""
 
 
+def _empty(grid: list[list], row_offset: int, col: int) -> bool:
+    row = grid[row_offset] if row_offset < len(grid) else []
+    return col >= len(row) or row[col] is None or str(row[col]).strip() == ""
+
+
+def cleared_by_hand(grid: list[list], spec: FormulaRange, col: int, row: int) -> bool:
+    """An empty `Cash Results` cell on a week with Cash Pts but no Cash Line: Sam cleared it (Weeks 15 and
+    16), and the formula would show nothing there anyway. Left empty, never refilled; once the week has a
+    Cash Line it is a missing formula like any other."""
+    if spec.columns.get(col) != CASH_RESULTS_HEADER or spec.cash_points is None or spec.cash_line is None:
+        return False
+    at = row - spec.first_row
+    return (
+        _empty(grid, at, col) and _empty(grid, at, spec.cash_line) and not _empty(grid, at, spec.cash_points)
+    )
+
+
+def cleared_rows(client, spec: FormulaRange) -> list[int]:  # noqa: ANN001
+    """The rows whose `Cash Results` cell Sam cleared (`cleared_by_hand`)."""
+    if not spec.columns:
+        return []
+    grid = read_range_grid(client, spec)
+    rows = range(spec.first_row, spec.last_row + 1)
+    return [r for r in rows if any(cleared_by_hand(grid, spec, c, r) for c in spec.columns)]
+
+
+def _cash_results_formula(formula: str, spec: FormulaRange, row: int) -> str:
+    """A `Cash Results` formula as it should read on `row`: a tie cashes, and no Cash Line shows nothing."""
+    formula = count_ties_as_cashed(formula)
+    if spec.cash_points is None or spec.cash_line is None:
+        return formula
+    return blank_without_a_line(formula, column_letter(spec.cash_points), column_letter(spec.cash_line), row)
+
+
 def read_range_grid(client, spec: FormulaRange) -> list[list]:
     """Formula text for the whole span of `spec`, columns A..last checked column."""
     last_col = column_letter(max(spec.columns)) if spec.columns else "A"
@@ -176,16 +242,20 @@ def find_gaps(client, spec: FormulaRange) -> list[FormulaGap]:
         wrong: list[int] = []
         unguarded: list[int] = []
         strict: list[int] = []
+        no_line: list[int] = []
         for r in range(spec.first_row, spec.last_row + 1):
             cell = _grid_cell(grid, r - spec.first_row, col)
             if not cell.startswith("="):
-                missing.append(r)
+                if not cleared_by_hand(grid, spec, col, r):
+                    missing.append(r)
             elif spec.same_row_only and referenced_rows(cell) - {r}:
                 wrong.append(r)
             elif spec.guarded and is_unguarded(cell):
                 unguarded.append(r)
             elif header == CASH_RESULTS_HEADER and is_strict_tie_formula(cell):
                 strict.append(r)
+            elif header == CASH_RESULTS_HEADER and _cash_results_formula(cell, spec, r) != cell:
+                no_line.append(r)
         letter = column_letter(col)
         if missing:
             gaps.append(FormulaGap(spec.tab, letter, header, tuple(missing), "missing"))
@@ -195,6 +265,8 @@ def find_gaps(client, spec: FormulaRange) -> list[FormulaGap]:
             gaps.append(FormulaGap(spec.tab, letter, header, tuple(unguarded), "unguarded"))
         if strict:
             gaps.append(FormulaGap(spec.tab, letter, header, tuple(strict), "strict-tie"))
+        if no_line:
+            gaps.append(FormulaGap(spec.tab, letter, header, tuple(no_line), "blank-line"))
     return gaps
 
 
@@ -216,6 +288,7 @@ def describe_gap(gap: FormulaGap) -> str:
         "unguarded": "divide with no empty-state guard (`dfs setup repair-formula-ranges`)",
         "strict-tie": "count a tie at the cash line as a miss (DK pays ties; "
         "`dfs setup repair-formula-ranges`)",
+        "blank-line": "say TRUE on a week with no Cash Line (`dfs setup results-layout --write`)",
     }[gap.kind]
     return f"{gap.tab!r} column {gap.column} ({gap.header}): row(s) {spans} {what}"
 
@@ -245,16 +318,19 @@ def repair_formula_ranges(client, cfg: Config, headers_by_tab: dict[str, list[st
                             f"{spec.tab}!{gap.column}{a}:{gap.column}{b} guarded, e.g. {rows[0][0]}"
                         )
                     continue
-                if gap.kind == "strict-tie":
+                if gap.kind in ("strict-tie", "blank-line"):
                     col = index_of[gap.column]
                     for a, b in _runs(gap.rows):
                         rows = [
-                            [count_ties_as_cashed(_grid_cell(grid, r - spec.first_row, col))]
+                            [_cash_results_formula(_grid_cell(grid, r - spec.first_row, col), spec, r)]
                             for r in range(a, b + 1)
                         ]
-                        client.update_range(spec.tab, f"{gap.column}{a}:{gap.column}{b}", rows)
                         span = f"{spec.tab}!{gap.column}{a}:{gap.column}{b}"
-                        report.append(f"{span} ties count as cashed, e.g. {rows[0][0]}")
+                        client.update_range(spec.tab, f"{gap.column}{a}:{gap.column}{b}", rows)
+                        what = (
+                            "ties count as cashed" if gap.kind == "strict-tie" else "blank with no Cash Line"
+                        )
+                        report.append(f"{span} {what}, e.g. {rows[0][0]}")
                     continue
                 by_col.setdefault(gap.column, set()).update(gap.rows)
             for letter, bad_rows in sorted(by_col.items()):
@@ -273,6 +349,8 @@ def repair_formula_ranges(client, cfg: Config, headers_by_tab: dict[str, list[st
                     rows = [[shift_rows(pattern, pattern_row, r)] for r in range(a, b + 1)]
                     if spec.guarded:
                         rows = [[guard_formula(row[0])] for row in rows]
+                    if spec.columns[col] == CASH_RESULTS_HEADER:
+                        rows = [[_cash_results_formula(row[0], spec, a + i)] for i, row in enumerate(rows)]
                     client.update_range(spec.tab, f"{letter}{a}:{letter}{b}", rows)
                     report.append(f"{spec.tab}!{letter}{a}:{letter}{b} rewritten from row {pattern_row}")
         if spec.clear_tail:

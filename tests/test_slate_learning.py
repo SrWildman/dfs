@@ -299,6 +299,7 @@ def test_a_slates_close_runs_every_step_a_main_close_runs(thu_config, monkeypatc
         "_secondary_slates_after_close",
         "_du_line_after_close",
         "_plan_k_after_close",
+        "_season_check_after_close",
     ]
     for name in steps:
         monkeypatch.setattr(cli, name, step(name))
@@ -306,7 +307,7 @@ def test_a_slates_close_runs_every_step_a_main_close_runs(thu_config, monkeypatc
     monkeypatch.setattr(cli, "_resolve_history_csv", lambda cfg, csv: csv)
     monkeypatch.setattr(cli, "_closed_week", lambda cfg, week: 12)
     with slate.active("thu"):
-        cli.week_close(csv=None, week=12, research=False, monthly=False, slate_key="thu")
+        cli.week_close(csv=None, week=12, research=False, monthly=False, money_only=False, slate_key="thu")
     ran = [name for name, _ in calls]
     assert ran == [s for s in steps if s != "_secondary_slates_after_close"]  # every step but main's summary
     assert {key for _, key in calls} == {"thu"}

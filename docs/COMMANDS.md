@@ -73,7 +73,7 @@ Serve the Week page on this Mac only (127.0.0.1, a random token in the link it o
 
 ### `dfs doctor`
 
-Read-only structural check: every tab named in config.toml exists, EdgeRaw's header matches derived.EDGE_COLUMNS, LINKED_EDGE_COLUMNS is linked exactly once (not zero, not twice) on Player Pool/Lineups/ PlayerPoolRaw, Lineups' header repeats fall exactly where LINEUPS_NAME_BLOCKS expects, and Bankroll's configured header rows aren't blank. Never writes anything. Exits non-zero on any failure -- this is the check that would have caught a stale template's missing tabs and drifted column positions before they broke `dfs export`/`dfs lineups clear`/`dfs setup link-edge` on a fresh weekly copy, instead of surfacing three commands later as a crash or a silently wrong formula. It also WARNS (without failing) when the bound Apps Script behind the `Set` dropdowns is not pasted or is older than apps_script/Code.gs, and when fewer than 100 Odds API credits are left.
+Read-only structural check: every tab named in config.toml exists, EdgeRaw's header matches derived.EDGE_COLUMNS, LINKED_EDGE_COLUMNS is linked exactly once (not zero, not twice) on Player Pool/Lineups/ PlayerPoolRaw, Lineups' header repeats fall exactly where LINEUPS_NAME_BLOCKS expects, and Bankroll's configured header rows aren't blank. Never writes anything. Exits non-zero on any failure -- this is the check that would have caught a stale template's missing tabs and drifted column positions before they broke `dfs export`/`dfs lineups clear`/`dfs setup link-edge` on a fresh weekly copy, instead of surfacing three commands later as a crash or a silently wrong formula. It also WARNS (without failing) when the bound Apps Script behind the `Set` dropdowns is not pasted or is older than apps_script/Code.gs, when fewer than 100 Odds API credits are left, and when a closed week's Season row is not what its Bankroll tab says (`dfs week close --money-only` copies it again).
 
 | Option | What it does |
 |---|---|
@@ -229,6 +229,7 @@ End-of-week bankroll reconciliation -- currently a thin wrapper over `dfs bankro
 | `--week INT` | Reconcile this week's ledger instead of the week the connected sheet's own title says it is. Only needed to hand-reconcile a specific week. |
 | `--research` | After the close, run the offline studies unattended and write one report, docs/research/weekly/<season>-wk<NN>-close.md: every week the four scorecards (a minute or two); on the first close of a month (or with --monthly) also research refresh, the stacks retro, the plays model's calls and their Flashback bans (under 45 minutes). Fail-soft: the close itself is already done. |
 | `--monthly` | With --research: also run the monthly studies, whatever the date. |
+| `--money-only` | Only copy the Bankroll tab into Season again, in seconds: run it after fixing a bet or a promo on a week that is already closed. Reads no DraftKings file, books nothing, runs none of the close's other steps. Season cells you changed by hand are kept. |
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 
 ### `dfs results update`
@@ -919,7 +920,7 @@ Round 5 follow-up item 2 (2026-09-29): `dfs doctor` now requires a formula on ev
 
 ### `dfs setup results-layout`
 
-Results finds every row by its week label in column A (`dfs week new`/`week carry`, `dfs results update`, the close). When column A is blank where weeks 1-18 go (the template, Dec 2), this writes the labels; any row missing its `Cash Results` / `H2H %` formula gets it from a healthy row (`repair-formula-ranges`, Results only). Any other label problem (a week twice, out of order) is reported and left for Sam. Reads back after a write; a second run writes nothing. Template first, then a new copy; `dfs doctor` after (`week-labels`).
+Results finds every row by its week label in column A (`dfs week new`/`week carry`, `dfs results update`, the close). When column A is blank where weeks 1-18 go (the template, Dec 2), this writes the labels; any row missing its `Cash Results` / `H2H %` formula gets it from a healthy row (`repair-formula-ranges`, Results only), and a `Cash Results` that says TRUE on a week with no Cash Line is rewritten to stay blank. A `Cash Results` cell cleared by hand on a week with no Cash Line stays empty. Any other label problem (a week twice, out of order) is reported and left for Sam. Reads back after a write; a second run writes nothing. Template first, then a new copy; `dfs doctor` after (`week-labels`).
 
 | Option | What it does |
 |---|---|

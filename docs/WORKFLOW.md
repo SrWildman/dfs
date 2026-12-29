@@ -461,6 +461,10 @@ weeks, then sends an empty file**, so grab them on Monday or Tuesday; they canno
 dfs week close --research
 ```
 
+It first lists any bet with a blank `Won` (it carries on; that bet counts as open), then prints each step as it starts and how
+long it took, and ends with the steps slowest first. Changed something on Bankroll afterwards (a boost, a promo, a late bet)? `dfs week close
+--money-only` brings Season up to date in seconds.
+
 `--research` is the Monday option: once the close is done it runs the four scorecards (a minute or two; they carry one more line per
 change in use: the CashOwn double-up field and, once any is on, the CalPts residual step, each against the old way, saying so when it has
 not beaten it over its last four weeks) and writes ONE report,

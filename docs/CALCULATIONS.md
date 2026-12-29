@@ -2133,7 +2133,9 @@ to verify those formulas live.
 (a promo fee zeroed, a win corrected, bets settled) used to leave Season behind the
 Bankroll tab (Week 8: $16.33). `dfs week new` and the next `dfs week close` re-read the
 previous week's Bankroll (`season.read_week_close`) and rewrite its row, printing what
-moved (`season.season_row_changes`).
+moved (`season.season_row_changes`). `dfs week close --money-only` does only that, in seconds, for the live
+sheet's week (once it is closed) and the week before it. The close's last step and `dfs doctor` compare the two
+tabs and say so when they differ (`season_check.differences`: more than half a cent, by cell).
 
 **Sam's hand edits to Season win** (Dec batch, item 2; `season_edits.py`). Every Season cell the tool writes is
 recorded (`data/contests/season_written.json`, by season and row label, each value it has written there on any
