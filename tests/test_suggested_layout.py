@@ -179,6 +179,6 @@ def test_week_new_resets_suggested_never_fails_over_it_and_does_not_stop_on_the_
         "_reset_suggested_on_new_sheet(client)"
     )
     source = inspect.getsource(cli.week_new)
-    assert source.index("_reset_new_sheet(cfg, new_client)") < source.index("run_sync(")
+    assert source.index("_reset_new_sheet(cfg, new_client, old_title)") < source.index("run_sync(")
     # the check that stops `week new` before any write lets the old layout through: the reset fixes it
     assert source.index('i.check != "suggested-layout"') < source.index("passed structural checks")
