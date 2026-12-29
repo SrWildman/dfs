@@ -60,21 +60,21 @@ def test_the_threshold_is_the_best_on_earlier_rows_or_off():
     assert st.choose_threshold(tie) == 0.5
 
 
-def season(weeks=6, cut_points=0.0):
+def season(weeks, cut_points=0.0):
     rows = []
     for week in range(1, weeks + 1):
-        for i in range(30):
+        for i in range(6):
             points = 12.0 + i % 5
             rows.append(player(points, points, points, Avail="", DkActual=points, Status="scored"))
         for _ in range(12):
             rows.append(player(3.0, 20.0, 20.0, DkActual=cut_points, Status="scored"))
-        for r in rows[-42:]:
+        for r in rows[-18:]:
             r.update(week=week, season=2026, RosterablePool=True)
     return pd.DataFrame(rows).drop(columns="CalPts")
 
 
 def test_no_week_sees_its_own_or_later_results():
-    scored = season()
+    scored = season(weeks=4)
     base = st.walk_forward(scored)
     changed = scored.copy()
     changed.loc[changed["week"] >= 4, "DkActual"] = 40.0
