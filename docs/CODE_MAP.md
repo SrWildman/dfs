@@ -119,6 +119,11 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
 
 ## Builds: Suggested, the Default cash lineup, the search
 
+- **The GPP count** (`gpp_fill.py`, pure): which GPP lineups are taken for `--gpp N`, for a fresh run and for `--iterate`'s new
+  builds: a build for every QB, then two, then three; the player caps and floors; what is searched again when the first
+  candidates are used up; the loosening order and its notes; the spread line. The search and the simulator come in as one
+  callable, `lineup_suggest.gpp_search`; `sim/simulate.py`'s `draws` lets the simulations of one run share the slate's draws.
+  Tests: `tests/test_gpp_fill.py`, `tests/test_gpp_fifteen.py`.
 - **The Default cash lineup** (blueprint Phase A; `cash_core.py`, pure): `dfs lineups suggest` builds ONE cash build by default,
   the **Default** (the top projection; ties: cheaper, then names), and from the same top-300 search its **core** (every player in
   70%+ of the lineups within 1.5 points of it) and its **open spots** (the other slots, each with up to two single swaps from the cash

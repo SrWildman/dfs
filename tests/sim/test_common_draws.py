@@ -10,10 +10,12 @@ from datetime import UTC, datetime
 import numpy as np
 import pytest
 
+from dfs import gpp_fill
 from dfs import lineup_suggest as ls
 from dfs.late_swap_search import SwapPlayer
 from dfs.sim import field as field_model
 from dfs.sim import simulate as S
+from dfs.suggest_state import Rules
 
 ROLES = {"QB": ["QB1"], "RB": ["RB1", "RB2"], "WR": ["WR1", "WR2", "WR3"], "TE": ["TE1"], "DST": ["DST"]}
 MEAN = {"QB": 19.0, "RB": 12.0, "WR": 11.0, "TE": 8.0, "DST": 7.0}
@@ -59,7 +61,7 @@ def a_field(specs):
     return field_model.build_field(specs.values(), own, cash_offset=0.6, top_offset=63.2)
 
 
-def sim(names_list, *, universe=(), field=None, seed=0):
+def sim(names_list, *, universe=(), field=None, seed=0, draws=None):
     return S.simulate_lineups(
         [[SPECS[n] for n in names] for names in names_list],
         n_sims=N_SIMS,
@@ -67,6 +69,7 @@ def sim(names_list, *, universe=(), field=None, seed=0):
         field=field,
         universe=universe,
         keep_scores=True,
+        draws=draws,
     )
 
 
@@ -179,14 +182,35 @@ def test_the_builder_scores_and_ranks_the_same_lineups_the_same_way_whatever_ord
     def scored(lus):
         return ls.score(lus, SPECS, KICKOFF, cash_line=0, gpp_target=0, n_sims=N_SIMS, seed=0, field=field)
 
+    def filled(candidates):
+        pool = list({p.name: p for s in candidates for p in s.players}.values())
+        return gpp_fill.fill(
+            candidates, want=None, pool=pool, rules=Rules(), key=ls.top1_key, search=lambda asks: [],
+            salary_cap=50000,
+        ).picks  # fmt: skip
+
     base = {ls.lineup_key(s): s for s in scored(lineups)}
-    picks = [ls.lineup_key(s) for s in ls.choose_per_qb(list(base.values()), key=ls.top1_key)]
+    picks = [ls.lineup_key(s) for s in filled(list(base.values()))]
     for k in range(3):
         order = list(lineups)
         random.Random(k).shuffle(order)
         again = scored(order)
         assert {ls.lineup_key(s): s for s in again} == base
-        assert [ls.lineup_key(s) for s in ls.choose_per_qb(again, key=ls.top1_key)] == picks
+        assert [ls.lineup_key(s) for s in filled(again)] == picks
     subset = scored(lineups[::3])
     for s in subset:
         assert s == base[ls.lineup_key(s)]
+
+
+def test_simulations_that_share_their_draws_give_the_same_numbers_as_ones_that_draw_again():
+    """`draws` only saves work: a later simulation of the same slate reads the points the first one drew, and
+    a call for another slate or seed draws its own."""
+    field, universe, shared = a_field(SPECS), tuple(SPECS.values()), {}
+    for batch, seed in ((0, 0), (1, 0), (2, 7), (3, 0)):
+        lineups = lineups_from(SPECS, 6, seed=batch)
+        fresh = sim(lineups, universe=universe, field=field, seed=seed)
+        reused = sim(lineups, universe=universe, field=field, seed=seed, draws=shared)
+        for a, b in zip(fresh.lineups, reused.lineups, strict=True):
+            assert_same(a, b)
+        np.testing.assert_array_equal(fresh.scores, reused.scores)
+        assert fresh.notes == reused.notes

@@ -61,9 +61,8 @@ def test_every_build_is_a_legal_lineup(report):
 def test_every_build_differs_from_the_earlier_ones_of_its_kind_by_at_least_three_players(report):
     for kind in ("cash", "gpp"):
         group = [b for b in report.builds if b.kind == kind]
-        floor = (
-            ls.MIN_DIFFERENCE if kind == "cash" else ls.SECOND_BUILD_MIN_DIFFERENCE
-        )  # a QB's 2nd GPP build
+        loosened = any("must differ by went from 3 to 2" in n for n in report.notes)  # and then it says so
+        floor = 2 if kind == "gpp" and loosened else ls.MIN_DIFFERENCE
         for a, b in combinations(group, 2):
             assert len({p.name for p in a.players} - {p.name for p in b.players}) >= floor
 

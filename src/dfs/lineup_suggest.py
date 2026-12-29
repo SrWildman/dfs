@@ -20,8 +20,10 @@ is
 shown per build: twenty cash builds a week differ by half a point in projection and by 18 in results, and no
 pre-lock number picked between them (blueprint finding 6).
 
-**GPP builds** (every QB stack, ideally `BUILDS_PER_QB` = 2 each; `--gpp N` asks for the N best
-instead; any pool player may be used, but never a lineup of only Cash-marked ones). Every candidate holds
+**GPP builds** (exactly `--gpp N` of them, under the whole rules box; without a number `BUILDS_PER_QB` = 2 for
+every QB with a stack; any pool player may be used, but never a lineup of only Cash-marked ones). Which
+candidates are taken, the caps and floors, and what is searched again when the caps have used the first
+candidates up: `gpp_fill.py` (`gpp_search` is the search it calls). Every candidate holds
 a stack: the QB and one to three of his teammates at any skill position (RB, WR or TE, in any mix), with or
 without a bring-back (Sam, 2026-10-18: the bring-back is not forced, the simulator decides). The candidates
 come from several soft shapes (`lineup_shapes.py`): the stack with a bring-back, the naked stack, a stack that
@@ -33,8 +35,7 @@ Candidates are ranked by `--rank`: `top1` (the default) by their `Top 1%`, the s
 the large-field top-1% line, the field's average score plus 63 points (with `--fixed-lines` the old fixed GPP
 target); `share` by their Top 1% share (`Scored.gpp_value`: that chance divided by 1 + the identical entries
 expected, `sim/dups.py`). Sam, 2026-10-18: the share is not the default until he has seen it retro-tested
-on his own weeks. Either way each pick differs from the earlier builds by at least `MIN_DIFFERENCE` players,
-no player is in more than `MAX_EXPOSURE` of the builds, and a build's title names its shape, its make-up and
+on his own weeks. A build's title names its shape, its make-up and
 the copies expected ("DET stack QB+WR+TE + ARI bring-back  ·  ~0.3 dupes").
 
 **Order.** The builds are listed Cash first, then GPP; inside each by quarterback (name, A to Z), then the
@@ -54,18 +55,21 @@ among tied lineups can then not depend on iteration order or on how the machine 
 from __future__ import annotations
 
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import pandas as pd
 
+from dfs import build_exact, cash_pairs, chalk_watch, gpp_fill, small_slate
 from dfs import cash_core as cash_core_mod
-from dfs import cash_pairs, chalk_watch, small_slate
 from dfs import lineup_shapes as shapes_mod
 from dfs import search_clock as clock
-from dfs.build_exact import LeafRules, described, top_lineups  # the search, by the solver in use
+from dfs import suggest_state as st
+from dfs.build_exact import LeafRules, described, rules_of, top_lineups  # the search, by the solver in use
 from dfs.flex_order import BASE_SLOTS
+from dfs.gpp_fill import BUILDS_PER_QB, MIN_DIFFERENCE, exposure_cap  # noqa: F401 - re-exported
 from dfs.kickoff import parse_kickoff
 from dfs.late_swap_search import (
     LineupState,
@@ -81,10 +85,6 @@ from dfs.sim.simulate import PlayerSpec
 from dfs.sim_inputs import N_SIMS, SEED, cash_field_source, lineup_from_names, slate_field
 
 DEFAULT_CASH_BUILDS = 1  # one Default cash lineup, its core and open spots (blueprint Phase A)
-SECOND_BUILD_MIN_DIFFERENCE = 2  # a QB's second build need only differ from the others by this many players
-BUILDS_PER_QB = 2  # GPP builds: every QB with a stack gets one build, and ideally this many
-MIN_DIFFERENCE = 3  # each build differs from every earlier one by at least this many players
-MAX_EXPOSURE = 0.6  # no player in more than this share of the GPP builds
 CASH_TOP_K = 300  # the best cash lineups by projection the cash search returns (`cash_core` reads them)
 PER_QB = 80  # stacked lineups kept per quarterback while building the GPP candidates
 TIME_LIMIT_SECONDS = 120.0  # the whole search, cash and GPP together (a real slate needs 53-152 s)
@@ -103,6 +103,12 @@ GPP_PLAN = (
     (shapes_mod.RB_DST, 10, 1.0),
     (shapes_mod.CONTRARIAN, 10, 0.5),
 )
+
+# The searches that fill the count (`gpp_fill.py`): half the lineups per quarterback of the first search, and
+# their own search budget (a small part of it is needed on a real slate: see docs/CALCULATIONS.md).
+FILL_PLAN = tuple((shape, max(4, per_qb // 2), weight) for shape, per_qb, weight in GPP_PLAN)
+FILL_SECONDS = 120.0
+FILL_SEARCH_SECONDS = 10.0  # one of them that visits more than this is cut short (it keeps what it found)
 
 CASH_TAGS = frozenset({"Cash", "Both"})
 GPP_TAGS = frozenset({"Cash", "GPP", "Both"})  # a GPP build may use anyone in the pool, whatever the mark
@@ -159,6 +165,7 @@ class SuggestReport:
     cash_core: cash_core_mod.CashCore | None = None
     # the cheap same-team pair the Default holds (flagged) or avoided (a note) (`cash_pairs`)
     cheap_pair: cash_pairs.CheapPair | None = None
+    spread: str = ""  # the run's last line: how the GPP builds spread over the pool (`gpp_fill.spread_line`)
     cash_band: str = ""  # the Default's band ("lean: cash builds have cashed 14 of 25"); never a percentage
     # The iterate state shown on the tab (`sheet_suggested`): which round this is, the typed rules box (label
     # -> text, carried from the tab) and the one-line history of every round.
@@ -211,6 +218,44 @@ def not_all_cash(tags: dict[str, str]):
         return sum(1 for p in players if tags.get(p.name) in GPP_MARKS) >= GPP_MIN_NOT_CASH_ONLY
 
     return described(ok, LeafRules(need_one_of=frozenset(n for n, t in tags.items() if t in GPP_MARKS)))
+
+
+def most_from_one_game(players: Sequence[SwapPlayer]) -> int:
+    """The most players of a lineup that share a game (a player with no game on file counts for none)."""
+    return max(Counter(p.game for p in players if p.game).values(), default=0)
+
+
+def whole_lineup_test(
+    rules: st.Rules, tags: dict[str, str], kind: str
+) -> Callable[[Sequence[SwapPlayer]], bool] | None:
+    """The whole-lineup test a finished candidate must pass under the rules box: the stack rules, `max from
+    one game N`, and (GPP) never nine players the pool marks Cash only."""
+    tests: list[Callable[[Sequence[SwapPlayer]], bool]] = []
+    if rules.stacks:
+        tests.append(rules.stacks.ok)
+    if rules.max_per_game is not None:
+        tests.append(lambda players: most_from_one_game(players) <= rules.max_per_game)
+    if kind == "gpp":
+        tests.append(not_all_cash(tags))
+    if not tests:
+        return None
+    return described(
+        lambda players: all(test(players) for test in tests),
+        LeafRules(
+            need_one_of=frozenset(n for n, t in tags.items() if t in GPP_MARKS) if kind == "gpp" else None,
+            max_per_game=rules.max_per_game,
+            stacks=rules.stacks or None,
+        ),
+    )
+
+
+def pool_with(pool: list[SwapPlayer], fixed: Sequence[SwapPlayer], never: frozenset[str]) -> list[SwapPlayer]:
+    """The candidates of one search: the pool minus the Never list, plus the fixed players (locks beat the
+    pool and the Never list)."""
+    keep = {p.name for p in fixed}
+    out = [p for p in pool if p.name not in never or p.name in keep]
+    have = {p.name for p in out}
+    return out + [p for p in fixed if p.name not in have]
 
 
 def stack_name(players: Sequence[SwapPlayer]) -> str:
@@ -486,12 +531,14 @@ def score(
     n_sims: int = N_SIMS,
     seed: int = SEED,
     field: FieldModel | None = None,
+    draws: dict | None = None,
 ) -> list[Scored]:
     """Simulate every lineup in ONE run (a player in two lineups has the same draws in both) and return them
     with their odds. Every player of `specs` is the run's universe (`simulate_lineups`), so a lineup's odds
     depend only on the lineup and the slate, never on which other lineups were scored or in what order. A
     lineup with a player the simulator has no spec for is left out. With a `field` the odds are against the
-    field's lines (Cash % and Top 1%), else against `cash_line` / `gpp_target`."""
+    field's lines (Cash % and Top 1%), else against `cash_line` / `gpp_target`. `draws` is a dict to share
+    between the calls of one run, so the slate is drawn once (`simulate_lineups`)."""
     from dfs.sim.simulate import simulate_lineups
 
     seated = [seat(lineup, kickoff) for lineup in lineups]
@@ -509,6 +556,7 @@ def score(
         cash_line=cash_line,
         gpp_target=gpp_target,
         field=field,
+        draws=draws,
         universe=specs.values(),  # common random numbers: a lineup's draws do not depend on the others
     )
     return [
@@ -543,11 +591,6 @@ def unscored(lineup: Sequence[SwapPlayer], kickoff: dict[str, datetime | None]) 
 def different_enough(a: Sequence[SwapPlayer], b: Sequence[SwapPlayer], minimum: int = MIN_DIFFERENCE) -> bool:
     """True when the two lineups differ by at least `minimum` players."""
     return len({p.name for p in a} - {p.name for p in b}) >= minimum
-
-
-def exposure_cap(builds: int, share: float = MAX_EXPOSURE) -> int:
-    """The most builds one player may be in: about `share` of them, never less than one."""
-    return max(1, round(share * builds))
 
 
 BACKTRACK_NODES = 20000  # placements the exposure-cap search may make before it gives up (never time)
@@ -677,62 +720,6 @@ def choose(
     return [ordered[i] for i in found] if found is not None else chosen
 
 
-def choose_per_qb(
-    scored: list[Scored],
-    *,
-    key,  # noqa: ANN001 - Scored -> sort key, best first
-    min_difference: int = MIN_DIFFERENCE,
-    share: float = MAX_EXPOSURE,
-) -> list[Scored]:
-    """GPP builds that cover every QB stack: one round gives each quarterback his best lineup, a second round
-    a second one (`BUILDS_PER_QB`; it needs only `SECOND_BUILD_MIN_DIFFERENCE` different players),
-    quarterbacks in order of their best lineup, each build differing from the
-    earlier ones by `min_difference` players and (from the second round on) no player past the exposure cap:
-    every QB gets his first build whatever the cap says. The cap is a share of the
-    number of builds, which is only known at the end, so it is re-run until the cap fits the builds it made.
-    Returned best first by `key`."""
-
-    def ranked(s: Scored) -> tuple:
-        k = key(s)
-        return (*(k if isinstance(k, tuple) else (k,)), lineup_key(s))
-
-    by_qb: dict[str, list[Scored]] = {}
-    for candidate in sorted(scored, key=ranked):
-        qb = next((p.name for p in candidate.players if p.position == "QB"), None)
-        if qb is not None:
-            by_qb.setdefault(qb, []).append(candidate)
-    order = sorted(by_qb, key=lambda qb: ranked(by_qb[qb][0]))
-
-    def run(cap: int) -> list[Scored]:
-        chosen: list[Scored] = []
-        uses: dict[str, int] = {}
-        for round_ in range(BUILDS_PER_QB):
-            limit = None if round_ == 0 else cap  # a QB's first build is never given up to the exposure cap
-            # The best lineups of one stack are variants of each other (a cheap player swapped), so a second
-            # build of it would almost never clear the usual difference: it needs one fewer player.
-            need = min_difference if round_ == 0 else min(min_difference, SECOND_BUILD_MIN_DIFFERENCE)
-            for qb in order:
-                for candidate in by_qb[qb]:
-                    if candidate not in chosen and _fits(candidate, chosen, uses, need, limit):
-                        chosen.append(candidate)
-                        for p in candidate.players:
-                            uses[p.name] = uses.get(p.name, 0) + 1
-                        break
-        return chosen
-
-    def cap_for(builds: int) -> int:
-        # The core players of every stack are in each QB's first build, so a cap below the number of QBs plus
-        # one would forbid any second build at all: the cap is never less than that.
-        return max(exposure_cap(builds, share), len(order) + 1)
-
-    cap = cap_for(BUILDS_PER_QB * len(order))
-    chosen = run(cap)
-    while chosen and cap_for(len(chosen)) < cap:
-        cap = cap_for(len(chosen))
-        chosen = run(cap)
-    return sorted(chosen, key=ranked)
-
-
 def ownership_shares(
     specs: dict[str, PlayerSpec], edge: pd.DataFrame, field: FieldModel | None, contest: str
 ) -> dict[str, float] | None:
@@ -769,6 +756,7 @@ def gpp_candidates(
     notes: list[str],
     fixed: Sequence[SwapPlayer] = (),
     plan: Sequence[tuple[str, int, float]] | None = None,
+    also: Callable[[list[SwapPlayer], list[str]], bool] | None = None,
 ) -> tuple[list[list[SwapPlayer]], bool, float | None]:
     """Every GPP candidate: the best lineups of each shape in `shapes`, merged (a lineup that two shapes both
     produce is kept once). The searches run in `GPP_PLAN` order, each inside its share of the time left, and
@@ -777,7 +765,7 @@ def gpp_candidates(
     shape that does not finish keeps what it had found and says so in `notes`). Returns the lineups, whether
     the plain stack search finished and the contrarian cutoff (summed stack ownership; None when there is no
     ownership or no stack). `fixed` players are in every lineup (`shape_lineups`); `plan` replaces `GPP_PLAN`
-    (the rerun searches fewer lineups per quarterback)."""
+    (the rerun searches fewer lineups per quarterback) and `also` is an extra prune (`shape_lineups`)."""
     found: dict[frozenset[str], list[SwapPlayer]] = {}
     complete = True
     cutoff = None
@@ -795,7 +783,15 @@ def gpp_candidates(
                 continue  # no ownership published: the one note about it is written by suggest_builds
             kwargs = {"own": shares, "max_stack_own": cutoff}
         lineups, done = shapes_mod.shape_lineups(
-            pool, shape, cap=cap, per_qb=per_qb, deadline=box, leaf_ok=leaf_ok, fixed=fixed, **kwargs
+            pool,
+            shape,
+            cap=cap,
+            per_qb=per_qb,
+            deadline=box,
+            leaf_ok=leaf_ok,
+            fixed=fixed,
+            also=also,
+            **kwargs,
         )
         if shape == shapes_mod.STACK:
             complete = done
@@ -809,6 +805,75 @@ def gpp_candidates(
     if shares is not None and cutoff is None:
         cutoff = shapes_mod.contrarian_cutoff(list(found.values()), shares)
     return list(found.values()), complete, cutoff
+
+
+def gpp_search(
+    pool: list[SwapPlayer],
+    *,
+    cap: int,
+    leaf_ok: Callable[[Sequence[SwapPlayer]], bool] | None,
+    shapes: Sequence[str],
+    shares: dict[str, float] | None,
+    rate: Callable[[list[list[SwapPlayer]]], list[Scored]],
+    timed: Callable[[str, float], float],
+) -> Callable[[list[gpp_fill.Ask]], list[Scored]]:
+    """The search behind `gpp_fill.fill`: each ask is `gpp_candidates` (every shape, `FILL_PLAN`) with its
+    players fixed and its banned ones out of `pool`, and all the new lineups are simulated together by `rate`.
+    These searches always run to the end (`build_exact`'s exact solver, or its checker when that is the one in
+    use): about a second for one quarterback, where the budgeted search needs most of ten."""
+    rated: dict[tuple[str, ...], Scored] = {}
+
+    def search(asks: list[gpp_fill.Ask]) -> list[Scored]:
+        t = time.monotonic()
+        found: dict[tuple[str, ...], list[SwapPlayer]] = {}
+        solver = build_exact.solver()
+        exact = build_exact.EXACT if solver == build_exact.SEARCH else solver
+        with build_exact.use(exact, safety=FILL_SEARCH_SECONDS):
+            for ask in asks:
+                test = ask.ok if leaf_ok is None else lambda ps, ok=ask.ok: ok(ps) and leaf_ok(ps)
+                rules = rules_of(leaf_ok)
+                lineups, _, _ = gpp_candidates(
+                    pool_with([p for p in pool if p.name not in ask.banned], ask.fixed, frozenset()),
+                    cap=cap,
+                    deadline=clock.now() + FILL_SECONDS,
+                    leaf_ok=test if rules is None else described(test, rules),
+                    shapes=shapes,
+                    shares=shares,
+                    notes=[],
+                    fixed=ask.fixed,
+                    plan=FILL_PLAN,
+                    also=ask.feasible if ask.most else None,
+                )
+                for lu in lineups:
+                    found.setdefault(lineup_names(lu), lu)
+        t = timed("search", t)
+        new = [lu for names, lu in found.items() if names not in rated]
+        if new:
+            rated.update({lineup_key(s): s for s in rate(new)})
+        timed("simulate", t)
+        return [rated[names] for names in found if names in rated]
+
+    return search
+
+
+def fix_always(
+    names: Sequence[str], find: Callable[[str], SwapPlayer | None], cap: int
+) -> tuple[list[SwapPlayer], list[str]]:
+    """The Always-use players a fresh run fixes in every GPP build, as many as fit together in one lineup, and
+    a note for each one that cannot be."""
+    fixed: list[SwapPlayer] = []
+    notes = []
+    for name in names:
+        p = find(name)
+        if p is None:
+            notes.append(
+                f"Always use: {name} cannot be used (out, his game has started or he has no projection)."
+            )
+        elif not gpp_fill.fits_together([*fixed, p], cap):
+            notes.append(f"Always use: {name} does not fit in one lineup with the others on the line.")
+        else:
+            fixed.append(p)
+    return fixed, notes
 
 
 def suggest_builds(
@@ -839,6 +904,8 @@ def suggest_builds(
     cheap_salary: int = cash_pairs.CHEAP_SALARY,
     cheap_pair_margin: float = cash_pairs.PAIR_MARGIN,
     enforce_pair: bool = True,
+    rules: st.Rules | None = None,
+    max_per_qb: int | None = None,
 ) -> SuggestReport:
     """Everything `dfs lineups suggest` computes. `tags` maps a name to his pool tag (Cash / GPP / Both).
     `field` (from `sim_inputs.resolve_lines`) scores against lines that move with the slate; without it the
@@ -852,7 +919,13 @@ def suggest_builds(
     a name not in the cash pool is ignored); `cash_never` names players left out of the cash pool.
     `gpp_dup_shares` (default none: the field's own shares) is the
     ownership the GPP builds' copies are read from, with `gpp_dup_model` (a backtest hook can set
-    both)."""
+    both).
+
+    `gpp_builds` GPP builds are made (None: `BUILDS_PER_QB` for every quarterback with a stack) by
+    `gpp_fill.fill`, under the rules box as read (`rules`: every line of it but Builds wanted, which is the
+    caller's to turn into `gpp_builds`) and `max_per_qb` (default: the rules' `any QB: N`, else 3). The cash
+    builds do not read `rules`."""
+    rules = rules if rules is not None else st.Rules()
     gpp_order = rank_key(rank)
     started = time.monotonic()
     budget_start = clock.now()  # the budget is search work, not wall seconds (search_clock.py)
@@ -944,67 +1017,98 @@ def suggest_builds(
                 "Ownership has not published, so GPP builds are ranked by Top 1% alone (no duplicate "
                 "estimate, no contrarian stacks)."
             )
+        playable = {
+            p.name: p
+            for p in swap_pool(edge, now=now, metric=metric, pool_names={str(n) for n in edge["Name"]})
+        }.get
+        always, always_notes = fix_always(rules.always_for("gpp"), playable, cap)
+        report.notes.extend(always_notes)
+        pool = pool_with(gpp_pool, always, frozenset(rules.never_for("gpp")))
+        leaf = whole_lineup_test(rules, tags, "gpp")
         lineups, done, cutoff = gpp_candidates(
-            gpp_pool,
+            pool,
             cap=cap,
             deadline=deadline,
-            leaf_ok=not_all_cash(tags),
+            leaf_ok=leaf,
             shapes=shapes,
             shares=shares,
             notes=report.notes,
+            fixed=always,
         )
         report.complete = report.complete and done
         t = timed("search", t)
-        scored = score(
-            lineups,
-            specs,
-            kickoff,
-            cash_line=cash_line,
-            gpp_target=gpp_target,
-            n_sims=n_sims,
-            seed=seed,
-            field=field,
-        )
+
+        draws: dict = {}  # the slate is drawn once for all the simulations of the GPP builds
+
+        def rate(found: list[list[SwapPlayer]]) -> list[Scored]:
+            scored = score(
+                found,
+                specs,
+                kickoff,
+                cash_line=cash_line,
+                gpp_target=gpp_target,
+                n_sims=n_sims,
+                seed=seed,
+                field=field,
+                draws=draws,
+            )
+            return annotate(
+                scored,
+                shares,
+                gpp_entries,
+                objective=True,
+                contrarian_at=cutoff,
+                dup_model=gpp_dup_model,
+                dup_shares=gpp_dup_shares if shares is not None else None,
+            )
+
+        scored = rate(lineups)
         t = timed("simulate", t)
-        scored = annotate(
+        spent = sum(report.phases.values())
+        fill_until = clock.now() + FILL_SECONDS
+        filled = gpp_fill.fill(
             scored,
-            shares,
-            gpp_entries,
-            objective=True,
-            contrarian_at=cutoff,
-            dup_model=gpp_dup_model,
-            dup_shares=gpp_dup_shares if shares is not None else None,
+            want=gpp_builds,
+            pool=pool,
+            rules=rules,
+            key=gpp_order,
+            search=gpp_search(
+                pool, cap=cap, leaf_ok=leaf, shapes=shapes, shares=shares, rate=rate, timed=timed
+            ),
+            salary_cap=cap,
+            always=always,
+            per_qb=max_per_qb,
+            playable=playable,
+            out_of_time=lambda: clock.now() > fill_until,
         )
-        if gpp_builds is None:
-            picks = choose_per_qb(scored, key=gpp_order)
-        else:
-            picks = choose(scored, gpp_builds, key=gpp_order, max_per_player=exposure_cap(gpp_builds))
-        timed("choose", t)
+        picks = filled.picks
+        # what the fill spent searching and simulating is already in those phases
+        inside = sum(report.phases.values()) - spent
+        timed("choose", min(time.monotonic(), t + inside))
         picked.extend(("gpp", pick, shapes_mod.shape_name(pick.players, pick.shapes)) for pick in picks)
-        if not lineups:
+        report.notes.extend(filled.notes)
+        if not picks and not filled.notes:
             report.notes.append(
                 "No stacked GPP lineup fits: a stack needs a QB and one of his teammates (a RB, WR or TE) "
                 f"from your pool ({len(gpp_pool)} players)."
             )
-        else:
-            stacked_qbs = {p.name for s in scored for p in s.players if p.position == "QB"}
-            built = {p.name for pick in picks for p in pick.players if p.position == "QB"}
-            counts = {qb: sum(1 for pick in picks if any(p.name == qb for p in pick.players)) for qb in built}
-            missing = sorted(stacked_qbs - built)
-            thin = sorted(qb for qb, n in counts.items() if n < BUILDS_PER_QB)
-            if gpp_builds is None and missing:
-                report.notes.append(
-                    f"No GPP build for {', '.join(missing)}: every legal lineup with that stack sat within "
-                    f"{MIN_DIFFERENCE - 1} players of a better build, or over the exposure cap."
-                )
-            elif gpp_builds is None and thin:
-                report.notes.append("Only one GPP build for " + ", ".join(thin) + ".")
-            elif gpp_builds is not None and len(picks) < gpp_builds:
-                report.notes.append(
-                    f"Only {len(picks)} GPP build(s): {len(lineups)} stacked lineups, but not {gpp_builds} "
-                    f"that differ by {MIN_DIFFERENCE}+ players with no player in more than "
-                    f"{exposure_cap(gpp_builds)} builds."
-                )
+        for line in (
+            gpp_fill.floor_notes(
+                rules,
+                Counter(p.name for pick in picks for p in pick.players),
+                filled.wanted,
+                playable=lambda name: playable(name) is not None,
+            )
+            if picks
+            else ()
+        ):
+            report.notes.append(line)
+        if picks:
+            report.spread = gpp_fill.spread_line(
+                [pick.players for pick in picks],
+                [p.name for p in gpp_pool if p.name in tags],
+                wanted=filled.wanted,
+            )
 
     report.builds = number_builds(picked, gpp_entries=gpp_entries, double_up_entries=double_up_entries)
     cash_col, cash_bar = chalk_watch.cash_column(edge)  # CashOwn where published, else projected Own%

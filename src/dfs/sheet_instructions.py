@@ -468,7 +468,9 @@ _TAB_ROWS: list[tuple[str, str]] = [
         "Complete lineups built from your pool by dfs lineups suggest: the Default cash build (the top "
         "projection; the OPEN SPOTS block above the builds lists its core and where the near-optimal lineups "
         "differ), "
-        "and GPP builds, a stack for every QB and two each when they fit, ranked by Top 1% "
+        "and GPP builds, a stack for every QB: two each, or exactly the number you ask for (--gpp 15, or "
+        "gpp 15 on Builds wanted), no QB in more than 3 and no player in more than 60% unless you say so, "
+        "ranked by Top 1% "
         "(GPP builds may use anyone in your pool, never all Cash-marked). Every "
         "build shows salary, CalPts, kickoff and total ownership, with the FLEX on the latest kickoff. "
         "A GPP bar names the shape, the copies expected, the ownership sum and product and the Top 1% share; "
@@ -594,15 +596,19 @@ _ITERATE_ROWS: list[tuple[str, str]] = [
     (
         "Rules box",
         "Above the builds: Always use, Never use (cash: Name or gpp: Name for one kind of build only), Max "
-        "exposure (Stafford: 4 is at most 4; = 4, >= 2, < 4, more Stafford), Stack rules "
+        "exposure (Stafford: 4 is at most 4; = 4, >= 2, < 4, more Stafford, any QB: 3; put a ; between "
+        "items), Stack rules "
         "(LAR: no bring-back, DET: QB+RB ok, no stacks from GB) Builds wanted (cash 3, gpp 8), Adjust "
         "(your projection: Nacua +2, Kyren -15%, Stafford 24), Ownership (Kyren 40%) and Build rules (min "
         "unique 2, max from one game 5). Adjust and Ownership count in every build, odds and late swap; "
-        "Model Check keeps the raw CalPts. A line it cannot read is reported.",
+        "Model Check keeps the raw CalPts. A plain run's GPP builds follow the whole box; its cash build "
+        "reads only Adjust and Ownership (rerun with --iterate for the rest). A line it cannot read is "
+        "reported.",
     ),
     (
         "Rerun",
-        "Run dfs lineups suggest --iterate (about 15 seconds). Kept builds are only rescored. Each run is a "
+        "Run dfs lineups suggest --iterate (about 15 seconds, up to two minutes for many new GPP "
+        "builds). Kept builds are only rescored. Each run is a "
         "round, listed in History under the builds; dfs lineups suggest --round N brings one back. Copy "
         "builds to Lineups works on any round.",
     ),

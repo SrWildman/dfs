@@ -564,7 +564,7 @@ def job(args: tuple[int, str]) -> str:
     if path.exists():
         return f"W{week} {arm}: saved"
     warnings.simplefilter("ignore")
-    from dfs import backtest, build_exact
+    from dfs import backtest, build_exact, gpp_fill
     from dfs import backtest_settings as bs
     from dfs import lineup_suggest as ls
     from dfs.research import curse
@@ -587,7 +587,7 @@ def job(args: tuple[int, str]) -> str:
             ctx.edge, pd.to_numeric(ctx.edge["ProjPts"], errors="coerce").fillna(0.1)
         )
     seen: list[dict] = []
-    real = ls.choose_per_qb
+    real = gpp_fill.fill
 
     def watch(scored_, **kw):  # noqa: ANN001, ANN003, ANN202
         for s in scored_:
@@ -601,7 +601,7 @@ def job(args: tuple[int, str]) -> str:
             )
         return real(scored_, **kw)
 
-    ls.choose_per_qb = watch
+    gpp_fill.fill = watch
     try:
         with build_exact.use("exact"), one_te() if arm == "one_te" else nullcontext():
             ctx = backtest.prepare_context(ctx)
@@ -609,7 +609,7 @@ def job(args: tuple[int, str]) -> str:
             free = ls.pool_for(ctx.edge, ctx.tags, ls.GPP_TAGS, now=ctx.now, metric=ctx.metric, any_dst=True)
             best, _ = ls.cash_lineups(free, cap=ctx.cap)  # his GPP pool, no stack asked for
     finally:
-        ls.choose_per_qb = real
+        gpp_fill.fill = real
     rec = {
         "week": week,
         "arm": arm,

@@ -79,6 +79,7 @@ SCARCE = 12
 TIE = 1e-9  # scores closer than this are a tie (the smallest real step is the cheaper-lineup nudge, 1e-7)
 
 _solver = DEFAULT_SOLVER
+_safety = SAFETY_SECONDS
 
 
 def solver() -> str:
@@ -93,14 +94,16 @@ def check_solver(name: str) -> str:
 
 
 @contextmanager
-def use(name: str) -> Iterator[None]:
-    """Run every builder search inside the block with solver `name`."""
-    global _solver
-    before, _solver = _solver, check_solver(name)
+def use(name: str, *, safety: float = SAFETY_SECONDS) -> Iterator[None]:
+    """Run every builder search inside the block with solver `name`; `safety` is the exact search's circuit
+    breaker (budget seconds for one search)."""
+    global _solver, _safety
+    before = _solver, _safety
+    _solver, _safety = check_solver(name), safety
     try:
         yield
     finally:
-        _solver = before
+        _solver, _safety = before
 
 
 # ---------------------------------------------------------------------------------------------
@@ -179,7 +182,15 @@ def top_lineups(
             rules=rules,
         )
     return exact_top_lineups(
-        state, candidates, k=k, leaf_filter=leaf_filter, feasible=feasible, shape=shape, qb=qb, rules=rules
+        state,
+        candidates,
+        k=k,
+        leaf_filter=leaf_filter,
+        feasible=feasible,
+        shape=shape,
+        qb=qb,
+        rules=rules,
+        safety=_safety,
     )
 
 

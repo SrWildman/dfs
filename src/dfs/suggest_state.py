@@ -19,7 +19,8 @@ and written on the tab), never guessed:
                    a bare name is every build, as always)              Bijan, cash: Woody Marks
     Max exposure   `Name: 4` or `<= 4` (in at most 4 GPP builds, a cap only), `< 4`, `= 4` (exactly 4: a cap
                    and new builds are steered to reach it), `>= 2` / `> 1` (at least: steered), `more Name`
-                   (no cap, new builds prefer him)                      Stafford: 4; Nacua: >= 2; more Kelce
+                   (no cap, new builds prefer him), `any QB: 3` (no quarterback in more than 3; his own
+                   line wins)                                           Stafford: 4; Nacua: >= 2; more Kelce
     Stack rules    `TEAM: no bring-back`, `TEAM: QB+RB ok` (that team's stacks must be exactly that make-up;
                    several allowed make-ups on separate items), `no stacks from TEAM`
     Builds wanted  `cash 3, gpp 8`
@@ -33,8 +34,8 @@ A name is a full name or any part of one that matches a single player on the sla
 Locks beat rules: a locked player stays even when he is on the Never list or outside the pool.
 
 **Adjust and Ownership are not constraints, they are your view of the slate**, so they apply to every run that
-reads the box (a fresh `suggest` included, and `late-swap` and the Cockpit); the other lines steer only the
-rebuilt and new builds of `--iterate`."""
+reads the box (`late-swap` included). The other lines steer every GPP build of a fresh `suggest` and the
+rebuilt and new builds of `--iterate`; a fresh run's cash build reads only Adjust and Ownership."""
 
 from __future__ import annotations
 
@@ -78,7 +79,7 @@ FRAME_LABELS = ("Adjust", "Ownership")  # the lines that are Sam's view of the s
 RULE_SYNTAX = (
     "Names: a full name or part of one (Stafford); `cash: Name` or `gpp: Name` on Always / Never use is that "
     "kind of build only. Max exposure: `Stafford: 4` (at most), `= 4`, `>= 2`, "
-    "`< 4` or `more Stafford`. Stack "
+    "`< 4`, `more Stafford` or `any QB: 3`. Stack "
     "rules: `LAR: no bring-back`, `DET: QB+RB ok`, `no stacks from GB`. Builds wanted: `cash 3, gpp 8`. "
     "Adjust: `Nacua +2`, `Kyren -15%` or `Stafford 24` (your projection). Ownership: `Kyren 40%`. Build "
     "rules: `min unique 2`, `max from one game 5`. Separate items with commas or semicolons."
@@ -269,6 +270,7 @@ class Rules:
     wanted: dict[str, int] = field(default_factory=dict)  # "cash" / "gpp" -> how many
     adjust: dict[str, Adjustment] = field(default_factory=dict)  # `Name +2`, `Name -15%`, `Name 24`
     ownership: dict[str, float] = field(default_factory=dict)  # `Name 40%`: 0.4
+    max_per_qb: int | None = None  # `any QB: N` on Max exposure: at most N GPP builds for one quarterback
     min_unique: int | None = None  # `min unique N`: a new build differs from every other by this many players
     max_per_game: int | None = None  # `max from one game N`
     problems: list[str] = field(default_factory=list)
@@ -299,6 +301,7 @@ def scoped_item(item: str) -> tuple[str | None, str]:
 _BRING_BACK = r"bring[- ]?backs?"
 MIN_UNIQUE_RANGE = (1, 8)  # nine players: differing by all nine is not a rule anyone means
 MAX_PER_GAME_RANGE = (2, 9)  # a QB and his own pass catcher are already two from one game
+ANY_QB = r"any\s+(?:one\s+)?qb\b"
 _NUMBER = r"\d+(?:\.\d+)?"
 
 
@@ -325,6 +328,14 @@ def parse_rules(text: RulesText, names: Sequence[str], teams: Iterable[str]) -> 
         if (name := player("Never use", item)) is not None:
             (rules.never if kind is None else rules.never_kind.setdefault(kind, set())).add(name)
     for item in split_items(text.exposure):
+        if re.match(ANY_QB, item, flags=re.IGNORECASE):
+            _any_qb_item(rules, item)
+            continue
+        if re.search(r":\s*(?:<=|>=|==|=|<|>)?\s*\d+\s+[^:]+:", item):  # `Geno Smith: 3 Cam Ward: 3`
+            rules.problems.append(
+                f"Max exposure: '{item}' reads as one item, so none of it counts: put a `;` between players"
+            )
+            continue
         more = re.fullmatch(r"more\s+(.+)", item, flags=re.IGNORECASE)
         capped = re.fullmatch(
             r"(.+?)\s*:?\s*(<=|>=|==|=|<|>)?\s*(\d+)\s*(?:builds?)?", item, flags=re.IGNORECASE
@@ -348,6 +359,12 @@ def parse_rules(text: RulesText, names: Sequence[str], teams: Iterable[str]) -> 
                 f"Max exposure: cannot read '{item}' (write `Name: 4` for at most 4, or `= 4`, `<= 4`, "
                 "`< 4`, "
                 "`>= 2`, `> 1`, or `more Name`)"
+            )
+    for name in sorted(set(rules.caps) & set(rules.floors)):
+        if rules.caps[name] < rules.floors[name]:
+            rules.problems.append(
+                f"Max exposure: {name} cannot be in at least {rules.floors[name]} builds and at most "
+                f"{rules.caps[name]}: the cap wins"
             )
     for item in split_items(text.stack):
         _stack_item(rules, item, team_set)
@@ -434,6 +451,16 @@ def _ownership_item(rules: Rules, item: str, player) -> None:  # noqa: ANN001 - 
         return
     if (name := player("Ownership", m.group(1))) is not None:
         rules.ownership[name] = share / 100
+
+
+def _any_qb_item(rules: Rules, item: str) -> None:
+    """`any QB: 3` (`<= 3`, `= 3` and `< 4` read the same): the most GPP builds one quarterback may be in."""
+    m = re.fullmatch(ANY_QB + r"\s*:?\s*(<=|==|=|<)?\s*(\d+)\s*(?:builds?)?", item, flags=re.IGNORECASE)
+    n = int(m.group(2)) - (m.group(1) == "<") if m else 0
+    if n < 1:
+        rules.problems.append(f"Max exposure: cannot read '{item}' (write `any QB: 3`, at least 1)")
+        return
+    rules.max_per_qb = n
 
 
 def _build_item(rules: Rules, item: str) -> None:

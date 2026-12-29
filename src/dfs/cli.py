@@ -54,6 +54,7 @@ from dfs.bankroll import (
 from dfs.config import Config, ConfigError, ResultsConfig, load_config
 from dfs.doctor import failures as doctor_failures
 from dfs.doctor import run_doctor
+from dfs.gpp_fill import MAX_PER_QB
 from dfs.kickoff import KICKOFF_TIMEZONE, games_state
 from dfs.late_swap import lineup_slot_status
 from dfs.late_swap_position import lineup_position, paid_standing, paid_text, position_text
@@ -4469,7 +4470,17 @@ def lineups_suggest(
         "--gpp",
         min=0,
         max=60,
-        help="How many GPP builds (0 for none). Left off, every QB stack gets a build and ideally two.",
+        help="How many GPP builds (0 for none): exactly this many when that many legal, different lineups "
+        "exist. Left off, the rules box's Builds wanted line says how many, and with neither, two for every "
+        "QB with a stack.",
+    ),
+    max_per_qb: int | None = typer.Option(
+        None,
+        "--max-per-qb",
+        min=1,
+        help=f"At most this many GPP builds for one QB (default {MAX_PER_QB}, or the rules box's `any QB: 3` "
+        "on Max exposure; this option wins over that line, and a QB's own line, `Geno: 5`, over both). "
+        "Raised just enough, with a note, when that is too few for the builds you want. Also for --iterate.",
     ),
     no_write: bool = typer.Option(
         False, "--no-write", help="Print the builds here and leave the Suggested tab alone."
@@ -4539,8 +4550,13 @@ def lineups_suggest(
     builds each hold a stack (a QB and one to three teammates of any
     position, with or without a bring-back, in several shapes: also a stack
     with a RB, a game stack, a stack with a RB and his DST and a contrarian
-    stack): left to itself, every QB stack in your pool gets a build and
-    ideally two (`--gpp N` asks for the N best builds instead), ranked by
+    stack). `--gpp N` gives N of them: every QB with a stack gets one, then
+    two, before anyone gets a third, and nobody more than `--max-per-qb`; no
+    player is in more than 60% of them. When the lineups found run out under
+    those caps, the search runs again without the players at their cap. Only
+    then does it loosen, and says so: the difference between builds from 3
+    players to 2, then the 60% to 70% and 80%, never a rule you typed. The
+    last line says how the builds spread over your pool. They are ranked by
     `--rank`: `top1` (the default) by the chance of reaching the Top 1% line
     (the field's average plus 63 points; with `--fixed-lines`, the fixed GPP
     target), `share` by that chance divided by 1 + the identical entries
@@ -4552,7 +4568,7 @@ def lineups_suggest(
     of nothing but Cash-marked players. Nobody OUT or IR or already kicked
     off, and every build follows the salary cap, the roster slots, no DST
     against your own QB and one RB per game. Each build differs from the
-    earlier ones by at least 3 players, and FLEX (any RB, WR or TE) holds the
+    others of its kind by at least 3 players, and FLEX (any RB, WR or TE) holds the
     latest kickoff.
 
     Iterate on them: set a build's decision cell (Keep, Rebuild, Drop or
@@ -4561,8 +4577,10 @@ def lineups_suggest(
     use, Max exposure, Stack rules, Builds wanted, Adjust, Ownership, Build
     rules), then run with `--iterate`. Every run is a round, kept in data/suggest_state/<week>.json
     with the tab's state; `--round N` brings round N back. A run without
-    `--iterate` builds from scratch (the rules box is carried over; only its Adjust and
-    Ownership lines, your projections and ownership, are applied).
+    `--iterate` builds from scratch: its GPP builds follow the whole rules
+    box (caps, `>= N` floors, Never use, Always use, stack and build rules);
+    its cash build reads only the Adjust and Ownership lines (`--iterate`
+    applies the others to it). A line it cannot read is printed first, in red.
 
     Your own lineups are never touched: copy builds in with Lineup Tools >
     Copy builds to Lineups (type 1,4,6 or all). Reads the last sync's data; run `dfs sync` (or
@@ -4587,6 +4605,7 @@ def lineups_suggest(
             rank=rank.value,
             iterate=iterate,
             restore_round=round_,
+            max_per_qb=max_per_qb,
             only=only.value if only is not None else None,
         )
 
@@ -4676,6 +4695,7 @@ def _run_suggest(
     iterate: bool = False,
     restore_round: int | None = None,
     only: str | None = None,
+    max_per_qb: int | None = None,
 ) -> None:
     """Everything `dfs lineups suggest` does. `now` is a parameter so a run can be replayed at a chosen point
     in the slate; the command passes the real clock. A fresh run, `iterate` (rerun around the tab's
@@ -4753,6 +4773,13 @@ def _run_suggest(
     raw_edge = edge
     frame, frame_notes = suggest_state.frame_from_rules(tab.rules, raw_edge, metric)
     edge = frame.edge
+    box = suggest_state.parse_rules(
+        tab.rules,
+        list(dict.fromkeys(str(n) for n in raw_edge["Name"])),
+        set(raw_edge["Team"].dropna().astype(str)) if "Team" in raw_edge.columns else set(),
+    )
+    for problem in box.problems:  # before the search: a typo is cheaper to fix now than after a run
+        console.print(f"[red]Rules box: {escape(problem)}.[/red]")
     with perf.measure(phases, "set up simulator"):
         sim_setup = _late_swap_sim_setup(cfg, client, edge, None, now, fixed_lines=fixed_lines)
     if sim_setup is None:
@@ -4770,7 +4797,7 @@ def _run_suggest(
             gpp_target=settings.gpp_target,
             metric=metric,
             cash_builds=cash,
-            gpp_builds=gpp,
+            gpp_builds=gpp if gpp is not None else box.wanted.get("gpp"),
             time_limit=seconds if seconds is not None else TIME_LIMIT_SECONDS,
             field=settings.field,
             gpp_entries=gpp_entries,
@@ -4779,18 +4806,31 @@ def _run_suggest(
             cheap_salary=_cash_cfg(cfg).cheap_salary,
             cheap_pair_margin=_cash_cfg(cfg).cheap_pair_margin,
             enforce_pair=small.enforce_pair,
+            rules=box,
+            max_per_qb=max_per_qb,
         )
         report.builds = [
             dataclasses.replace(b, note="; ".join(t for p in b.players if (t := frame.tag(p.name))))
             for b in report.builds
         ]
         records = lineup_iterate.records_from_report(report)
-        report.rules = tab.rules.by_label()  # a fresh run carries the rules box over; it does not apply it
-        report.notes.extend(frame_notes)
-        if not tab.rules.blank():
+        report.rules = tab.rules.by_label()  # a fresh run carries the rules box over
+        report.notes[:0] = box.problems
+        report.notes.extend(n for n in frame_notes if n not in report.notes)
+        cash_lines = [
+            label
+            for label, set_ in (
+                ("Always use", box.always_for("cash")),
+                ("Never use", box.never_for("cash")),
+                ("Stack rules", box.stacks),
+                ("Build rules", box.min_unique or box.max_per_game),
+            )
+            if set_
+        ]
+        if cash and cash_lines:
             report.notes.append(
-                "The rules box was kept but only Adjust and Ownership applied: a fresh run builds from the "
-                "pool alone. `--iterate` applies the other lines."
+                f"The cash build of a fresh run does not read {', '.join(cash_lines)}: `--iterate --only "
+                "cash` builds it again around them."
             )
         if tab.builds and state.latest is not None:
             report.notes.append(
@@ -4823,6 +4863,7 @@ def _run_suggest(
             enforce_pair=small.enforce_pair,
             freeze=restored is not None,
             only=only,
+            max_per_qb=max_per_qb,
         )
         report, records = iterated.report, iterated.records
         report.notes.extend(
@@ -4832,6 +4873,8 @@ def _run_suggest(
         report.notes.insert(0, suggest_state.frame_note(frame))
     if small.small:
         report.notes.extend(_small_slate_notes(report, cfg.lineups.salary_cap))
+    if report.spread:
+        report.notes.append(report.spread)  # the last line of every run
     record = suggest_state.RoundRecord(
         round=state.next_round(),
         at=now.astimezone(UTC).isoformat(timespec="seconds"),
@@ -4892,7 +4935,8 @@ def _run_suggest(
             console.print(line, markup=False, highlight=False, soft_wrap=True)
         console.print()
     for note in report.notes:
-        console.print(f"[yellow]{note}[/yellow]")
+        if note not in box.problems:  # those are printed already, in red, before the search
+            console.print(f"[yellow]{escape(note)}[/yellow]")
     # Plan D item 8b: double-up chalk and how many cash builds use him (display only)
     cash_names = [[p.name for p in b.players] for b in report.builds if b.kind == "cash"]
     for line in cash_postmortem.chalk_check(edge, cash_names):

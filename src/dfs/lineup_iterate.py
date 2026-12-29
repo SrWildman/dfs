@@ -30,9 +30,12 @@ cap, preferred), stack rules reject a lineup, "Builds wanted" is how many of eac
 the tab should hold (blank: as many as it holds now; an empty tab: 3 cash, 8 GPP). New builds must differ from
 every other build by `MIN_DIFFERENCE` players (or the `min unique N` of the Build rules line, which is never
 relaxed; `max from one game N` rejects any lineup with more than N players from one game) and respect the
-exposure cap (the default share, `MAX_EXPOSURE`, counted over all the GPP builds on the tab, the kept ones
-included); a GPP top-up spreads over quarterbacks
-(two builds a QB before a third).
+exposure caps (60% by default, and 3 builds a quarterback: `any QB: N` or `--max-per-qb`), counted over all
+the GPP builds on the tab, the kept ones included. New GPP builds are filled exactly as a fresh run fills its
+count (`gpp_fill.py`: one build a quarterback, then two, then three; players at their cap out of the search
+and floor players fixed in; loosened, and said, only when the count falls short). A GPP rebuild or variation
+whose candidates are used up, or hold none of the players short of their floor, is searched again the
+same way.
 
 **Your frame** (`my_frame.py`). The `edge` handed in is already your frame: the Adjust and Ownership lines
 have changed the projections and Own% every search, simulation and duplicate estimate reads. Here they only
@@ -61,14 +64,13 @@ from datetime import datetime
 import pandas as pd
 
 from dfs import cash_core as cash_core_mod
-from dfs import cash_pairs, my_frame
+from dfs import cash_pairs, gpp_fill, my_frame
 from dfs import lineup_shapes as shapes_mod
 from dfs import lineup_suggest as ls
 from dfs import search_clock as clock
 from dfs import suggest_state as st
-from dfs.build_exact import LeafRules, described
 from dfs.kickoff import parse_kickoff
-from dfs.late_swap_search import SwapPlayer, conflicts, edge_players
+from dfs.late_swap_search import SwapPlayer, conflicts, edge_players, swap_pool
 from dfs.models import ROSTER_SLOTS
 from dfs.sim import dups
 from dfs.sim.field import FieldModel
@@ -215,13 +217,11 @@ def pick_one(
     cap_of: Callable[[str], int | None],
     exempt: frozenset[str] = frozenset(),
     boost: Callable[[ls.Scored], int] | None = None,
-    qb_counts: Counter | None = None,
-    qb_max: int = 0,
 ) -> ls.Scored | None:
     """The first of `ordered` (best first) that differs from each of `others` by that entry's number of
-    players, keeps every player (but the `exempt` ones) within his exposure cap (`cap_of`: None is no cap),
-    and (with `qb_counts`) whose QB is in fewer than `qb_max` builds. With `boost`, the passing candidate with
-    the most of it (the first of them): players Sam asked for more of."""
+    players and keeps every player (but the `exempt` ones) within his exposure cap (`cap_of`: None is no cap).
+    With `boost`, the passing candidate with the most of it (the first of them): players Sam asked for more
+    of."""
     best: ls.Scored | None = None
     best_boost = -1
     for s in ordered:
@@ -233,8 +233,6 @@ def pick_one(
             for p in s.players
             if p.name not in exempt
         ):
-            continue
-        if qb_counts is not None and qb_counts[_qb(s.players)] >= qb_max:
             continue
         if boost is None:
             return s
@@ -275,13 +273,15 @@ def iterate_builds(
     enforce_pair: bool = True,
     freeze: bool = False,
     only: str | None = None,
+    max_per_qb: int | None = None,
 ) -> Iterated:
     """The new round: `tab` is what Sam left on the Suggested tab, `prior` the last round on file (what the
     tab showed when it was written: how edits are told). `freeze` keeps every build as it is (`--round N`).
     `only` ("cash" or "gpp", `--only`) freezes every build of the other kind exactly as `freeze` would and
     tops up only this kind; with `only="cash"` a cash build is searched again whatever its decision cell says
     (Drop and Vary N still mean what they say), so the Default follows the rules box (the Week page's
-    open-spot pick writes `cash: Name` on Always use, then runs this)."""
+    open-spot pick writes `cash: Name` on Always use, then runs this). `max_per_qb` is the most GPP builds a
+    quarterback may be in (default: the rules' `any QB: N`, else 3)."""
     if only not in (None, *KINDS):
         raise ValueError(f"only must be one of {', '.join(KINDS)}, not {only!r}")
     started = time.monotonic()
@@ -340,7 +340,20 @@ def iterate_builds(
     gpp_planned = sum(1 for e in entries if e.kind == "gpp") + sum(
         j.want for j in jobs if j.kind == "gpp" and j.entry is None
     )
-    default_cap = ls.exposure_cap(max(gpp_planned, 1))
+    playable = {p.name: p for p in swap_pool(edge, now=now, metric=metric, pool_names=set(all_names))}.get
+    limits = gpp_fill.Limits(
+        rules,
+        max(gpp_planned, 1),
+        max_per_qb if max_per_qb is not None else rules.max_per_qb or gpp_fill.MAX_PER_QB,
+        frozenset(p.name for p in by_name.values() if p.position == "QB"),
+    )
+    if any(
+        j.kind == "gpp" and j.want and (j.entry or j.parent) and not any(p.position == "QB" for p in j.fixed)
+        for j in jobs
+    ):  # a rebuild may take any quarterback: the limit must leave room for every build on the tab
+        stacks = [p.name for p in pools["gpp"] if p.position == "QB" and ls.can_stack(p, pools["gpp"])]
+        if stacks and (line := gpp_fill.raise_per_qb(limits, stacks, Counter(), limits.total)) is not None:
+            notes.append(line)
     keys: dict[tuple, Job] = {}
     for job in jobs:
         if job.want:
@@ -395,6 +408,7 @@ def iterate_builds(
     # --- every candidate simulated together ----------------------------------------------------------------
     t = time.monotonic()
     cutoff = max(cutoffs) if cutoffs else None
+    draws: dict = {}  # the slate is drawn once for all the simulations of this run
 
     def rate(lineups: list[list[SwapPlayer]]) -> dict[tuple[str, ...], ls.Scored]:
         if not lineups:
@@ -410,6 +424,7 @@ def iterate_builds(
                 n_sims=n_sims,
                 seed=seed,
                 field=field,
+                draws=draws,
             )
         }
 
@@ -438,6 +453,41 @@ def iterate_builds(
     }
     sorting = {"cash": sort_key(ls.cash_key), "gpp": sort_key(ls.rank_key(rank))}
     final = list(entries)
+    fill_until = clock.now() + ls.FILL_SECONDS
+
+    def searcher(job: Job) -> Callable[[list[gpp_fill.Ask]], list[ls.Scored]]:
+        """The search that looks again for a GPP job when its candidates are used up (`gpp_fill`)."""
+        return ls.gpp_search(
+            _pool_with(pools["gpp"], job.fixed, frozenset(rules.never_for("gpp"))),
+            cap=cap,
+            leaf_ok=_leaf(rules, tags, "gpp"),
+            shapes=shapes,
+            shares=shares["gpp"],
+            rate=lambda lineups: annotated("gpp", list(rate(lineups).values())),
+            timed=timed,
+        )
+
+    def unmet(uses: Counter, job: Job) -> list[SwapPlayer]:
+        """The floor players still short, the furthest first, who can sit beside the job's fixed players."""
+        short = {n: floor - uses[n] for n, floor in rules.floors.items() if uses[n] < floor}
+        players = [playable(n) for n in sorted(short, key=lambda n: (-short[n], n))]
+        return [
+            p
+            for p in players
+            if p is not None
+            and not limits.full(p.name, uses)
+            and p.name not in rules.never_for("gpp")
+            and gpp_fill.fits_together([*job.fixed, p], cap)
+        ]
+
+    def look_again(job: Job, uses: Counter, apart, floor: SwapPlayer | None) -> list[ls.Scored]:  # noqa: ANN001
+        """A rebuild or a variation searched again: players at their cap out, a floor player fixed in."""
+        fixed = (*job.fixed, *((floor,) if floor is not None else ()))
+        held = {p.name for p in fixed}
+        full = frozenset(n for n in uses if limits.full(n, uses) and n not in held)
+        full |= frozenset(n for n, c in rules.caps.items() if c == 0 and n not in held)
+        most = tuple(gpp_fill.apart((p.name for p in lu), minimum) for lu, minimum in apart)
+        return searcher(job)([gpp_fill.Ask(fixed, full, most)])
 
     def stage(job: Job) -> tuple:
         anchor = job.entry or job.parent
@@ -450,7 +500,30 @@ def iterate_builds(
 
     work = sorted((j for j in jobs if j.want), key=stage)
     waiting = {id(j.entry) for j in work if j.entry is not None}
+    spent = sum(report.phases.values())
     for job in work:
+        if job.kind == "gpp" and job.entry is None and job.parent is None:
+            top_up = gpp_fill.fill(
+                scored_by_key.get(job.key, []),
+                want=job.want,
+                pool=_pool_with(pools["gpp"], job.fixed, frozenset(rules.never_for("gpp"))),
+                rules=rules,
+                key=ls.rank_key(rank),
+                search=searcher(job),
+                salary_cap=cap,
+                always=job.fixed,
+                others=[e.players for e in final],
+                kept=[e.players for e in final if e.kind == "gpp"],
+                total=limits.total,
+                per_qb=limits.per_qb,
+                playable=playable,
+                out_of_time=lambda: clock.now() > fill_until,
+            )
+            notes.extend(top_up.notes)
+            if not top_up.picks and not top_up.notes:
+                _give_up(job, None, notes)
+            final += [_entry_for(job, s, None, n in top_up.loosened) for n, s in enumerate(top_up.picks)]
+            continue
         ordered = sorted(scored_by_key.get(job.key, []), key=sorting[job.kind])
         free = len(ROSTER_SLOTS) - len(job.fixed)
         exempt = frozenset(p.name for p in job.fixed)
@@ -470,27 +543,34 @@ def iterate_builds(
             def cap_of(name: str, kind=job.kind) -> int | None:
                 if kind == "cash":
                     return rules.caps.get(name)  # only GPP builds are capped by default
-                return None if name in rules.more else rules.caps.get(name, default_cap)
+                return limits.cap(name)
 
             args = {"uses": uses, "cap_of": cap_of, "exempt": exempt, "boost": _boost(rules, uses, job.kind)}
 
             def attempt(minimum: int, job=job, ordered=ordered, args=args, current=current, others=others):
-                if job.entry is None and job.parent is None and job.kind == "gpp":
-                    spread = Counter(_qb(e.players) for e in current if e.kind == "gpp")
-                    got = pick_one(
-                        ordered, others=others(minimum), qb_counts=spread, qb_max=ls.BUILDS_PER_QB, **args
-                    )
-                    if got is not None:
-                        return got
                 return _pick_with_bring_back(job, ordered, others(minimum), args, metric_of, bring_back_gain)
 
-            chosen = attempt(rules.min_unique or ls.MIN_DIFFERENCE)
+            usual = rules.min_unique or ls.MIN_DIFFERENCE
+            chosen = attempt(usual)
+            if job.kind == "gpp" and clock.now() < fill_until:
+                # The candidates are used up, or none holds a player whose floor is not met: search again
+                short = unmet(uses, job)
+                held = {p.name for p in chosen.players} if chosen is not None else set()
+                if short and not held & {p.name for p in short}:
+                    ordered += look_again(job, uses, others(usual), short[0])
+                    chosen = attempt(usual, ordered=sorted(ordered, key=sorting["gpp"]))
+                if chosen is None:
+                    ordered += look_again(job, uses, others(usual), None)
+                    chosen = attempt(usual, ordered=sorted(ordered, key=sorting["gpp"]))
+                ordered = sorted({ls.lineup_key(s): s for s in ordered}.values(), key=sorting["gpp"])
             relaxed = False
-            # Your `min unique` is a rule, not a default: it is never relaxed.
-            if (
-                chosen is None and rules.min_unique is None
-            ):  # the locks leave little room: still respects exposure
-                chosen = attempt(0)
+            # Your `min unique` is a rule, not a default: it is never relaxed. Without it the difference goes
+            # to 2 for a GPP build, and to nothing when the locks leave little room: still respects exposure.
+            if chosen is None and rules.min_unique is None:
+                looser = (
+                    (0,) if job.kind == "cash" else (gpp_fill.LOOSE_DIFFERENCE, *((0,) if job.fixed else ()))
+                )
+                chosen = next((s for m in looser if (s := attempt(m, ordered=ordered)) is not None), None)
                 relaxed = chosen is not None
             if chosen is None:
                 _give_up(job, replaced, notes)
@@ -498,12 +578,33 @@ def iterate_builds(
             new = _entry_for(job, chosen, replaced, relaxed)
             final = [e for e in final if e is not replaced] + [new]
             replaced = None
-    notes.extend(_exposure_notes(rules, final, by_name))
+    notes.extend(_exposure_notes(rules, final))
+    gpp_uses = Counter(p.name for e in final if e.kind == "gpp" for p in e.players)
+    if any(j.kind == "gpp" for j in work):
+        opened = sum(1 for e in final if e.kind == "gpp" and e.origin != KEPT)
+        kept_uses = Counter(p.name for e in final if e.kind == "gpp" and e.origin == KEPT for p in e.players)
+        reach = {n: kept_uses[n] + opened for n in rules.floors}
+        notes.extend(
+            gpp_fill.floor_notes(
+                rules,
+                gpp_uses,
+                limits.total,
+                playable=lambda n: playable(n) is not None,
+                reach=reach.__getitem__,
+            )
+        )
+    if gpp_uses and not freeze and only != "cash":
+        report.spread = gpp_fill.spread_line(
+            [e.players for e in final if e.kind == "gpp"],
+            [p.name for p in pools["gpp"] if p.name in tags],
+            wanted=limits.total,
+        )
     for e in final:
         e.adjusted = tuple(
             text for p in e.players if (text := my_frame.tag(p.name, rules.adjust, rules.ownership))
         )
-    timed("choose", t)
+    # what the choosing spent searching and simulating again is already in those phases
+    timed("choose", min(time.monotonic(), t + sum(report.phases.values()) - spent))
 
     # --- rescore everything together, order, number, explain ------------------------------------------------
     t = time.monotonic()
@@ -738,7 +839,10 @@ def _fix_jobs(jobs: list[Job], always: dict[str, list[SwapPlayer]], cap: int, no
             if p.name in {x.name for x in fixed}:
                 continue
             trial = [*fixed, p]
-            if shapes_mod.seat(trial) is not None and sum(x.salary for x in trial) <= cap:
+            fits = shapes_mod.seat(trial) is not None and sum(x.salary for x in trial) <= cap
+            if job.kind == "gpp" and any(conflicts(p, [o for o in trial if o is not p]) for p in trial):
+                fits = False  # two RBs in one game, or a DST against his QB
+            if fits:
                 fixed.append(p)
             else:
                 unfit.add(p.name)
@@ -752,42 +856,10 @@ def _fix_jobs(jobs: list[Job], always: dict[str, list[SwapPlayer]], cap: int, no
         )
 
 
-def _pool_with(
-    pool: list[SwapPlayer], fixed: Sequence[SwapPlayer], never: frozenset[str]
-) -> list[SwapPlayer]:
-    """The candidates of one search: the pool minus the Never list, plus the fixed players (locks beat the
-    pool and the Never list)."""
-    keep = {p.name for p in fixed}
-    out = [p for p in pool if p.name not in never or p.name in keep]
-    have = {p.name for p in out}
-    return out + [p for p in fixed if p.name not in have]
-
-
-def most_from_one_game(players: Sequence[SwapPlayer]) -> int:
-    """The most players of a lineup that share a game (a player with no game on file counts for none)."""
-    return max(Counter(p.game for p in players if p.game).values(), default=0)
-
-
-def _leaf(rules: st.Rules, tags: dict[str, str], kind: str) -> Callable[[Sequence[SwapPlayer]], bool] | None:
-    """The whole-lineup test a finished candidate must pass: the stack rules, and (GPP) never nine players the
-    pool marks Cash only."""
-    tests: list[Callable[[Sequence[SwapPlayer]], bool]] = []
-    if rules.stacks:
-        tests.append(rules.stacks.ok)
-    if rules.max_per_game is not None:
-        tests.append(lambda players: most_from_one_game(players) <= rules.max_per_game)
-    if kind == "gpp":
-        tests.append(ls.not_all_cash(tags))
-    if not tests:
-        return None
-    return described(
-        lambda players: all(test(players) for test in tests),
-        LeafRules(
-            need_one_of=frozenset(n for n, t in tags.items() if t in ls.GPP_MARKS) if kind == "gpp" else None,
-            max_per_game=rules.max_per_game,
-            stacks=rules.stacks or None,
-        ),
-    )
+# The candidates of one search and the whole-lineup test of the rules box: the fresh run's own.
+_pool_with = ls.pool_with
+_leaf = ls.whole_lineup_test
+most_from_one_game = ls.most_from_one_game
 
 
 # ---------------------------------------------------------------------------------------------
@@ -893,7 +965,7 @@ def _give_up(job: Job, replaced: Entry | None, notes: list[str]) -> None:
     )
 
 
-def _exposure_notes(rules: st.Rules, final: list[Entry], by_name: dict[str, SwapPlayer]) -> list[str]:
+def _exposure_notes(rules: st.Rules, final: list[Entry]) -> list[str]:
     out = []
     uses = Counter(p.name for e in final if e.kind == "gpp" for p in e.players)
     for name, cap in sorted(rules.caps.items()):
@@ -901,9 +973,6 @@ def _exposure_notes(rules: st.Rules, final: list[Entry], by_name: dict[str, Swap
             out.append(
                 f"{name} is in {uses[name]} GPP builds, over the {cap} you asked for (a lock or a Keep)."
             )
-    for name, floor in sorted(rules.floors.items()):
-        if uses[name] < floor and name in by_name:
-            out.append(f"{name} is in {uses[name]} GPP builds; you asked for {floor} and no more fit.")
     return out
 
 
