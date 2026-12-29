@@ -166,6 +166,20 @@ def test_a_week_with_no_slate_of_its_own_reports_none(tmp_path):
         assert slate_close.close_lines(cfg, csv, 2026, week) == []
     (line,) = slate_close.close_lines(cfg, csv, 2026, 12)
     assert "3 entries" in line and "$13.00 in fees" in line  # 2023's Thanksgiving is not in it
+    assert "not booked yet: this slate was never closed" in line
+
+
+def test_the_summary_of_a_slate_that_was_closed_sends_sam_nowhere(tmp_path):
+    from datetime import UTC, datetime
+
+    from dfs import closed_week, slate
+
+    csv = tmp_path / "history.csv"
+    csv.write_text(HEADER + "\n" + "\n".join(ROWS) + "\n")
+    with slate.active("thu"):
+        closed_week.record(2026, 12, now=datetime(2026, 11, 30, tzinfo=UTC))
+    (line,) = slate_close.close_lines(_thu_week_12(), csv, 2026, 12)
+    assert "booked on its own sheet by its own close" in line and "--slate" not in line
 
 
 def test_only_the_slates_own_week_has_its_standings_kept_apart(tmp_path, monkeypatch):

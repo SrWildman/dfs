@@ -5,20 +5,25 @@ the run log keeps only ok or not. So these two commands (`KEPT`) also write ever
 `data/logs/<UTC time>-week-new.log` (a secondary slate's under its own folder), and an error that would end
 the command with a traceback is written there whole.
 
-Local only (`data/` is gitignored). Colour codes are dropped, and anything that looks like a key or a token is
-blanked before it is written (`redact`). Never fails the command: without the file it just runs as before.
+Local only (`data/` is gitignored). Colour codes are dropped, and keys and tokens are blanked before anything
+is written: the ones config.toml, the environment and the Google key file hold, even where a line break or a
+table border falls inside one (`known_secrets`), and anything else that looks like one (`redact`). Never fails
+the command: without the file it just runs as before.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import sys
 import traceback
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
+from urllib.parse import quote
 
 KEPT = ("dfs week new", "dfs week close")
 
@@ -40,7 +45,49 @@ _SECRETS = (
 )
 
 
-def redact(text: str) -> str:
+# What a terminal puts inside a long word it had to break: spaces, line ends and table borders.
+_BREAK = r"[\s│┃║|]*"
+_BREAKS = re.compile(r"[\s│┃║|]")
+
+
+def known_secrets() -> list[str]:
+    """The key values this Mac holds, longest first, without the white space inside them. Never raises."""
+    from dfs.config import load_base_config
+    from dfs.paths import credentials_path
+
+    found = [os.environ.get("ODDS_API_KEY")]
+    try:
+        cfg = load_base_config()
+        found.append(cfg.odds_api.key)
+        creds = json.loads(credentials_path(cfg.google_sheets.credentials_file).read_text())
+        found += [creds.get("private_key"), creds.get("private_key_id")]
+    except Exception:  # noqa: BLE001 - no config, no key file: nothing more to hide
+        pass
+    out = {_BREAKS.sub("", form) for v in found if v for form in (str(v), quote(str(v), safe=""))}
+    return sorted((v for v in out if len(v) >= 6), key=len, reverse=True)
+
+
+def _pattern(secret: str) -> re.Pattern[str]:
+    return re.compile(_BREAK.join(re.escape(c) for c in secret))
+
+
+def _held_from(text: str, secrets: Sequence[str]) -> int:
+    """Where to stop writing `text`: the start of the line on which one of `secrets` may have begun without
+    being finished yet, else its end."""
+    at = [i for i, c in enumerate(text) if not _BREAKS.match(c)]
+    packed = "".join(text[i] for i in at)
+    held = len(text)
+    for secret in secrets:
+        for size in range(min(len(secret) - 1, len(packed)), 0, -1):
+            if packed.endswith(secret[:size]):
+                held = min(held, text.rfind("\n", 0, at[-size]) + 1)
+                break
+    return held
+
+
+def redact(text: str, secrets: Sequence[str] = ()) -> str:
+    for secret in secrets:  # first: the patterns below would blank the first half of a broken one
+        text = _pattern(secret).sub("[hidden]", text)
     for pattern, blank in _SECRETS:
         text = pattern.sub(blank, text)
     return text
@@ -53,10 +100,11 @@ def folder() -> Path:
 
 
 class _Tee:
-    """A terminal stream whose text also goes to the log, a whole line at a time (so a key is never split)."""
+    """A terminal stream whose text also goes to the log, a whole line at a time; a line on which a key may
+    have begun waits for the next one, so a key is never written in halves."""
 
-    def __init__(self, stream: TextIO, log: TextIO):
-        self._stream, self._log, self._line = stream, log, ""
+    def __init__(self, stream: TextIO, log: TextIO, secrets: Sequence[str] = ()):
+        self._stream, self._log, self._secrets, self._line = stream, log, secrets, ""
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._stream, name)
@@ -64,8 +112,12 @@ class _Tee:
     def write(self, text: str) -> int:
         n = self._stream.write(text)
         self._line += text
-        done, newline, self._line = self._line.rpartition("\n")
-        self._keep(done + newline)
+        if "\n" in text:
+            done, newline, rest = self._line.rpartition("\n")
+            lines = _ANSI.sub("", done + newline)
+            held = _held_from(lines, self._secrets)
+            self._keep(lines[:held])
+            self._line = lines[held:] + rest
         return n
 
     def writelines(self, lines) -> None:  # noqa: ANN001
@@ -75,7 +127,7 @@ class _Tee:
     def _keep(self, text: str) -> None:
         if text:
             try:
-                self._log.write(redact(_ANSI.sub("", text)))
+                self._log.write(redact(_ANSI.sub("", text), self._secrets))
                 self._log.flush()
             except (OSError, ValueError):
                 pass
@@ -103,7 +155,8 @@ def kept(command: str | None, now: datetime | None = None) -> Iterator[Path | No
         yield None
         return
     out, err = sys.stdout, sys.stderr
-    tees = (_Tee(out, log), _Tee(err, log))
+    secrets = known_secrets()
+    tees = (_Tee(out, log, secrets), _Tee(err, log, secrets))
     with log:
         log.write(f"{command}  (started {at:%Y-%m-%d %H:%M:%S} UTC)\n\n")
         sys.stdout, sys.stderr = tees  # type: ignore[assignment]
@@ -115,7 +168,7 @@ def kept(command: str | None, now: datetime | None = None) -> Iterator[Path | No
         except BaseException as e:
             code = getattr(e, "exit_code", None)
             if code is None:  # not a clean stop: the traceback, which the terminal shows only once
-                _finish(tees, log, redact(traceback.format_exc()))
+                _finish(tees, log, redact(traceback.format_exc(), secrets))
             else:
                 _finish(tees, log, f"exit code {code}")
             raise

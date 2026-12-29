@@ -396,7 +396,7 @@ def test_a_view_that_fails_to_reset_is_caught_by_the_read_back(quiet_writers, mo
 def test_week_new_verifies_before_config_toml_changes_and_before_the_sync():
     source = inspect.getsource(cli.week_new)
     verify = source.index("_verify_new_sheet_or_exit(")
-    assert source.index("_reset_new_sheet(cfg, new_client)") < verify
+    assert source.index("_reset_new_sheet(cfg, new_client, old_title)") < verify
     assert verify < source.index("rewrite_sheet_id(") < source.index("store.clear_current()")
     assert verify < source.index("run_sync(")
     # the bankroll carry reads the closed week's Ending before anything is cleared

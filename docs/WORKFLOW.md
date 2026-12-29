@@ -626,7 +626,8 @@ sheet and its Close view on its page. The main `dfs week close` leaves those ent
 is booked once, in one ledger; a Showdown played on a secondary slate's day, Thanksgiving night's included, goes to that
 slate's ledger) and first re-reads
 Thanksgiving's Ending into Week 12's Starting Bankroll and its Season and Results rows into Week 12's tabs.
-`--slate thu` is refused when the week being closed is not that slate's week, or that week's main slate is closed.
+`--slate thu` is refused when the week being closed is not that slate's week, or that week's main slate is closed:
+close the slate first. The main close warns at its start when it was not, and carries on.
 `--research` writes its own report, `docs/research/weekly/<season>-wk12-thu-close.md` (`dfs research close-report
 --slate thu` reruns it): the weekly scorecards only, since the monthly studies refit main's models.
 

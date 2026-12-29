@@ -333,6 +333,39 @@ def test_a_slate_whose_week_is_closed_is_not_closed_again(close_thu, capsys):
     assert "Week 12 is closed" in " ".join(capsys.readouterr().out.split())
 
 
+def test_the_main_close_warns_first_about_a_slate_never_closed(close_thu, config, capsys):
+    cfg = config(thu="THU")
+    said = lambda: " ".join(capsys.readouterr().out.split())  # noqa: E731
+    cli._warn_open_slates(cfg, 12)
+    text = said()
+    assert "slate of Week 12 was never closed, and must be closed first" in text
+    assert "Run `dfs week close --slate thu` before Week 12's main close" in text and "carries on" in text
+    cli._warn_open_slates(cfg, 14)  # not that slate's week
+    legacy_close(12, "thu")
+    cli._warn_open_slates(cfg, 12)  # closed already
+    assert said() == ""
+
+
+def test_after_the_main_close_the_way_to_close_the_slate_is_one_that_works(close_thu, config, capsys):
+    """The refusal, the warning on a rerun and the close's own summary say the same thing, and it works."""
+    from dfs import slate_close
+
+    record = closed_week.record(SEASON, 12, sheet_id="LIVE", title="Week 12", now=AFTER_SUNDAY)
+    how = " ".join(slate_close.how_to_close("thu", SEASON, 12).split())
+    assert "is refused" in how and str(record) in how
+    with pytest.raises(typer.Exit):
+        close_thu(week=12)
+    refusal = capsys.readouterr().out
+    assert "delete" in refusal and "".join(str(record).split()) in "".join(refusal.split())
+    record.unlink()
+    close_thu(week=12)  # what the line said to do
+
+
+def test_the_warning_never_stops_the_close(capsys):
+    cli._warn_open_slates(SimpleNamespace(slates={"thu": object()}), 12)
+    assert "not checked" in capsys.readouterr().out
+
+
 def test_the_slate_of_this_week_closes_and_can_be_closed_again(close_thu):
     close_thu(now=12, main_title="Week 11")  # the Friday, before Week 12's main sheet exists
     close_thu(now=13, main_title="Week 12")  # the Tuesday after
