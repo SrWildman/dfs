@@ -1,5 +1,6 @@
 """The contest step of the close: files kept, standings moved, ownership logged, Cash Line and tab written."""
 
+import contextlib
 import shutil
 from pathlib import Path
 
@@ -21,6 +22,9 @@ class _Client:
 
     def read_range_unformatted(self, tab, a1):
         return self.results_rows
+
+    def batched(self):
+        return contextlib.nullcontext()
 
     def __getattr__(self, name):
         def record(*args, **kwargs):
