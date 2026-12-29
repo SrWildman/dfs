@@ -484,6 +484,10 @@ Something was typed on Bankroll after the week closed (a boost, a promo credit, 
 Bankroll once. Fix: `dfs week close --money-only` (seconds). A number you typed on Season yourself is kept and printed, never
 overwritten: if it is the wrong one, clear that cell and run it again.
 
+**A close or `--money-only` stops with "Bankroll!H12 holds '#VALUE!', not a number".**
+One of the Bankroll tab's totals (or a bet's cell) is an error, so nothing was written to Season: it would have gone in as 0.
+Fix the cell it names and run the same command again.
+
 **`dfs doctor` says `Cash Results` says TRUE on a week with no Cash Line.**
 An older formula compared the score with an empty cell. Fix: `dfs setup results-layout --write` (with `--sheet-id` for the
 template); it changes only the formula cells, and a cell you cleared by hand stays empty.

@@ -1,6 +1,8 @@
 from datetime import datetime
 from decimal import Decimal
 
+import pytest
+
 from dfs.config import SeasonConfig
 from dfs.models import ContestEntry
 from dfs.season import (
@@ -11,6 +13,7 @@ from dfs.season import (
     write_season_cash_gpp,
 )
 from dfs.sheet_bankroll_view import WeeklyBettingStats
+from dfs.sheets import SheetsError
 
 _SEASON = 2026
 _WEEK1_DATE = datetime(2026, 9, 13, 13, 0)
@@ -68,8 +71,10 @@ def test_read_ledger_week_totals_uses_the_sheets_own_summary_cells():
     assert sorted(client.reads) == ["D11", "D12", "D13", "H11", "H12", "H13"]  # row 11: the Other Sports line
 
 
-def test_read_ledger_week_totals_treats_blank_or_text_as_zero():
-    client = LedgerClient({"D12": "n/a", "H12": None})
+def test_read_ledger_week_totals_treats_a_blank_as_zero_and_stops_on_text():
+    with pytest.raises(SheetsError, match="Bankroll!D12 holds 'n/a'"):
+        read_ledger_week_totals(LedgerClient({"D12": "n/a"}), "Bankroll", 1)
+    client = LedgerClient({"D12": "", "H12": None})
     got = read_ledger_week_totals(client, "Bankroll", 1)
     assert (got.cash_net, got.cash_risked, got.gpp_net, got.gpp_risked) == (0.0, 0.0, 0.0, 0.0)
 

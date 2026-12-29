@@ -11,7 +11,17 @@ import pytest
 from test_week_board import inputs
 from test_week_plays import page_text, slate_rows
 
-from dfs import commands_doc, runlog, slate, week_page, week_playbook, week_shell, week_writes
+from dfs import (
+    commands_doc,
+    runlog,
+    slate,
+    week_board,
+    week_page,
+    week_playbook,
+    week_shell,
+    week_tools,
+    week_writes,
+)
 
 ET = ZoneInfo("America/New_York")
 SIX_PM = {"2026-11-08T18:00:00Z"}  # the fixture's kickoff reads as Eastern wall-clock time
@@ -251,3 +261,39 @@ def test_each_count_links_to_a_card_on_the_page(tmp_path):
     line = re.search(r'<section class="ready.*?</section>', page, re.S).group(0)
     links = re.findall(r'href="#([^"]+)"', line)
     assert "chalk-off" in links and all(f'id="{sid}"' in page for sid in links)
+
+
+def _logged(*args):
+    import typer
+
+    from dfs.cli import app
+
+    return runlog.command_from_args(typer.main.get_command(app), list(args))
+
+
+def test_a_money_only_run_is_never_a_close(tmp_path):
+    """`dfs week close --money-only` is logged like any run, but closes nothing: every place on the page that
+    asks whether the week was closed, or when the close last ran, passes it over."""
+    money, close = _logged("week", "close", "--money-only"), _logged("week", "close", "--research")
+    assert money == "dfs week close --money-only"
+    now = at(10, 14)
+    start = at(4, 0)
+
+    def answers(*runs):
+        inp = week(tmp_path, now, *runs)
+        tools = {t.command: t.last for t in week_tools.build(inp.runs)}
+        return (
+            week_playbook._close_items(inp, "Week 9")[0].done,
+            week_board.week_closed(inp),
+            week_board.last_ran(inp, "Close", None, start)[0],
+            week_shell._with_run(week_shell.Fact("x", "y"), inp, week_shell.CLOSE_WEEK).ran,
+            tools["dfs week close"],
+        )
+
+    assert answers(ran(at(10, 13), money)) == answers() == (False, None, None, "", None)
+    real = ran(at(10, 12), close)
+    done, closed, last, text, tool = answers(real, ran(at(10, 13), money))
+    assert done and closed == last == real.time and tool == real and "12:00 pm" in text
+    failed = answers(ran(at(10, 13), money, ok=False))
+    assert failed == (False, None, None, "", None)
+    assert runlog.last_run([ran(at(10, 13), money)], money) is not None  # asked for by name, it is there

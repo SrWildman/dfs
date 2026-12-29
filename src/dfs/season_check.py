@@ -48,11 +48,21 @@ class Check:
         """What a refresh would fix (everything but his own Season edits)."""
         return [d for d in self.differences if not d.yours]
 
+    @property
+    def no_ending(self) -> bool:
+        return season_edits.number_of(self.ending) is None
+
     def lines(self) -> list[str]:
-        """What to print: one line when they agree, else what differs and what fixes it."""
-        if not self.differences:
-            return [f"Season and Bankroll agree on Week {self.label} (ending {_money(self.ending)})."]
+        """What to print: one line when they agree, else what differs and what fixes it. Never "agree" when
+        the Bankroll tab has no Ending to compare."""
         out = []
+        if self.no_ending:
+            out.append(
+                f"Week {self.label}'s Bankroll has a blank Ending Bankroll, so Season's cannot be checked: "
+                f"fix that cell, then run `{REFRESH_COMMAND}`."
+            )
+        elif not self.differences:
+            return [f"Season and Bankroll agree on Week {self.label} (ending {_money(self.ending)})."]
         if self.stale:
             what = "; ".join(d.text() for d in self.stale)
             out.append(
@@ -72,18 +82,25 @@ class Check:
 
 def _money(value: object) -> str:
     number = season_edits.number_of(value)
-    return "blank" if number is None else f"{number:.2f}"
+    if number is None:
+        return "blank" if season_edits.is_blank(value) else repr(str(value))
+    return f"{number:.2f}"
 
 
-def was_closed(row: list, season: int, week: int) -> bool:
-    """A week that has been closed: its Season row has an Ending Bankroll (only a close writes one) or its
-    close record is saved. An open week's row is still being filled, so it is neither compared nor written."""
-    from dfs import week_inputs
+def _same_money(season: object, bankroll: object) -> bool:
+    """The same number, a blank counting as 0. A Season cell holding an error or words never is."""
+    number = season_edits.number_of(season)
+    if number is None and not season_edits.is_blank(season):
+        return False
+    return season_edits.same(number or 0.0, season_edits.number_of(bankroll) or 0.0)
 
+
+def was_closed(row: list) -> bool:
+    """A week that has been closed: its Season row has an Ending Bankroll (only a close writes one). An open
+    week's row is still being filled, so it is neither compared nor written. The saved `close` input says
+    nothing here: `dfs week review` writes it for an open week too."""
     index = column_index(season_tab.ENDING_BANKROLL_COLUMN)
-    if index < len(row) and season_edits.number_of(row[index]) is not None:
-        return True
-    return week_inputs.load_input("close", season, week) is not None
+    return index < len(row) and season_edits.number_of(row[index]) is not None
 
 
 def differences(
@@ -96,11 +113,7 @@ def differences(
     current = {c: (row[column_index(c)] if column_index(c) < len(row) else "") for c in new}
     _, kept = season_edits.decide("", current, new, written)
     mine = {k.column for k in kept}
-    return [
-        Difference(c, current[c], v, c in mine)
-        for c, v in new.items()
-        if not season_edits.same(season_edits.number_of(current[c]) or 0.0, season_edits.number_of(v) or 0.0)
-    ]
+    return [Difference(c, current[c], v, c in mine) for c, v in new.items() if not _same_money(current[c], v)]
 
 
 def check(
@@ -116,7 +129,7 @@ def check(
     """Week `week`'s Season row against its Bankroll tab; None when the row is missing or the week was never
     closed. Reads only."""
     row = season_tab.read_season_row(season_client, season_cfg, week, key)
-    if not row or not was_closed(row, season, week):
+    if not row or not was_closed(row):
         return None
     close = season_tab.read_week_close(bankroll_client, bankroll_cfg, week, key)
     label = season_label(week, key)

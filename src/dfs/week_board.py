@@ -663,7 +663,10 @@ def day_label(now: datetime, at: datetime | None) -> str:
 
 
 def week_closed(inp: WeekInputs) -> datetime | None:
-    """When `dfs week close` last succeeded after this week's last kickoff (from the run log)."""
+    """When `dfs week close` last succeeded after this week's last kickoff (from the run log; a
+    `--money-only` run is not a close)."""
+    from dfs import runlog
+
     starts = [kickoff.parse_kickoff(r.get("GameStart")) for r in inp.edge or []]
     starts = [s for s in starts if s is not None]
     last = max(starts) if starts else None
@@ -671,7 +674,7 @@ def week_closed(inp: WeekInputs) -> datetime | None:
         nfl_calendar.week_start_date(inp.week, inp.season), datetime.min.time()
     ).astimezone()
     after = last or begin
-    closes = [r.time for r in inp.runs if r.ok and r.command.startswith("dfs week close") and r.time > after]
+    closes = [r.time for r in inp.runs if r.ok and runlog.is_run_of(r, "dfs week close") and r.time > after]
     return max(closes) if closes else None
 
 
