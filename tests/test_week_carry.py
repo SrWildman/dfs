@@ -296,7 +296,7 @@ def test_week_new_runs_the_preflight_before_it_writes_anything():
     preflight sits before the confirmation and every write."""
     source = inspect.getsource(cli.week_new)
     check = source.index("_carry_preflight_or_exit(")
-    for first_write in ("typer.confirm(", "set_title(", "rewrite_sheet_id(", "update_range("):
+    for first_write in ("_confirm_or_exit(", "set_title(", "rewrite_sheet_id(", "update_range("):
         assert check < source.index(first_write), first_write
 
 
