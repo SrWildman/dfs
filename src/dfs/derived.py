@@ -954,13 +954,23 @@ def rebase_chalk(frame: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def calpts_pool(frame: pd.DataFrame) -> pd.Series:
+    """The reference group for anything measured on `CalPts`: the rosterable pool by `ProjPts`, without the
+    players who are not playing (`calibration.not_playing`). Their CalPts is 0 whatever they cost, so one
+    expensive OUT player would drag the position's price line and percentiles for everyone else."""
+    from dfs.calibration import not_playing
+
+    pool = _rosterable_pool_mask(pd.to_numeric(frame["ProjPts"], errors="coerce"), frame["Position"])
+    return pool & ~not_playing(frame)
+
+
 def rebase_val_adj(frame: pd.DataFrame) -> pd.DataFrame:
-    """`ValAdj` and `vs Price` on `CalPts` (V1, research/registry.toml: it ranks who beats his price better
-    than the same blend on TFFB's `ProjPts`, 11 of 11 weeks). The same blend, scale and reference pool (the
-    rosterable pool by `ProjPts`); a player with no `CalPts` falls back to his `ProjPts`, so nobody goes
-    blank. A frame with no usable `CalPts` comes back unchanged. Re-sorted by the new ValAdj (EdgeRaw's sort).
-    For the shown numbers only: the CalPts residual step reads the base frame's ValAdj, the one it was fitted
-    on."""
+    """`ValAdj` and `vs Price` on `CalPts` (V1, research/registry.toml: it ranks who beats his price
+    better than the same blend on TFFB's `ProjPts`, 11 of 11 weeks). The same blend and scale, against the
+    rosterable pool by `ProjPts` minus who is not playing (`calpts_pool`; he still gets a score); a player
+    with no `CalPts` falls back to his `ProjPts`, so nobody goes blank. A frame with no usable `CalPts`
+    comes back unchanged. Re-sorted by the new ValAdj (EdgeRaw's sort). For the shown numbers only: the
+    CalPts residual step reads the base frame's ValAdj, the one it was fitted on."""
     if frame.empty or "CalPts" not in frame.columns:
         return frame
     cal = pd.to_numeric(frame["CalPts"], errors="coerce")
@@ -970,7 +980,7 @@ def rebase_val_adj(frame: pd.DataFrame) -> pd.DataFrame:
     proj = pd.to_numeric(out["ProjPts"], errors="coerce")
     salary = pd.to_numeric(out["Salary"], errors="coerce")
     points = cal.fillna(proj)
-    pool = _rosterable_pool_mask(proj, out["Position"])
+    pool = calpts_pool(out)
     out["ValAdj"] = val_adj(points, salary, out["Position"], pool)
     out[VS_PRICE] = vs_price(points, salary, out["Position"], pool)
     ordered = out.sort_values("ValAdj", ascending=False, na_position="last", kind="stable")

@@ -90,8 +90,9 @@ def week_measures(rows: pd.DataFrame) -> pd.DataFrame:
     pos = out["Position"]
     pool = derived._rosterable_pool_mask(proj, pos)
     out[OLD] = derived.val_adj(proj, salary, pos, pool)
-    out[NEW] = derived.val_adj(cal.fillna(proj), salary, pos, pool)
-    out["VsPrice"] = derived.vs_price(cal.fillna(proj), salary, pos, pool)
+    playing = derived.calpts_pool(out)
+    out[NEW] = derived.val_adj(cal.fillna(proj), salary, pos, playing)
+    out["VsPrice"] = derived.vs_price(cal.fillna(proj), salary, pos, playing)
     out["ProjResid"] = derived.vs_price(proj, salary, pos, pool)
     out["CalPerK"] = cal / (salary / 1000)
     out["Val"] = proj / (salary / 1000)

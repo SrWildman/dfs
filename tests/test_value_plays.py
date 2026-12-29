@@ -215,3 +215,20 @@ def test_close_lines_carries_the_valadj_line_while_the_switch_is_on(monkeypatch)
     assert line.key == "valadj_calpts" and line.mean == pytest.approx(0.1)
     monkeypatch.setattr(edge_finder, "val_adj_on_calpts", lambda: False)
     assert model_use.close_lines(2026, 12) == []
+
+
+# --- who is not playing is no part of the price line --------------------------------------------------------
+
+
+@pytest.mark.parametrize("measure", ["rebased", "study"])
+def test_a_healthy_players_value_does_not_depend_on_an_out_players_calpts(measure):
+    def scores(out_calpts: float) -> pd.DataFrame:
+        frame = slate(cal_shift={3: 1.5, 7: -1.0}).assign(AggPts=10.0, Avail="")
+        frame.loc[10, ["Avail", "CalPts"]] = ["OUT", out_calpts]  # the second most expensive back
+        if measure == "study":
+            return vp.week_measures(frame).set_index("Id")[[vp.NEW, "VsPrice"]]
+        return derived.rebase_val_adj(frame).set_index("Id")[["ValAdj", derived.VS_PRICE]].sort_index()
+
+    zero, stale = scores(0.0), scores(18.0)
+    pd.testing.assert_frame_equal(zero.drop("id10"), stale.drop("id10"))
+    assert zero.loc["id10"].notna().all()  # he is still scored, against the players who play

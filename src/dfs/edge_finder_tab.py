@@ -415,7 +415,7 @@ def typical_best_hit3x(season: int, before_week: int) -> dict[str, tuple[float, 
         for position in POSITIONS:
             part = pool[pool["Position"] == position]
             calpts = pd.to_numeric(part["CalPts"], errors="coerce")
-            part = part[calpts >= calpts.median()]
+            part = part[calpts >= calpts[calpts != 0].median()]  # 0 = not playing: no part of the median
             top = pd.to_numeric(part["Hit3x%"], errors="coerce").max()
             if pd.notna(top):
                 best[position].append(float(top))
