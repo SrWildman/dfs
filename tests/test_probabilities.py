@@ -105,3 +105,11 @@ def test_slate_rows_carry_each_teams_own_side_of_the_vegas_context():
 def test_slate_rows_for_a_week_with_no_games_is_empty():
     frame = pd.DataFrame({"Position": ["WR"], "Team": ["DAL"], "GsisId": ["00-1"]})
     assert pr.slate_rows(frame, _games(), season=2026, week=9).empty
+
+
+def test_a_player_who_is_not_playing_has_no_odds_and_the_others_keep_theirs():
+    frame = _frame([("RB", 9000, 0.0), ("RB", 6000, 14.0)])
+    alone = pr.outcome_columns(frame)
+    out = pr.outcome_columns(frame.assign(Avail=["OUT", "Q"]))
+    assert out.loc[0, pr.PROB_COLUMNS].isna().all()
+    assert out.loc[1].equals(alone.loc[1])

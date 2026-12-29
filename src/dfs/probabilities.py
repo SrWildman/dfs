@@ -32,6 +32,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from dfs.calibration import not_playing
 from dfs.model import data as model_data
 from dfs.model import distribution
 from dfs.model.artifacts import Artifacts
@@ -56,14 +57,16 @@ def _pct(p: np.ndarray) -> np.ndarray:
 def outcome_columns(frame: pd.DataFrame) -> pd.DataFrame:
     """`Hit3x%`, `Boom%`, `Bust%`, `Floor`, `CeilM` and `LowConf`, index-aligned with `frame`
     (`Position`, `Salary`, `CalPts`). Blank (NaN) where `CalPts` or `Salary` is missing, a position is not
-    one the engine knows, or the QB rule applies."""
+    one the engine knows, the QB rule applies, or he is not playing (`calibration.not_playing`): a Bust% of
+    100 for an OUT player would move the position's top-quartile cut (the Board, the page) for the others."""
     out = pd.DataFrame(np.nan, index=frame.index, columns=PROB_COLUMNS)
     out["LowConf"] = False
     calpts = pd.to_numeric(frame["CalPts"], errors="coerce").to_numpy(dtype=float)
     salary = pd.to_numeric(frame["Salary"], errors="coerce").to_numpy(dtype=float)
     position = frame["Position"].to_numpy()
+    playing = ~not_playing(frame).to_numpy()
     for pos in MODEL_POSITIONS:
-        mask = (position == pos) & ~np.isnan(calpts) & ~np.isnan(salary) & (salary > 0)
+        mask = playing & (position == pos) & ~np.isnan(calpts) & ~np.isnan(salary) & (salary > 0)
         if pos == "QB":
             mask &= calpts >= PROB_QB_MIN_CALPTS
         if not mask.any():

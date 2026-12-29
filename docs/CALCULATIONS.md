@@ -83,8 +83,11 @@ ValAdj        = VAL_ADJ_PROJECTION_WEIGHT * PtsPct_pos
 frame computes the lines above on TFFB's `ProjPts`; once the Edge Finder
 has `CalPts`, `derived.rebase_val_adj` recomputes the same blend with
 `CalPts` in place of `ProjPts` (`derived.val_adj`), the same scale and the
-same pool (still the top N by `ProjPts`). A player with no `CalPts` uses
-his `ProjPts`. EdgeRaw is re-sorted by the new `ValAdj`. `[projection]
+same pool (still the top N by `ProjPts`), minus the players who are not
+playing (`derived.calpts_pool`, 2026-12-29): their `CalPts` is 0 whatever
+they cost, so an expensive OUT player would tilt the price line and the
+percentiles for everyone else. They are still scored against it. A player
+with no `CalPts` uses his `ProjPts`. EdgeRaw is re-sorted by the new `ValAdj`. `[projection]
 val_adj_on_calpts = false` keeps both on `ProjPts`. The CalPts residual
 step (off by default) still reads the base frame's ValAdj, the one it was
 fitted on.
@@ -1644,7 +1647,8 @@ median p 0.2987, `-ln(1 - 0.2987) = 0.3548`, `x 6 = 2.13`. Bonus `3 x P(rec yard
 The model package's outcome-ratio tables are applied to **`CalPts`**: `Hit3x%` = P(actual >= 3 x
 Salary/1000) (the 3x line behind the `Val >= 3` cash rule, as a probability), `Boom%` = P(>= 4x) (GPP upside),
 `Bust%` = P(< 2x) (cash risk), `Floor` = 20th percentile, `CeilM` = 85th percentile (the model's ceiling, beside
-TFFB's `Ceil`). Probabilities are stored 0-100. A player with no `CalPts` or no salary is blank, never 0.
+TFFB's `Ceil`). Probabilities are stored 0-100. A player with no `CalPts` or no salary is blank, never 0. So is one who
+is not playing (`calibration.not_playing`): a `Bust%` of 100 would raise the position's top-quartile cut for the others.
 
 **Review notes (planning, 2026-10-07).** The engine passes coverage everywhere and reliability everywhere except the
 lowest projection decile for QB and DST (realized beats predicted by about 6 points):
