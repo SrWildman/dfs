@@ -46,3 +46,25 @@ testable = "now"
 status = "read"             # open | read | dropped
 verdict = "Cleared, read 2026-12-08: +0.037 rank corr by week (SE 0.009, 4.1 SE), ahead in 11 of 11 weeks; top 3 -0.08 pts (SE 0.46) and top 2 +0.04 (SE 0.70), a wash. vs Price +0.228 (old ValAdj +0.147). Weak spot: WR top 3 by the new ValAdj -0.83 vs +2.06 (n 33). Ships on with [projection] val_adj_on_calpts and the close report's line; Sam merges."
 report = "docs/research/value/V1_VALUE_PLAYS.md"
+
+[[experiment]]
+id = "ST1"
+question = "When TFFB has cut a player well below the other sources, does leaving the lagging sources out of the blend make CalPts better?"
+hypothesis = "TFFB moves on news first. The others keep a value from before it, and the cell bias adds points on top, so CalPts is too high on those players (Gibbs, Dec 13: TFFB 3.6, CalPts 18.8)."
+metric = """Mean absolute error against DK points, a listed player who did not play (Status dnp) counted as 0 points; unmatched rows left out and counted.
+THE RULE at a threshold t. Others = Sleeper, FantasyPros, ESPN and Props, whichever have a value for him, as synced, 2 or more needed. It fires when TFFB is below t x the others' median and that median is 6 or more; never for a DST; never for a player OUT or IR (the bug fix below already makes him 0). When it fires, a source is lagging if TFFB is below t x that source; AggPts and CalPts are then the blend without the lagging sources, at the usual weights and with no cell bias. The fit itself (cell biases, weights) is not touched.
+CHOOSING t, walk-forward: for week k, the candidate rows are the rows of weeks before k that the rule fires on at 80%; t is the one of 40, 45, ... 80% with the lowest MAE over ALL those candidate rows (a row it does not fire on keeps its CalPts), the lowest t on a tie. With fewer than 10 candidate rows before k, or when no t beats leaving CalPts alone, the rule is off that week and that week has no affected rows.
+AFFECTED ROWS: the rows the rule fires on in week k at the t chosen for week k. Each week's CalPts is walk-forward (calibration.calpts_for_week). Pre-lock only: each player's sources and Avail come from snapshots taken before his own kickoff."""
+baseline = "CalPts with the plain bug fix in (0 when TFFB and AggPts are both 0, or the player is OUT or IR), so the rule gets no credit for what the bug fix does"
+bar = """ALL of these, or nothing ships but the bug fix:
+(1) by week (weeks with an affected row, each week one value: the baseline's MAE minus the rule's on that week's affected rows), the mean gain is above 0 by at least 2.5 SE;
+(2) at least 20 affected rows over at least 6 weeks;
+(3) pooled over the affected rows of the weeks the planning session did NOT look at (2-5, 14, 15), the rule's MAE is below the baseline's;
+(4) the close's projection scorecard (rosterable pool, scored, ProjPts above 0; TFFB's MAE minus CalPts' MAE, mean over weeks) is not lower with the rule than without it by more than 0.01 points a week, and is still Proven (above 0 by 3 SE).
+Reported beside it but not part of the bar: whether Avail (Q or D) sharpens it, the fixed-threshold sweep, the players who did play, which source moved first, and the reverse case (TFFB above 160% of the others), which is only ever flagged."""
+weeks = "2026 W2-W15 main slates (W10 and W16 have no projections; W1 has no earlier week for CalPts). NOT UNTOUCHED: the planning session already looked at W6-W13 at a 60% threshold (n 32, TFFB MAE 2.31, AggPts 3.87, CalPts 5.15), which is what suggested the rule; W2-W5, W14 and W15 were not in that look, though the example that started it (Gibbs, Vaki) is W14."
+variants_tried = 2          # the planning session's look at 60%, and this procedure: 2.5 SE
+registered = 2026-12-29
+testable = "now"
+status = "open"             # open | read | dropped
+report = "docs/research/stale_sources/ST1_STALE_SOURCES.md"
