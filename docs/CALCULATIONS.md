@@ -1359,6 +1359,11 @@ blend on 2026-10-08):
    is that row count. A player's weights are renormalised over the sources he actually has.
 4. `CalPts = sum(w * calibrated_source)`, rounded to 0.1. **Week 1 has no history, so `CalPts = AggPts`.** Players
    outside the rosterable pool get the same cell bias (same salary distribution).
+5. **`CalPts = 0` for a player who is not playing** (`calibration.not_playing`, 2026-12-29): `Avail` is OUT or IR, or
+   `ProjPts` and `AggPts` are both 0. The bias in step 2 is measured on players who played, so adding it to nothing made
+   points up (Week 13: Tuten 8.4, Strange 4.7, Gainwell 4.2, all OUT or on IR). A blank projection is not a 0 and stays
+   blank; and a player who is not OUT or IR keeps his blend while ESPN or the props have him above 0, because TFFB also
+   lists a player it has not projected yet at 0. The residual step below never moves such a player.
 
 **Training data and the no-lookahead rule.** The results loop's scored files, rosterable pool, `Status == scored`,
 weeks **strictly before** the week being predicted (`calibration.training_rows` is the one place that is enforced).
