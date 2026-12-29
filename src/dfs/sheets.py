@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 import gspread
+import requests
+from google.auth.exceptions import GoogleAuthError
 from gspread.utils import ValueInputOption, ValueRenderOption, a1_range_to_grid_range
 
 from dfs.config import GoogleSheetsConfig
@@ -32,6 +34,14 @@ class SheetsError(Exception):
 
 class SheetsTimeoutError(SheetsError):
     """Google did not answer a request within `perf.REQUEST_TIMEOUT`, several times in a row."""
+
+
+class ClosedWeekError(SheetsError):
+    """A write to a closed week's sheet, refused (`closed_week`)."""
+
+
+# Everything a Sheets call can raise once its retries are used up: ours, gspread's own, and the network's.
+SHEETS_FAILURES = (SheetsError, gspread.exceptions.APIError, requests.RequestException, GoogleAuthError)
 
 
 def column_letter(index: int) -> str:
@@ -175,6 +185,8 @@ class SheetsClient:
             self._http = getattr(client, "http_client", None)
             client.set_timeout(REQUEST_TIMEOUT)  # gspread's default is none: a dead connection waits forever
             self._sheet = client.open_by_key(self._cfg.sheet_id)
+            if isinstance(self._http, InstrumentedHTTPClient):
+                self._http.write_guard = self._refuse_closed_week
         except gspread.exceptions.APIError as e:
             raise SheetsError(
                 f"Google Sheets API rejected the request for sheet {self._cfg.sheet_id}: {e}\n"
@@ -185,6 +197,13 @@ class SheetsClient:
             raise SheetsError(f"Could not open sheet {self._cfg.sheet_id}: {e}") from e
 
         return self._sheet
+
+    def _refuse_closed_week(self) -> None:
+        """Before every request that is not a read: a closed week's sheet is read only (`closed_week`)."""
+        from dfs import closed_week
+
+        if self._sheet is not None:
+            closed_week.refuse_write(self._cfg.sheet_id, self._sheet.title)
 
     @staticmethod
     def _service_account_email(creds_path) -> str:

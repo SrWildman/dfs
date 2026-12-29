@@ -326,10 +326,23 @@ def clear_synced_tabs(
     upload already does, just run for all of them up front rather than
     one at a time on success.
     """
+    from dfs.derived import EDGE_SHEET_ORDER
+    from dfs.sources.edge import POOL_HEADER
+
     summary = []
     for name in source_names:
         tab = tab_mappings.get(name)
         if not tab:
+            continue
+        if name == "edge" and client.tab_exists(tab):
+            # EdgeRaw keeps its header row: formulas and `dfs doctor` find its columns by it, and a `week new`
+            # that stopped after this used to fail its own next run on the missing header (Dec 29). The rows
+            # go first and the header is written over itself, so it is never blank in between.
+            last = column_letter(client.column_count(tab) - 1)
+            client.clear_ranges(tab, [f"A2:{last}{client.row_count(tab)}"])
+            header = [POOL_HEADER, *EDGE_SHEET_ORDER]
+            client.update_range(tab, f"A1:{column_letter(len(header) - 1)}1", [header])
+            summary.append(f"{tab}: cleared under its header before first sync ({name})")
             continue
         client.write_tab(tab, [], clear_first=True)
         summary.append(f"{tab}: cleared before first sync ({name})")
@@ -367,6 +380,15 @@ WEEK_SPECIFIC: tuple[WeekRange, ...] = (
         "off the name, so a stale name shows last week's player with this week's numbers",
     ),
     WeekRange(
+        "lineups-scoreboard",
+        "Lineups",
+        "the simulator's four cells on every lineup's Total row, by the headers they sit under "
+        "(`sheet_lineup_sim.sim_slots`: vs Price, Avail, Flags, Edge)",
+        "blank",
+        "last week's lineups' Typical, Big night, Cash chance and Top 1%: values the sync writes, and only "
+        "for a lineup that is built",
+    ),
+    WeekRange(
         "pool-box",
         "Player Pool",
         "the add-a-player box (row `PLAYER_POOL_CONTROL_ROW`, the column headed Name) and the type cell left "
@@ -391,7 +413,7 @@ WEEK_SPECIFIC: tuple[WeekRange, ...] = (
     WeekRange(
         "edge-pool",
         "EdgeRaw",
-        "the column headed Pool (EdgeRaw is one of the synced tabs, cleared whole)",
+        "the column headed Pool (EdgeRaw is one of the synced tabs, cleared under its header)",
         "blank",
         "last week's pool ticks: the sync keeps Pool by player Id, so a player on both slates could come "
         "back pooled",
@@ -463,7 +485,7 @@ WEEK_SPECIFIC: tuple[WeekRange, ...] = (
         "synced-tabs",
         "synced tabs",
         "every tab config.toml's `[google_sheets.tab_mappings]` gives a source (`clear_synced_tabs`)",
-        "blank",
+        "blank (EdgeRaw keeps its header row)",
         "last week's projections, salaries, odds and games: a source that fails its first sync must leave "
         "its tab blank, never last week's",
     ),
@@ -477,7 +499,7 @@ NOT_WEEK_SPECIFIC: dict[str, str] = {
     "Board (all but the Queue and the Portfolio line)": "formulas off EdgeRaw and Lineups",
     "Player Pool (all but the add-a-player box)": "formulas off EdgeRaw's Pool; the proof words on row 1 are "
     "rewritten by every sync from the latest close (`sheet_proof`)",
-    "Lineups (all but the names and markers)": "formulas off the Name cells",
+    "Lineups (all but the names, the markers and the scoreboard)": "formulas off the Name cells",
     "Exposure (all but Target)": "formulas off EdgeRaw and Lineups (H1 counts the lineups built)",
     "Bankroll balances and budget cells": "carried from the closed week (`week.BANKROLL_CARRYOVER_CELLS`), "
     "never cleared; every other Bankroll cell outside the ledgers is a formula",

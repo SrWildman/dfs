@@ -28,6 +28,14 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   Read-only commands (status, doctor, week page, ...; `run_lock.READ_ONLY`) never take it; a dead owner's lock is replaced; a run removes the file as it ends (normally, failing or Ctrl-C); a `dfs`
   started by the holder (`week close --research`'s children) passes. A new command must be added to one of the two sets (a test fails).
 
+- **A closed week is never written** (`closed_week.py`; tests `tests/test_closed_week.py`): `dfs week close` saves
+  `data/week/closed/<season>-wk<NN>.json` (`cli._record_week_closed`, once the bankroll step went through and the games are over;
+  the older `<season>-wk<NN>-close.json` counts up to `LEGACY_THROUGH`). A sheet is known by the id in the record or by its title.
+  Refused twice: at the entry point before a command in `SHEET_WRITERS` starts (`prompt_missing._named_command`), and in the Sheets
+  client before any request that is not a read (`SheetsClient._refuse_closed_week`, `perf.InstrumentedHTTPClient.write_guard`).
+  `AFTER_CLOSE` names who may still write the newest closed week. A new sheet-writing command goes in `SHEET_WRITERS` (a test fails).
+- **Kept output** (`run_output.py`): `week new` and `week close` print to `data/logs/` too, keys blanked (`redact`).
+
 - **A second slate in one week** (`slate.py`, `slate_close.py`; Thanksgiving first, `docs/WORKFLOW.md`): a slate key
   (`main`, or a day: `thu`, `fri`, `sat`, ...) chosen by `--slate` or `DFS_SLATE`, read by the CLI entry point
   (`prompt_missing.PromptingGroup.main`, before the run lock) and held for the whole command (`slate.active`). Every

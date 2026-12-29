@@ -92,6 +92,7 @@ Move config.toml to a new week's sheet copy: check the new sheet's structure (`d
 | `--slate STR` | Which slate: main (the Sunday main slate, the default) or a secondary slate of the same week named by its day (thu, fri, sat, ...): its own sheet ([slates.<key>] in config.toml) and its own files under data/slates/<key>/. Default: `main`. |
 | `--reset-only` | Test mode: carry from --from, reset and read back THIS sheet only. config.toml, the sheet's title and local data are left alone, and nothing syncs. |
 | `--from STR` | With --reset-only: the closed sheet to carry from (it is only read). |
+| `--no-sync` | Set the sheet up without the first sync. A week that is already over is never synced (the sources only have the current week's players). |
 
 ### `dfs sync`
 

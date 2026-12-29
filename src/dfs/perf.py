@@ -25,16 +25,21 @@ import random
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import gspread
 import requests
+from google.auth.exceptions import TransportError
 from gspread.exceptions import APIError
 
 # Retried: rate limit, request timeout, transient server errors.
 RETRY_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
 MAX_RETRIES = 8
+# Network trouble that is not a timeout: no connection, and a login token that could not be renewed because
+# the network was down (google-auth raises its own error for that one, before the request is sent).
+TRANSIENT_NETWORK_ERRORS = (requests.ConnectionError, TransportError)
 # gspread's default is NO timeout: a connection Google never answers waits forever (a Week 5 sync sat on the
 # simulator write for ~20 minutes, 2026-10-09). Every request gets (connect, read) seconds; a request that
 # times out is tried `TIMEOUT_RETRIES` more times, then fails with a message that names the request.
@@ -161,6 +166,9 @@ class InstrumentedHTTPClient(gspread.http_client.HTTPClient):
 
     batching: bool = False
     _flushing: bool = False
+    # Called before every request that is not a read; it raises to refuse the write (`SheetsClient` sets it:
+    # a closed week's sheet is read only).
+    write_guard: Callable[[], None] | None = None
 
     def _pending_list(self) -> list:
         if not hasattr(self, "_pending"):
@@ -256,6 +264,8 @@ class InstrumentedHTTPClient(gspread.http_client.HTTPClient):
     def request(self, method, endpoint, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN201
         if not self._flushing and self._pending_list():
             self.flush()
+        if self.write_guard is not None and method.upper() != "GET":
+            self.write_guard()
         attempt = 0
         timeouts = 0
         while True:
@@ -283,9 +293,16 @@ class InstrumentedHTTPClient(gspread.http_client.HTTPClient):
                         f"({what}). Not retried further; this step may be half-written, so run it again."
                     ) from err
                 wait = _backoff_seconds(attempt, None)
-            except requests.ConnectionError:
+            except TRANSIENT_NETWORK_ERRORS:
                 _record_request(method, endpoint, time.perf_counter() - started)
                 if attempt >= MAX_RETRIES:
+                    raise
+                wait = _backoff_seconds(attempt, None)
+            except requests.exceptions.ChunkedEncodingError:
+                # The reply was cut off halfway. The request itself went through, so only a read is sent
+                # again: a repeated row insert would shift the sheet twice.
+                _record_request(method, endpoint, time.perf_counter() - started)
+                if method.upper() != "GET" or attempt >= MAX_RETRIES:
                     raise
                 wait = _backoff_seconds(attempt, None)
             else:

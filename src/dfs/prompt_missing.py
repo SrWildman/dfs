@@ -119,6 +119,51 @@ def _run_lock_for(root: Any, argv: list[str]):
     return held()
 
 
+class _ClosedWeek(Exception):
+    """The command would write a closed week's sheet; the reason has been printed."""
+
+
+def _leaf(root: Any, command: str) -> Any:
+    """The click command a run-log name (`dfs setup pool-rows --write`) stands for, or None."""
+    node = root
+    for word in command.split()[1:]:
+        if word.startswith("-"):
+            break
+        node = getattr(node, "commands", {}).get(word)
+    return node
+
+
+def _named_command(root: Any, argv: list[str]):
+    """What holds for the whole command besides its slate and the run lock: its name, for the closed-week rule
+    (`closed_week.running`); the refusal of one that would write a closed week's sheet, before it starts; and
+    the kept output of `week new` / `week close` (`run_output`)."""
+    from contextlib import contextmanager
+
+    from dfs import closed_week, run_output
+    from dfs.sheets import ClosedWeekError
+
+    try:
+        command = runlog.command_from_args(root, argv)
+    except Exception:  # noqa: BLE001 - never fail a command over classifying it
+        command = None
+
+    @contextmanager
+    def held():
+        if command:
+            opts = {o for p in getattr(_leaf(root, command), "params", ()) for o in getattr(p, "opts", ())}
+            try:
+                closed_week.refuse_command(
+                    command, argv, dry_by_default="--write" in opts and "--dry-run" not in opts
+                )
+            except ClosedWeekError as e:
+                print(str(e), file=sys.stderr)
+                raise _ClosedWeek from None
+        with closed_week.running(command), run_output.kept(command):
+            yield
+
+    return held()
+
+
 def _slate_for(root: Any, argv: list[str]):
     """The slate the command works on (`slate.py`: `--slate`, else `DFS_SLATE`, else main), held for the whole
     command. Every command takes one except the season-long and login commands (`slate.MAIN_ONLY`), which
@@ -191,9 +236,9 @@ class PromptingGroup(TyperGroup):
         argv = kwargs["args"] if "args" in kwargs else (args[0] if args else None)
         argv = list(sys.argv[1:] if argv is None else argv)
         try:
-            with _slate_for(self, argv), _run_lock_for(self, argv):
+            with _slate_for(self, argv), _run_lock_for(self, argv), _named_command(self, argv):
                 return self._main_logged(argv, *args, **kwargs)
-        except _LockRefused:
+        except (_LockRefused, _ClosedWeek):
             raise SystemExit(1) from None
 
     def _main_logged(self, argv: list[str], *args: Any, **kwargs: Any):

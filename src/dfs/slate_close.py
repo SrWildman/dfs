@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from dfs import slate
+from dfs import nfl_calendar, slate
 from dfs.config import Config
 
 
@@ -55,13 +55,31 @@ def main_slate_entries(
     return slate_chain.for_slate(entries, slate.MAIN, season, weeks or {k: week for k in keys})
 
 
+def configured_weeks(cfg: Config) -> dict[str, int]:
+    """The week each secondary slate's sheet is for: `[slates.<key>] week`, else its sheet's title. A slate
+    whose week neither says is left out."""
+    out: dict[str, int] = {}
+    for key, entry in (getattr(cfg, "slates", {}) or {}).items():
+        week = entry.week if entry.week is not None else slate.title_week(_title(cfg, entry.sheet_id) or "")
+        if week is not None:
+            out[key] = int(week)
+    return out
+
+
 def secondary_contests(
-    history_csv: Path | None, keys: Sequence[str], *, any_game: bool = False
+    history_csv: Path | None,
+    keys: Sequence[str],
+    season: int,
+    weeks: dict[str, int] | None = None,
+    *,
+    any_game: bool = False,
 ) -> dict[str, str]:
-    """`{contest id: slate key}` for every secondary-slate contest in a history export (all weeks: a contest's
-    id is unique, and its day decides it). Classic only (the standings a slate learns from), unless `any_game`
-    (its money: a Showdown on its day too). Empty with no keys, no export, or an export that cannot be
-    read."""
+    """`{contest id: slate key}` for every contest of these secondary slates in a history export: on the
+    slate's day, in `season` (an export holds every year since 2021) and in the week the slate is set up
+    for (`weeks`, `configured_weeks`; a slate with no week there takes any). Until Dec 2026 neither was
+    looked at: the closes of Weeks 14 and 15 reported a Thursday slate made of other years' entries.
+    Classic only (the standings a slate learns from), unless `any_game` (its money: a Showdown on its day
+    too). Empty with no keys, no export, or an export that cannot be read."""
     if not keys or history_csv is None:
         return {}
     from dfs.contests import history
@@ -79,7 +97,10 @@ def secondary_contests(
         key = slate.contest_slate(
             None if pd.isna(moment) else moment.to_pydatetime(), game_type, keys, any_game=any_game
         )
-        if key is not None:
+        if key is None:
+            continue
+        year, week = history.season_week(moment.date())
+        if year == season and week == (weeks or {}).get(key, week):
             out[str(contest_id).strip()] = key
     return out
 
@@ -87,16 +108,19 @@ def secondary_contests(
 def standings_divert(cfg: Config, history_csv: Path | None) -> Callable[[str], Path | None] | None:
     """For `contests.capture.capture_standings`: a contest id -> its secondary slate's standings folder (None
     for a main-slate contest). None when no secondary slate is configured, so capture is unchanged."""
-    by_contest = secondary_contests(history_csv, configured(cfg))
+    keys = configured(cfg)
+    if not keys or history_csv is None:
+        return None
+    by_contest = secondary_contests(history_csv, keys, nfl_calendar.current_season(), configured_weeks(cfg))
     if not by_contest:
         return None
     return lambda contest_id: standings_dir(by_contest[contest_id]) if contest_id in by_contest else None
 
 
 def close_lines(cfg: Config, history_csv: Path | None, season: int, week: int | None) -> list[str]:
-    """What the main close did with each secondary slate of Week `week`: its entries and money (left for its
-    own sheet), where its standings are, and that its learning is its own close's. Empty when the week had
-    none."""
+    """What the main close did with each secondary slate set up for Week `week`: its entries and money
+    (left for its own sheet), where its standings are, and that its learning is its own close's. Empty
+    when the week had none."""
     keys = configured(cfg)
     if not keys or history_csv is None or week is None:
         return []
@@ -106,7 +130,7 @@ def close_lines(cfg: Config, history_csv: Path | None, season: int, week: int | 
         frame = history.enrich(history.read_export(history_csv))
     except (OSError, history.HistoryError):
         return []
-    by_contest = secondary_contests(history_csv, keys, any_game=True)
+    by_contest = secondary_contests(history_csv, keys, season, configured_weeks(cfg), any_game=True)
     lines = []
     for key in keys:
         ids = {c for c, k in by_contest.items() if k == key}

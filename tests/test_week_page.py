@@ -310,6 +310,41 @@ def full(tmp_path):
     return load(tmp_path)
 
 
+# -- the sheet's week in the header -----------------------------------------------------------------------
+
+
+def header(inp) -> str:
+    page = week_page.render(inp, registered=set(commands_doc.all_commands()))
+    return page[page.index('id="sheet-week"') - 40 : page.index('id="stale-note"')]
+
+
+def test_the_header_says_which_weeks_sheet_it_is(tmp_path):
+    inp = replace(load(tmp_path), sheet_title="Week 9", closed_weeks=[7, 8])
+    html = header(inp)
+    assert "Sheet: Week 9</section>" in html and "bad" not in html and "never closed" not in html
+
+
+def test_a_closed_weeks_sheet_is_red_and_says_what_to_run(tmp_path):
+    html = header(replace(load(tmp_path), sheet_title="Week 8", closed_weeks=[7, 8]))
+    assert 'class="sheetwk bad"' in html and "Sheet: Week 8 (closed)" in html
+    assert "Week 8 is closed" in html and "dfs week new" in html
+
+
+def test_a_past_week_never_closed_is_named(tmp_path):
+    base = load(tmp_path)
+    assert "Weeks 7, 8 were never closed" in header(replace(base, never_closed=[7, 8]))
+    assert "Week 7 was never closed" in header(replace(base, never_closed=[7]))
+    assert "Week 8 is not closed yet" in header(replace(base, never_closed=[8]))
+
+
+def test_the_header_reads_what_the_commands_saved(tmp_path):
+    from dfs import closed_week, paths
+
+    closed_week.remember("ID", "Week 9")
+    inp = week_inputs.gather(2026, 9, SAT, paths.DATA_DIR)
+    assert inp.sheet_title == "Week 9" and inp.closed_weeks == [] and inp.never_closed == []
+
+
 # -- every section renders ---------------------------------------------------------------------------
 
 

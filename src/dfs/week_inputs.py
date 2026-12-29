@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from dfs import paths, runlog, slate
+from dfs import closed_week, paths, runlog, slate
 from dfs.derived import shown_ceiling_row
 
 INPUTS_SUBDIR = Path("week") / "inputs"
@@ -462,6 +462,9 @@ class WeekInputs:
     season_long: dict | None = None
     config: dict = field(default_factory=dict)
     runs: list[runlog.Run] = field(default_factory=list)
+    sheet_title: str = ""  # the sheet config.toml points at, as last opened (`closed_week.remember`)
+    closed_weeks: list[int] = field(default_factory=list)  # weeks with a close record (`closed_week`)
+    never_closed: list[int] = field(default_factory=list)  # past weeks without one
     # Plan K1
     bankroll: dict | None = None  # `bankroll_health.save`: the Season / Bankroll tabs and the stake guide
     practice: Any = None  # `practice.WeekPractice` from the raw injury snapshots, or None
@@ -586,6 +589,9 @@ def gather(season: int, week: int, now: datetime, data_dir: Path | None = None) 
         suggest_rounds=load_rounds(d, week),
         decisions_log=load_decisions(d, season, week),
         close=load_input("close", season, week, d),
+        sheet_title=closed_week.remembered_title(d),
+        closed_weeks=list(closed_week.closed_weeks(season, root=d)),
+        never_closed=closed_week.never_closed(season, week, root=d),
         edge_at_lock=load_input("edge_at_lock", season, week, d),
     )
 

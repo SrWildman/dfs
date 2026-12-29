@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from dfs import kickoff, proof, week_playbook, week_today
+from dfs import closed_week, kickoff, proof, week_playbook, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_page import BUILD_BUTTON, builds_of, e, num
@@ -131,7 +131,47 @@ def pool_filter_html() -> str:
     return f'<span class="poolf" role="group" aria-label="Show these players">{buttons}</span>'
 
 
-def header_html(inp: WeekInputs, clock_state: str, live: bool, meta: str, stale: str) -> str:
+def sheet_week_html(inp: WeekInputs, title: str = "") -> tuple[str, str]:
+    """(the header's "Sheet: Week 17", the line under the header). The sheet is the one config.toml points at:
+    `title` as the server just read it, else as a command last opened it. Red once that week is closed, since
+    nothing may be written there; the line also names a past week that was never closed (Week 15 sat open for
+    nine days in December). Both are `section[id]`, so the served page's refresh replaces them."""
+    title = (title or inp.sheet_title).strip()
+    week = closed_week.sheet_week(title)
+    closed = week is not None and week in inp.closed_weeks
+    bad = " bad" if closed else ""
+    text = f"Sheet: {title}{' (closed)' if closed else ''}" if title else ""
+    lines = []
+    moved = (
+        bool(inp.sheet_title) and title != inp.sheet_title.strip()
+    )  # `week new` ran since the server began
+    if closed and moved:
+        lines.append(
+            f'<p class="sub wk-meta bad">This page is still on {e(title)}\'s sheet, which is closed. Restart it '
+            f"(<code>dfs week serve</code>) to work on {e(inp.sheet_title)}.</p>"
+        )
+    elif closed:
+        lines.append(
+            f'<p class="sub wk-meta bad">{e(title)} is closed, and the sheet is still {e(title)}\'s: run '
+            "<code>dfs week new</code> before you sync, build or pick. Nothing is written to it.</p>"
+        )
+    if inp.never_closed:
+        weeks = [str(w) for w in inp.never_closed]
+        if inp.never_closed == [inp.week - 1]:
+            says = f"Week {weeks[0]} is not closed yet"
+        else:
+            says = f"Week{'s' if len(weeks) > 1 else ''} {', '.join(weeks)} {'were' if len(weeks) > 1 else 'was'}"
+            says += " never closed"
+        lines.append(f'<p class="sub wk-meta warn">{e(says)}: <code>dfs week close</code>.</p>')
+    return (
+        f'<section class="sheetwk{bad}" id="sheet-week">{e(text)}</section>',
+        f'<section class="sheetnote" id="sheet-note">{"".join(lines)}</section>',
+    )
+
+
+def header_html(
+    inp: WeekInputs, clock_state: str, live: bool, meta: str, stale: str, sheet_title: str = ""
+) -> str:
     tabs = "".join(
         f'<a href="#{k}" data-view="{k}"{" class=on" if k == clock_state else ""}>{e(label)}'
         + ('<span class="now" title="Today, by the clock"></span>' if k == clock_state else "")
@@ -144,15 +184,16 @@ def header_html(inp: WeekInputs, clock_state: str, live: bool, meta: str, stale:
         else ""
     )
     badge, note = small_slate_html(inp)
+    sheet, sheet_note = sheet_week_html(inp, sheet_title)
     return (
         f'<header class="wk-top"><div class="wk">Week {inp.week}{slate_badge()}{badge}<span>{e(kickoff.format_et(inp.now))}</span></div>'
+        f"{sheet}"
         f'<nav id="views" class="daytabs" aria-label="Day views">{tabs}</nav>'
         '<div class="wk-tools">'
         + pool_filter_html()
         + '<span class="vsearch"><input id="psearch" type="search" placeholder="Find a player  /" '
         'autocomplete="off" aria-label="Find a player"><span id="psearch-list" class="srlist" hidden></span></span>'
-        f"{ask}</div></header>"
-        f'<p class="sub wk-meta">{meta}</p>' + note + stale
+        f"{ask}</div></header>" + sheet_note + f'<p class="sub wk-meta">{meta}</p>' + note + stale
     )
 
 

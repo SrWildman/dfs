@@ -94,6 +94,12 @@ class Grid:
     def tab_exists(self, tab):
         return tab in self.tabs
 
+    def row_count(self, tab):
+        return 2000
+
+    def column_count(self, tab):
+        return 60
+
     @staticmethod
     def _bounds(a1):
         m = _A1.fullmatch(a1)
@@ -157,6 +163,16 @@ class Grid:
         self.update_range(tab, "A1", rows)
 
 
+SCOREBOARD_HEADER = {
+    "F1": "vs Price",
+    "G1": "CashOwn",
+    "H1": "GppOwn",
+    "I1": "Edge",
+    "J1": "Avail",
+    "K1": "Flags",
+}
+
+
 def _last_weeks_sheet() -> Grid:
     """A copy of Week 13 as it came out of Drive: every week-specific range holds Week 13's data."""
     top, _ = LINEUPS_NAME_BLOCKS[1]
@@ -168,6 +184,10 @@ def _last_weeks_sheet() -> Grid:
                 f"A{top}": "Jared Goff",
                 f"A{first_marker}": "Cash",
                 "B2": "=VLOOKUP(A2)",
+                **SCOREBOARD_HEADER,
+                f"F{first_marker}": 118.4,  # Typical, under vs Price
+                f"I{first_marker}": '=IF($A11="Cash","-",0.021)',  # Top 1%, under Edge
+                f"G{first_marker}": 1.31,  # CashOwn's sum: a formula's result, not the scoreboard's
             },
             "Player Pool": {
                 "A1": "GPP",
@@ -203,6 +223,7 @@ def _last_weeks_sheet() -> Grid:
 
 @pytest.fixture
 def quiet_writers(monkeypatch):
+    monkeypatch.setattr(cli.perf, "_sleep", lambda s: None)
     """The Edge Finder's and Suggested's own writers style hundreds of ranges: here they only write the
     values, and the STAKES block is not rebuilt."""
     from dfs import sheet_edge_finder
@@ -311,6 +332,8 @@ def test_the_reset_leaves_every_range_as_a_new_week_starts_and_the_read_back_pas
     assert "read back: every week-specific range" in capsys.readouterr().out
     # what was not week-specific is still there
     assert sheet.tabs["Lineups"]["B2"] == "=VLOOKUP(A2)" and sheet.tabs["Exposure"]["A2"] == "=SORT(x)"
+    assert sheet.tabs["Lineups"][f"G{LINEUPS_NAME_BLOCKS[0][1] + 1}"] == 1.31  # the ownership sum stays
+    assert sheet.tabs["EdgeRaw"]["A1"] == "Pool" and "A5" not in sheet.tabs["EdgeRaw"]  # its header stays
     assert sheet.tabs["Player Pool"]["B3"] == "=SORT(x)"
     assert sheet.tabs["Contests"]["A8"] == "Your decisions, season"  # the season block under it stays
     assert sheet.tabs["Player Pool"]["B1"] == PLAYER_POOL_CONTROL_HINT
@@ -326,6 +349,34 @@ def test_the_read_back_fails_closed_with_the_cell_and_the_reason(quiet_writers, 
     out = capsys.readouterr().out
     assert "Exposure!F9 still holds '40%'" in out and "exposure targets" in out
     assert "config.toml was not changed" in out
+
+
+def test_a_scoreboard_number_the_reset_missed_stops_the_command(quiet_writers, capsys):
+    sheet = _last_weeks_sheet()
+    cli._reset_new_sheet(CFG, sheet)
+    row = LINEUPS_NAME_BLOCKS[3][1] + 1
+    sheet.tabs["Lineups"][f"K{row}"] = "lean\n19 of 33 cashed"
+    with pytest.raises(typer.Exit):
+        cli._verify_new_sheet_or_exit(CFG, sheet)
+    assert f"Lineups!K{row} still holds" in capsys.readouterr().out
+
+
+def test_a_late_read_back_is_read_once_more(quiet_writers, monkeypatch, capsys):
+    """Google can answer the first read after a large clear with the old cells: they are read again."""
+    sheet = _last_weeks_sheet()
+    cli._reset_new_sheet(CFG, sheet)
+    real, calls = sheet_week_reset.verify, []
+
+    def late(*a, **k):
+        calls.append(1)
+        return (
+            [sheet_week_reset.Leftover("synced-tabs", "DKSalRaw!A1", "Name")] if len(calls) == 1 else real(*a)
+        )
+
+    monkeypatch.setattr(sheet_week_reset, "verify", late)
+    monkeypatch.setattr(cli.perf, "_sleep", lambda s: None)
+    cli._verify_new_sheet_or_exit(CFG, sheet)
+    assert len(calls) == 2 and "reading them again" in capsys.readouterr().out
 
 
 def test_a_view_that_fails_to_reset_is_caught_by_the_read_back(quiet_writers, monkeypatch, capsys):

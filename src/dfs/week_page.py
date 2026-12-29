@@ -1812,7 +1812,14 @@ def render(
             f"{week_top.CASH_CSS}{week_cash.CSS}{week_money.LEDGER_CSS}{week_top.STRIP_CSS}{week_learn.CLOSE_CSS}"
             f"{week_style.CSS}{week_sunday.CSS}{week_tuesday.CSS}</style>"
             f'</head><body data-state="{e(st)}"><main>'
-            + week_shell.header_html(inp, st, live, sub, week_shell.stale_html(stale))
+            + week_shell.header_html(
+                inp,
+                st,
+                live,
+                sub,
+                week_shell.stale_html(stale),
+                sheet.title if sheet is not None else "",
+            )
             + "".join(wrap(lines[k], f"status-{k}") for k in ("build", "lock", "close"))
             + wrap(day_html, "day-line")
             + '<div class="layout"><div class="mainc">'

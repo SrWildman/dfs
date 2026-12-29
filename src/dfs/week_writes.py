@@ -31,8 +31,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from dfs import run_lock
-from dfs.sheets import column_letter
+from dfs import closed_week, run_lock
+from dfs.sheets import ClosedWeekError, column_letter
 from dfs.sources.edge import POOL_HEADER, POOL_TYPE_OPTIONS
 
 EDIT_COMMAND = "dfs week serve (page edit)"  # what the run lock says is running
@@ -254,6 +254,12 @@ class SheetEdits:
     def _guard(self) -> None:
         if self.read_only:
             raise ReadOnly("This week is closed: the page writes nothing to its sheet.")
+        # The sheet behind the page may be another week's: on Dec 16 it was last week's, already closed.
+        sheet_id = str(getattr(getattr(self.client, "_cfg", None), "sheet_id", "") or "")
+        try:
+            closed_week.refuse_write(sheet_id, self.title)
+        except ClosedWeekError as exc:
+            raise ReadOnly(str(exc)) from exc
 
     def set_pool(self, changes: Iterable[dict[str, str]], *, action: str = "pool") -> dict[str, str]:
         """Write several Pool cells as one action. Each change is `{"id", "value", "was"}` (`was` is what the

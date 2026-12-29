@@ -74,8 +74,8 @@ def test_results_is_the_main_slates_record(tmp_path):
 
 def test_thanksgiving_contests_are_found_from_the_history(tmp_path):
     csv = _history(tmp_path)
-    assert slate_close.secondary_contests(csv, ["thu"]) == {"7001": "thu", "7002": "thu"}
-    assert slate_close.secondary_contests(csv, []) == {}
+    assert slate_close.secondary_contests(csv, ["thu"], 2026) == {"7001": "thu", "7002": "thu"}
+    assert slate_close.secondary_contests(csv, [], 2026) == {}
     assert slate_close.standings_divert(_cfg(), csv) is None
 
 
@@ -139,3 +139,39 @@ def test_an_entries_file_belongs_to_its_slate():
     with slate.active("thu"):
         assert ent.is_slate_file(thursday)  # 8:20 pm ET is still Thursday
         assert not ent.is_slate_file(sunday)
+
+
+OTHER_YEARS = [
+    # the Thursday of Week 15 in 2024 and 2022, and Week 12's in 2023, all in the same export
+    "NFL,Showdown Captain Mode,P1,Showdown,5001,2024-12-19 20:15:00,40,60.0,$0.00,$0.00,100,$5.00,$450.00,20",
+    "NFL,Showdown Captain Mode,P2,Showdown,5002,2022-12-22 20:15:00,40,60.0,$0.00,$0.00,100,$5.00,$450.00,20",
+    "NFL,Classic,P3,NFL $5 Double Up,5003,2023-11-23 12:30:00,10,120.5,$10.00,$0.00,100,$5.00,$450.00,50",
+    # and this season's Week 15 Thursday: the main ledger's, since [slates.thu] is Week 12's
+    "NFL,Classic,E9,NFL $5 Double Up,7301,2026-12-17 20:15:00,10,120.5,$10.00,$0.00,100,$5.00,$450.00,50",
+]
+
+
+def _thu_week_12() -> Config:
+    return _cfg(thu="THU").model_copy(
+        update={"slates": {"thu": _cfg(thu="THU").slates["thu"].model_copy(update={"week": 12})}}
+    )
+
+
+def test_a_week_with_no_slate_of_its_own_reports_none(tmp_path):
+    """The closes of Weeks 14 and 15 reported "The thu slate": other years' Thursdays (fix batch, B9)."""
+    csv = tmp_path / "history.csv"
+    csv.write_text(HEADER + "\n" + "\n".join([*ROWS, *OTHER_YEARS]) + "\n")
+    cfg = _thu_week_12()
+    for week in (14, 15, 16):
+        assert slate_close.close_lines(cfg, csv, 2026, week) == []
+    (line,) = slate_close.close_lines(cfg, csv, 2026, 12)
+    assert "3 entries" in line and "$13.00 in fees" in line  # 2023's Thanksgiving is not in it
+
+
+def test_only_the_slates_own_week_has_its_standings_kept_apart(tmp_path, monkeypatch):
+    monkeypatch.setattr("dfs.nfl_calendar.current_season", lambda today=None: 2026)
+    csv = tmp_path / "history.csv"
+    csv.write_text(HEADER + "\n" + "\n".join([*ROWS, *OTHER_YEARS]) + "\n")
+    divert = slate_close.standings_divert(_thu_week_12(), csv)
+    assert divert("7001") is not None  # Thanksgiving 2026
+    assert divert("5003") is None and divert("7301") is None  # 2023's, and Week 15's Thursday

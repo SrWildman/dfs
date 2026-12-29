@@ -54,7 +54,7 @@ dfs week new "<url-of-the-copy>"
 
 **Either copy works.** `dfs week new` says which one it was handed (a copy of last week's sheet shows Bankroll
 ledger rows, last week's Results/Season row, or a "Week N-1" title; the Template has none of them). Every range
-that holds last week's data (`weekly_reset.WEEK_SPECIFIC`: Lineups names and Cash/GPP markers, the Player Pool
+that holds last week's data (`weekly_reset.WEEK_SPECIFIC`: Lineups names, Cash/GPP markers and scoreboard, the Player Pool
 add-a-player box, DK Upload, EdgeRaw's Pool, Exposure's Target, the Bankroll ledgers, Suggested, the Edge Finder,
 the Board's Queue and Portfolio line, Stacks, the Contests decisions block and every synced tab) is reset, then
 read back: if any cell still holds something, it stops there with the cell and the reason, **before
@@ -64,6 +64,18 @@ alone, and a cell you edited on the new sheet is kept; each row is printed next 
 formatting on a copied sheet stays. `dfs week new "<url>" --reset-only --from "<closed sheet>"` is the test mode:
 the carry, the reset and the read-back on that sheet only (no config.toml, no rename, no local files, no sync;
 the closed sheet is only read, and the live, closed, slate and template sheets are refused).
+
+**If it stops, run it again.** Until config.toml changes (near the end) it still points at the old week, and the
+command says so and exits 1, also when you answer no. Every step can be repeated on the same sheet. What it printed
+is in `data/logs/<time>-week-new.log` (`week close` keeps one too).
+
+**A week that is already over is not synced**: the sources only have the current week's players. `--no-sync` leaves
+the sync out for any week. A source that fails (an expired login) does not undo the setup: the last line reads "Week
+17 is set up. 1 source failed: ... Fix: ...".
+
+**A closed week's sheet is never written.** `dfs week close` records the week as closed; from then on every command
+that writes, and the Week page, says "Week N is closed: run `dfs week new` first." Only the close itself, `dfs results
+update` and `dfs contests update` still write to the week just closed, so a fixed bet can be closed again.
 
 After the sync it rebuilds **Model Check** and **Contests** on the new sheet, so a copy does not open on an older
 week's. Only the new sheet is written; if either fails it says so, names the command that rebuilds it, and carries on.
@@ -614,6 +626,7 @@ sheet and its Close view on its page. The main `dfs week close` leaves those ent
 is booked once, in one ledger; a Showdown played on a secondary slate's day, Thanksgiving night's included, goes to that
 slate's ledger) and first re-reads
 Thanksgiving's Ending into Week 12's Starting Bankroll and its Season and Results rows into Week 12's tabs.
+`--slate thu` is refused when the week being closed is not that slate's week, or that week's main slate is closed.
 `--research` writes its own report, `docs/research/weekly/<season>-wk12-thu-close.md` (`dfs research close-report
 --slate thu` reruns it): the weekly scorecards only, since the monthly studies refit main's models.
 
