@@ -204,7 +204,7 @@ from dfs.sheet_views import (
     write_board_portfolio,
     write_queue_section,
 )
-from dfs.sheets import SHEETS_FAILURES, SheetsClient, SheetsError, column_letter
+from dfs.sheets import SHEETS_FAILURES, ClosedWeekError, SheetsClient, SheetsError, column_letter
 from dfs.sim.dups import DEFAULT_DOUBLE_UP_ENTRIES, DEFAULT_GPP_ENTRIES
 from dfs.sources import SOURCES
 from dfs.sources.base import SyncContext
@@ -6723,21 +6723,12 @@ def _starting_bankroll_line(cfg: Config, client: SheetsClient, week: int, prev) 
 def _refresh_money(cfg: Config, week: int | None) -> None:
     """`_copy_money`, with any sheet or connection error that outlasts the client's retries said in one line
     and exit 1, never a traceback."""
-    from google.auth.exceptions import GoogleAuthError
-    from gspread.exceptions import GSpreadException
-    from requests.exceptions import RequestException
-
     try:
         _copy_money(cfg, week)
-    except (
-        SheetsError,
-        SeasonSlateRowError,
-        GSpreadException,
-        GoogleAuthError,
-        RequestException,
-        OSError,
-        ValueError,
-    ) as e:
+    except ClosedWeekError as e:
+        console.print(f"[red]{escape(str(e))}[/red]\nNothing changed.")
+        raise typer.Exit(code=1) from e
+    except (*SHEETS_FAILURES, SeasonSlateRowError, OSError, ValueError) as e:
         console.print(
             f"[red]Could not read the sheet:[/red] {escape(str(e) or type(e).__name__)}\n"
             "Season may not have every change yet. It is safe to run it again."
@@ -6765,12 +6756,13 @@ def _copy_money(cfg: Config, week: int | None) -> None:
         )
         raise typer.Exit(code=1)
     console.print(f"Sheet: [bold]{escape(title)}[/bold]\n{client.describe()[1]}\n")
+    closed_week.refuse_write(cfg.google_sheets.sheet_id, title)  # an older closed week's sheet: stop here
     _warn_open_bets(cfg, client)
     key = slate.current()
     other_columns = has_other_columns(client, cfg.season)
     rows = {(sheet_week, key): client, **{(x.week, x.key): _client_for(cfg, x.sheet_id) for x in before}}
     was = {at: read_season_row(client, cfg.season, *at) for at in rows}
-    closed = season_check.was_closed(was[(sheet_week, key)])
+    closed = season_check.was_closed(was[(sheet_week, key)], season, sheet_week, key)
     if closed:
         _refresh_closed_week_row(
             cfg, client, client, old_title=title, other_columns=other_columns, week=sheet_week, key=key
@@ -6781,8 +6773,8 @@ def _copy_money(cfg: Config, week: int | None) -> None:
     for link in before:
         at = (link.week, link.key)
         # a close writes its Ending on its own sheet first; a main week's may be on this one alone
-        done = season_check.was_closed(read_season_row(rows[at], cfg.season, *at))
-        if not done and not (link.key == slate.MAIN and season_check.was_closed(was[at])):
+        done = season_check.was_closed(read_season_row(rows[at], cfg.season, *at), season, *at)
+        if not done and not (link.key == slate.MAIN and season_check.was_closed(was[at], season, *at)):
             del rows[at]
             console.print(f"Week {link.label} is not closed yet: its Season row is written by its own close.")
             continue

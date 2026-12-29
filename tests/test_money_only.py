@@ -3,18 +3,19 @@
 through the real commands (`tests/test_slate_money.py`'s Sheet)."""
 
 import copy
+from datetime import UTC, datetime
 
 import pytest
 import requests
 import typer
 from gspread.exceptions import APIError
 
-from dfs import cli, season_check, season_edits, week_inputs
+from dfs import cli, closed_week, season_check, season_edits, week_inputs
 from dfs.config import BankrollConfig, Config
 from dfs.season import WeekBankrollNet, WeekClose, bankroll_number, read_week_close
 from dfs.sheets import SheetsError
 from dfs.step_timer import StepTimer, clock
-from tests.test_slate_money import CASH, GPP, SEASON, _cfg, season  # noqa: F401 - the fixture
+from tests.test_slate_money import CASH, GPP, SEASON, Sheet, _cfg, season  # noqa: F401 - the fixture
 
 BETS = {"header_row": 16, "first_row": 17, "last_row": 36}
 
@@ -166,10 +167,12 @@ def test_the_weeks_review_does_not_make_an_open_week_closed(money, monkeypatch, 
     """`dfs week review` saves the `close` input for an open week too."""
     sheets, _, _ = money
     w12 = _week12(sheets, monkeypatch)
+    SHEETS.clear()
+    SHEETS.update(sheets)
     week_inputs.save_input("close", {"x": 1}, season=SEASON, week=12)
     try:
         before = {c: w12.cells["Season"].get(f"{c}{w12.season_row('12')}") for c in "BCDFGH"}
-        _money_only()
+        _as_typed(monkeypatch)
         assert {c: w12.cells["Season"].get(f"{c}{w12.season_row('12')}") for c in "BCDFGH"} == before
     finally:
         week_inputs.input_path("close", SEASON, 12).unlink(missing_ok=True)
@@ -253,6 +256,87 @@ def test_an_error_on_season_is_not_a_zero():
     assert d.column == "B" and "#REF!" in d.text()
 
 
+def _as_typed(monkeypatch):
+    """`dfs week close --money-only` as the entry point runs it: named to the closed-week guard, which every
+    fake sheet asks before a write, as the real client does."""
+    cfg = cli._load_config_or_exit()
+    monkeypatch.setattr("dfs.config.load_base_config", lambda: cfg)
+    real = Sheet.update_range
+
+    def guarded(self, tab, a1, rows):
+        closed_week.refuse_write(next(k for k, v in SHEETS.items() if v is self), self.title)
+        return real(self, tab, a1, rows)
+
+    monkeypatch.setattr(Sheet, "update_range", guarded)
+    with closed_week.running("dfs week close --money-only"):
+        _money_only()
+
+
+SHEETS: dict = {}
+
+
+@pytest.fixture
+def closed_11(money):
+    """Week 11 recorded as closed by a real close, on its own sheet."""
+    sheets, _, row = money
+    SHEETS.clear()
+    SHEETS.update(sheets)
+    after = datetime(2026, 11, 24, 15, tzinfo=UTC)
+    assert closed_week.record(SEASON, 11, sheet_id="W11", title="Week 11", now=after)
+    return sheets, row
+
+
+def _records():
+    return sorted(p.name for p in closed_week.record_path(SEASON, 1).parent.glob("*"))
+
+
+def test_money_only_may_write_the_week_just_closed(closed_11, monkeypatch):
+    sheets, row = closed_11
+    sheets["W11"].cells["Bankroll"]["D39"] = 17.5
+    record = closed_week.record_path(SEASON, 11).read_text()
+    _as_typed(monkeypatch)
+    assert sheets["W11"].cells["Season"][f"F{row}"] == 112.5
+    assert _records() == ["2026-wk11.json"] and closed_week.record_path(SEASON, 11).read_text() == record
+
+
+def test_money_only_is_refused_on_an_older_closed_sheet(closed_11, monkeypatch, capsys):
+    sheets, _ = closed_11
+    closed_week.record(SEASON, 12, title="Week 12", now=datetime(2026, 12, 1, 15, tzinfo=UTC))
+    sheets["W11"].cells["Bankroll"]["D39"] = 17.5
+    before = copy.deepcopy(sheets["W11"].cells["Season"])
+    with pytest.raises(typer.Exit) as stop:
+        _as_typed(monkeypatch)
+    assert stop.value.exit_code == 1 and sheets["W11"].cells["Season"] == before
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Week 11 is closed" in out and "Nothing changed" in out and "Could not read" not in out
+
+
+def test_results_layout_is_one_of_the_guarded_writers():
+    """Item 3's sheet step: refused on a closed sheet when it writes, free to look."""
+    assert closed_week.writes_sheet("dfs setup results-layout --write", dry_by_default=True)
+    assert not closed_week.writes_sheet("dfs setup results-layout", dry_by_default=True)
+
+
+def test_money_only_on_an_open_week_records_nothing_as_closed(closed_11, monkeypatch):
+    """The live sheet is Week 12, open: Week 11's money reaches it, Week 11's own sheet is only read."""
+    sheets, row = closed_11
+    w12 = _week12(sheets, monkeypatch)
+    SHEETS.update(sheets)
+    sheets["W11"].cells["Bankroll"]["D39"] = 17.5
+    before = copy.deepcopy(sheets["W11"].cells["Season"])
+    _as_typed(monkeypatch)
+    assert w12.cells["Season"][f"F{row}"] == 112.5 and sheets["W11"].cells["Season"] == before
+    assert _records() == ["2026-wk11.json"] and not closed_week.is_closed(SEASON, 12)
+
+
+def test_a_closed_weeks_ending_he_cleared_is_filled_again(closed_11, monkeypatch):
+    """The advice for a kept cell is "clear it": the close record still says the week was closed."""
+    sheets, row = closed_11
+    del sheets["W11"].cells["Season"][f"F{row}"]
+    _as_typed(monkeypatch)
+    assert sheets["W11"].cells["Season"][f"F{row}"] == 105.0
+
+
 def test_an_open_thanksgiving_is_left_for_its_own_close(money, monkeypatch, capsys):
     sheets, _, row = money
     w12 = _week12(sheets, monkeypatch, thu="THU")
@@ -295,7 +379,8 @@ def test_a_google_error_is_one_line_and_exit_1(money, monkeypatch, capsys, error
         _money_only()
     assert stop.value.exit_code == 1
     out = capsys.readouterr().out
-    assert "Could not read the sheet" in out and ("Quota exceeded" in out or "connection reset" in out)
+    said = "Could not read the sheet" if what == "read" else "could not refresh week 11's row"
+    assert said in out and ("Quota exceeded" in out or "connection reset" in out)
 
 
 # -- bets with no result -------------------------------------------------------------------------------------
@@ -354,7 +439,8 @@ def test_the_close_warns_first_checks_season_last_and_numbers_every_step(monkeyp
     monkeypatch.setattr(cli, "_resolve_history_csv", lambda cfg, csv: tmp_path / "h.csv")
     monkeypatch.setattr(cli, "_closed_week", lambda cfg, week: 12)
     names = (
-        "_warn_open_bets _carry_before_close _sync_bankroll_from_csv _keep_dk_files_before_scoring "
+        "_warn_open_slates _warn_open_bets _carry_before_close _sync_bankroll_from_csv _record_week_closed "
+        "_keep_dk_files_before_scoring "
         "_score_results_after_close _contests_after_close _stakes_after_close _contest_plan_after_close "
         "_entered_record_warning _cash_postmortem_after_close _secondary_slates_after_close "
         "_du_line_after_close _plan_k_after_close _season_check_after_close"
