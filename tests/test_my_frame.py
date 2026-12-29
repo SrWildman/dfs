@@ -316,4 +316,4 @@ def test_a_fresh_suggest_applies_adjust_and_says_so(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert seen["wr"] == pytest.approx(pts(frame, "T00 WR1") + 5)
     assert "Your frame: T00 WR1 +5." in out and "Adjust: cannot read 'T00 WR2 15%'" in out
-    assert "only Adjust and Ownership applied" in out
+    assert "does not read" not in out  # only an Adjust line is typed: the cash build misses nothing
