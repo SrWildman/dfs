@@ -171,6 +171,18 @@ def test_more_qbs_than_builds_uses_the_best_first_builds_and_names_the_rest():
     assert all(q in note for q in first[5:]) and "8 for 5" in note
 
 
+def test_a_top_up_counts_only_the_qbs_still_without_a_build():
+    first = fill(4, qbs=9)
+    kept = [s.players for s in first.picks]
+    got = fill(3, qbs=9, kept=kept, others=kept, total=7)
+    (note,) = [n for n in got.notes if "Left out" in n]
+    assert "More QBs still without a build than new GPP builds (5 for 3)" in note
+    assert not set(qbs_of(got)) & set(qbs_of(first)) and len(got.picks) == 3
+    # a floor takes its places first
+    (note,) = [n for n in fill(5, qbs=8, rules={"exposure": "T07 QB: >= 3"}).notes if "Left out" in n]
+    assert "More QBs with a stack than GPP builds (7 for 2 left after your floors)" in note
+
+
 def test_the_qb_limit_is_raised_just_enough_and_says_so():
     got = fill(15, qbs=4)
     assert got.max_per_qb == 4 and sorted(qbs_of(got).values()) == [3, 4, 4, 4]
@@ -235,6 +247,57 @@ def test_an_unmet_floor_gives_its_reason(rules, playable, why):
     parsed = st.parse_rules(st.RulesText(**rules), list(BY), [])
     (note,) = gpp_fill.floor_notes(parsed, Counter(), 15, playable=lambda n: playable)
     assert why in note
+
+
+@pytest.mark.parametrize("scope", ["", "gpp: "])
+@pytest.mark.parametrize("name", ["T07 RB", "T03 QB"])
+@pytest.mark.parametrize("pooled", [True, False])
+def test_never_use_beats_a_floor_on_every_route(name, scope, pooled):
+    """The floor used to fix him in from the whole slate. Never use wins: not in a build, not in a search,
+    even with the caps loosened, and even when the first candidates (or the pool) still hold him."""
+    rules = {"exposure": f"{name}: >= 3; T08 TE: >= 2", "never": f"{scope}{name}"}
+    parsed = st.parse_rules(st.RulesText(**rules), list(BY), [])
+    assert any(f"{name} is on the Never use line" in p and "Never wins" in p for p in parsed.problems)
+    asks = []
+    pool = [p for p in POOL if p.position != "QB" or p.name < "T09"]
+    got = fill(15, qbs=9, rules=rules, asks=asks, pool=[p for p in pool if pooled or p.name != name])
+    assert len(got.picks) == 15 and uses_of(got)[name] == 0 and uses_of(got)["T08 TE"] >= 2
+    assert asks and all(name in a.banned and name not in {p.name for p in a.fixed} for a in asks)
+    (note,) = gpp_fill.floor_notes(parsed, uses_of(got), 15, playable=lambda n: True)
+    assert "he is on your Never use line" in note
+    # a run that has to loosen everything still never uses him
+    short = fill(15, qbs=2, lineups=LINEUPS[:200], rules=rules, pool=pool)
+    assert short.loosened or len(short.picks) < 15
+    assert uses_of(short)[name] == 0
+
+
+def test_only_a_name_sam_typed_is_ever_fixed_in_from_outside_the_pool():
+    asks, asked_for = [], []
+
+    def playable(name):
+        asked_for.append(name)
+        return BY.get(name)
+
+    outside = {"T07 RB", "T09 WR1", "T10 QB", "T11 TE"}
+    pool = [p for p in POOL if p.name not in outside and (p.position != "QB" or p.name < "T06")]
+    inside = [s for s in LINEUPS if not outside & {p.name for p in s.players}]
+    names = {p.name for p in pool} | {"T07 RB"}
+    parsed = st.parse_rules(st.RulesText(exposure="T07 RB: >= 2"), list(BY), [])
+    got = gpp_fill.fill(
+        inside, want=12, pool=pool, rules=parsed, key=ls.top1_key, salary_cap=CAP, playable=playable,
+        search=searcher([s for s in LINEUPS if {p.name for p in s.players} <= names], asks),
+    )  # fmt: skip
+    assert uses_of(got)["T07 RB"] >= 2 and set(asked_for) == {"T07 RB"}
+    assert all({p.name for p in a.fixed} <= names for a in asks)
+
+
+def test_a_player_on_always_use_over_his_typed_cap_is_said():
+    parsed = st.parse_rules(st.RulesText(always="T01 RB", exposure="T01 RB: 5; T03 RB: 2"), list(BY), [])
+    uses = Counter({"T01 RB": 10, "T03 RB": 3})
+    assert gpp_fill.cap_notes(parsed, uses, otherwise="a lock or a Keep") == [
+        "T01 RB is in 10 GPP builds, over the 5 you asked for (he is on Always use).",
+        "T03 RB is in 3 GPP builds, over the 2 you asked for (a lock or a Keep).",
+    ]
 
 
 def test_always_use_is_in_every_build_and_has_no_cap():

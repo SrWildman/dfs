@@ -578,8 +578,8 @@ def iterate_builds(
             new = _entry_for(job, chosen, replaced, relaxed)
             final = [e for e in final if e is not replaced] + [new]
             replaced = None
-    notes.extend(_exposure_notes(rules, final))
     gpp_uses = Counter(p.name for e in final if e.kind == "gpp" for p in e.players)
+    notes.extend(gpp_fill.cap_notes(rules, gpp_uses, otherwise="a lock or a Keep"))
     if any(j.kind == "gpp" for j in work):
         opened = sum(1 for e in final if e.kind == "gpp" and e.origin != KEPT)
         kept_uses = Counter(p.name for e in final if e.kind == "gpp" and e.origin == KEPT for p in e.players)
@@ -963,17 +963,6 @@ def _give_up(job: Job, replaced: Entry | None, notes: list[str]) -> None:
         f"No {what} for {detail}: no legal lineup keeps its fixed players and also respects the rules and "
         "the exposure caps."
     )
-
-
-def _exposure_notes(rules: st.Rules, final: list[Entry]) -> list[str]:
-    out = []
-    uses = Counter(p.name for e in final if e.kind == "gpp" for p in e.players)
-    for name, cap in sorted(rules.caps.items()):
-        if uses[name] > cap:
-            out.append(
-                f"{name} is in {uses[name]} GPP builds, over the {cap} you asked for (a lock or a Keep)."
-            )
-    return out
 
 
 def _unscored(entry: Entry, kickoff: dict[str, datetime | None]) -> ls.Scored:

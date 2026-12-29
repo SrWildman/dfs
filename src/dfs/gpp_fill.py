@@ -198,6 +198,17 @@ def floor_notes(
     ]
 
 
+def cap_notes(rules: Rules, uses: Counter, *, otherwise: str) -> list[str]:
+    """One line for every typed cap the GPP builds are over: he is on Always use, or `otherwise`."""
+    always = rules.always_for("gpp")
+    return [
+        f"{name} is in {uses[name]} GPP builds, over the {cap} you asked for "
+        f"({'he is on Always use' if name in always else otherwise})."
+        for name, cap in sorted(rules.caps.items())
+        if uses[name] > cap
+    ]
+
+
 def spread_line(
     lineups: Sequence[Sequence[SwapPlayer]], pooled: Iterable[str], *, wanted: int | None = None
 ) -> str:
@@ -421,6 +432,8 @@ class _Fill:
         for name, floor in self.rules.floors.items():
             if name in self.always_names or name in self.hopeless or name in self.limits.qbs:
                 continue
+            if name in self.never:  # Never use wins over a floor (the note says so)
+                continue
             cap = self.limits.cap(name)
             target = floor if cap is None else min(floor, cap)
             if target > self.uses[name]:
@@ -548,6 +561,8 @@ class _Fill:
     def drop_extra_qbs(self) -> None:
         """More quarterbacks than builds: keep the best first builds (and any typed floor), name the rest."""
         out = []
+        waiting = [q for q in self.qbs if not self.uses[q] and not self.rules.floors.get(q)]
+        places = self.want - sum(self.needs(q) for q in self.qbs if q not in waiting)
         while sum(self.needs(q) for q in self.qbs) > self.want:
             loose = [q for q in self.qbs if not self.uses[q] and not self.rules.floors.get(q)]
             if not loose:
@@ -556,14 +571,24 @@ class _Fill:
             self.qbs = [q for q in self.qbs if q != loose[-1]]
         if out:
             self.left_out = set(out)
+            what = "More QBs with a stack than GPP builds"
+            if any(self.uses[q] for q in self.limits.qbs):  # a top-up: some have a build on the tab already
+                what = "More QBs still without a build than new GPP builds"
+            after = " left after your floors" if places < self.want else ""
             self.notes.append(
-                f"More QBs with a stack than GPP builds ({len(self.qbs) + len(out)} for {self.want}): the "
-                f"best first builds were used. Left out: {', '.join(reversed(out))}."
+                f"{what} ({len(waiting)} for {max(places, 0)}{after}): the best first builds were used. Left "
+                f"out: {', '.join(reversed(out))}."
             )
 
     def run(self, want: int | None, total: int | None, per_qb: int) -> Filled:
         self.levels = levels(self.rules.min_unique)
-        self.zero = frozenset(n for n, cap in self.rules.caps.items() if cap == 0) - self.always_names
+        # Nobody here is in a new build, whatever else asks for him: every search bans them and `fits` refuses
+        # them (a player on Always use, or locked, is Sam's own exception).
+        self.never = frozenset(self.rules.never_for("gpp")) - self.always_names
+        self.zero = self.never | (
+            frozenset(n for n, cap in self.rules.caps.items() if cap == 0) - self.always_names
+        )
+        self.pool = [p for p in self.pool if p.name not in self.never]
         self.given_up: set[str] = set()
         self.want = want or 0
         self.limits = Limits(self.rules, total or 1, per_qb, frozenset(self.qb_player), self.always_names)

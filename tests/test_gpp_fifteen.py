@@ -99,6 +99,25 @@ def test_a_rerun_replaces_dropped_builds_inside_the_same_limits(fifteen, edge, r
     assert 0 < phases["search"] and sum(phases.values()) <= result.report.seconds + 0.5
 
 
+def test_never_use_beats_a_floor_in_a_fresh_run_and_a_top_up_and_always_over_its_cap_is_said(edge):
+    never = "T04 RB2"
+    typed = st.RulesText(
+        exposure=f"{never}: >= 3; T01 WR1: 1", never=never, always="gpp: T01 WR1", wanted="cash 0, gpp 5"
+    )
+    parsed = st.parse_rules(typed, list(edge["Name"]), set(edge["Team"]))
+    options = {"n_sims": N_SIMS, "shapes": SHAPES}
+    fresh = syn.run(edge, pool_tags(edge), cash_builds=0, gpp_builds=5, rules=parsed, **options)
+    topped = li.iterate_builds(
+        edge, pool_tags(edge), build_specs(edge), st.TabState(rules=typed), None, now=syn.NOW, cap=syn.CAP,
+        cash_line=145.0, gpp_target=190.0, metric="CalPts", **options,
+    ).report  # fmt: skip
+    for report in (fresh, topped):
+        assert len(report.builds) == 5
+        assert never not in {p.name for b in report.builds for p in b.players}
+        assert any(never in n and "Never use line" in n for n in report.notes)
+        assert "T01 WR1 is in 5 GPP builds, over the 1 you asked for (he is on Always use)." in report.notes
+
+
 @needs_node
 def test_fifteen_builds_reach_fifteen_different_entries(fifteen, edge, rules, node_module, tmp_path):  # noqa: F811
     grid = tab_of(fifteen, edge, rules)
