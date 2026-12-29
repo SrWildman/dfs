@@ -4824,13 +4824,14 @@ def _run_suggest(
                 ("Never use", box.never_for("cash")),
                 ("Stack rules", box.stacks),
                 ("Build rules", box.min_unique or box.max_per_game),
+                (f"Builds wanted (cash {box.wanted.get('cash')})", box.wanted.get("cash", cash) != cash),
             )
             if set_
         ]
         if cash and cash_lines:
             report.notes.append(
                 f"The cash build of a fresh run does not read {', '.join(cash_lines)}: `--iterate --only "
-                "cash` builds it again around them."
+                "cash` builds it again around them, and `--cash N` sets how many (`--cash 0`: none)."
             )
         if tab.builds and state.latest is not None:
             report.notes.append(

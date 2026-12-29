@@ -322,6 +322,14 @@ def test_the_last_line_of_the_run_is_the_spread(cfg, edge, capsys, monkeypatch):
     assert notes.index("does not read Never use") < notes.index("GPP spread, 15 builds: x")
 
 
+def test_a_cash_count_a_fresh_run_ignores_is_named(cfg, edge, capsys, monkeypatch):
+    _, out = with_rules(cfg, edge, capsys, monkeypatch, wanted="cash 0, gpp 15")
+    flat = " ".join(out.split())
+    assert "does not read Builds wanted (cash 0)" in flat and "`--cash 0`: none" in flat
+    _, out = with_rules(cfg, edge, capsys, monkeypatch, wanted="cash 1, gpp 15")  # what it makes anyway
+    assert "does not read" not in out
+
+
 def test_max_per_qb_is_an_option_of_the_command():
     import inspect
 

@@ -387,6 +387,11 @@ def parse_rules(text: RulesText, names: Sequence[str], teams: Iterable[str]) -> 
     for name in sorted(rules.never & set(rules.always)):
         rules.problems.append(f"{name} is on both the Always use and Never use lines: Never wins")
     rules.always = [n for n in rules.always if n not in rules.never]
+    for name in sorted(rules.never_for("gpp") & {n for n, floor in rules.floors.items() if floor > 0}):
+        rules.problems.append(
+            f"{name} is on the Never use line, and Max exposure asks for at least {rules.floors[name]} "
+            "builds: Never wins"
+        )
     for kind in sorted(rules.always_kind):
         for name in sorted(rules.never_for(kind) & set(rules.always_kind[kind])):
             rules.problems.append(

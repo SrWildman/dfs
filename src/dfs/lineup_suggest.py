@@ -1092,18 +1092,14 @@ def suggest_builds(
                 "No stacked GPP lineup fits: a stack needs a QB and one of his teammates (a RB, WR or TE) "
                 f"from your pool ({len(gpp_pool)} players)."
             )
-        for line in (
-            gpp_fill.floor_notes(
-                rules,
-                Counter(p.name for pick in picks for p in pick.players),
-                filled.wanted,
-                playable=lambda name: playable(name) is not None,
-            )
-            if picks
-            else ()
-        ):
-            report.notes.append(line)
         if picks:
+            uses = Counter(p.name for pick in picks for p in pick.players)
+            report.notes.extend(gpp_fill.cap_notes(rules, uses, otherwise="nothing else fits"))
+            report.notes.extend(
+                gpp_fill.floor_notes(
+                    rules, uses, filled.wanted, playable=lambda name: playable(name) is not None
+                )
+            )
             report.spread = gpp_fill.spread_line(
                 [pick.players for pick in picks],
                 [p.name for p in gpp_pool if p.name in tags],
