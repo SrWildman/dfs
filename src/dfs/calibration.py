@@ -22,6 +22,8 @@ bias we have already measured, then averaged".
    compare players, not sources) and n is that row count. A player's own weights are renormalised
    over the sources he actually has.
 4. `CalPts = sum(w * calibrated_source)`, rounded to 0.1.
+5. `CalPts = 0` for a player who is not playing (`not_playing`): OUT or IR, or every source at a real 0. The
+   bias of step 2 is measured on players who played; adding it to nothing gave Bhayshul Tuten 8.4 while OUT.
 
 **Shadow sources.** A source named in `[projection] shadow_sources` (`ShadowPolicy`) is scored by Model
 Check from its first week but is NOT in the blend until it has `shadow_min_weeks` scored weeks in the
@@ -100,6 +102,8 @@ SHADOW_MIN_ROWS_PER_WEEK = 20
 # 0.012), squared error 0.68 better (SE 0.40): not worse, so QB uses it. TE (269 players): MAE 0.040 better
 # (SE 0.042) but squared error 0.62 WORSE (SE 0.41, 1.5 SE; better in 2 of 9 weeks): held for Sam's call.
 AGGPTS_POSITIONS: tuple[str, ...] = ("QB",)
+# DraftKings' statuses that mean he does not play (`derived.OUT_STATUSES`; Doubtful is not one of them).
+NOT_PLAYING = frozenset({"OUT", "IR"})
 _EPS = 1e-9
 
 
@@ -323,14 +327,37 @@ def calibrated_sources(frame: pd.DataFrame, calibration: Calibration) -> pd.Data
     return out
 
 
+def not_playing(frame: pd.DataFrame) -> pd.Series:
+    """The rows whose `CalPts` is 0, whatever the bias or the lagging sources say: `Avail` OUT or IR, or
+    nobody projects him: `ProjPts` and `AggPts` both 0.
+
+    Both must BE 0: a blank is a missing projection, never a zero. And TFFB lists a player it has not
+    projected yet at 0 too, so when a source outside AggPts (ESPN, the props) has him above 0 and he is not
+    OUT or IR, his zeros may only be missing ones and he keeps his blend."""
+    out = pd.Series(False, index=frame.index)
+    if "Avail" in frame.columns:
+        out |= frame["Avail"].astype(str).str.strip().str.upper().isin(NOT_PLAYING)
+    if {TFFB_SOURCE, "AggPts"} <= set(frame.columns):
+        zero = (pd.to_numeric(frame[TFFB_SOURCE], errors="coerce") == 0) & (
+            pd.to_numeric(frame["AggPts"], errors="coerce") == 0
+        )
+        for source in SHADOW_SOURCES_DEFAULT:  # the sources AggPts does not hold
+            if source in frame.columns:
+                zero &= ~(pd.to_numeric(frame[source], errors="coerce") > 0)
+        out |= zero
+    return out
+
+
 def predict(frame: pd.DataFrame, calibration: Calibration) -> pd.Series:
     """`CalPts` per row. With no history (`calibration.is_empty`) it is `AggPts`; otherwise the
     weighted mean of the calibrated sources the player has, weights renormalised over those sources,
     rounded to 0.1, except at `AGGPTS_POSITIONS` (QB), where it is `AggPts` whenever he has one. A player
-    with no source at all is NaN, never 0."""
+    who is not playing (`not_playing`) is 0. A player with no source at all is NaN, never 0."""
+    gone = not_playing(frame)
     if calibration.is_empty:
         if "AggPts" in frame.columns:
-            return pd.to_numeric(frame["AggPts"], errors="coerce")
+            agg = pd.to_numeric(frame["AggPts"], errors="coerce")
+            return agg.mask(gone & agg.notna(), 0.0)
         return pd.Series(np.nan, index=frame.index)
     cal = calibrated_sources(frame, calibration)
     weight = pd.DataFrame(
@@ -348,6 +375,7 @@ def predict(frame: pd.DataFrame, calibration: Calibration) -> pd.Series:
         agg = pd.to_numeric(frame["AggPts"], errors="coerce")
         use = frame["Position"].isin(AGGPTS_POSITIONS) & agg.notna()
         value = value.where(~use, agg)
+    value = value.mask(gone & value.notna(), 0.0)
     return apply_residual(frame, value.round(CAL_DECIMALS), calibration.residual)
 
 
@@ -504,14 +532,14 @@ def fit_residual(
 
 
 def residual_adjustment(frame: pd.DataFrame, residual: Residual | None) -> pd.Series:
-    """The points each row moves by (0 where no flag is on or the step is off)."""
+    """The points each row moves by (0 where no flag is on, the step is off, or he is not playing)."""
     if residual is None or not residual.active:
         return pd.Series(0.0, index=frame.index)
     flags = term_flags(frame, list(residual.offsets))
     shift = pd.Series(0.0, index=frame.index)
     for term, offset in residual.offsets.items():
         shift = shift + flags[term].astype(float) * offset
-    return shift
+    return shift.mask(not_playing(frame), 0.0)
 
 
 def apply_residual(frame: pd.DataFrame, plain: pd.Series, residual: Residual | None) -> pd.Series:
@@ -556,10 +584,11 @@ class GapExplanation:
 
 def explain_gap(row: pd.Series, fitted: Calibration | None) -> GapExplanation | None:
     """Split `CalPts - ProjPts` for one player into the bias part and the sources part. None when there is
-    nothing to explain (no projection to compare, or no calibration was fitted)."""
+    nothing to explain (no projection to compare, no calibration was fitted, or he is not playing, so his
+    CalPts is a plain 0)."""
     tffb = pd.to_numeric(row.get(TFFB_SOURCE), errors="coerce")
     cal = pd.to_numeric(row.get("CalPts"), errors="coerce")
-    if fitted is None or pd.isna(tffb) or pd.isna(cal):
+    if fitted is None or pd.isna(tffb) or pd.isna(cal) or not_playing(row.to_frame().T).iloc[0]:
         return None
     position, salary = row["Position"], row["Salary"]
     tier = int(tier_index(pd.Series([position]), pd.Series([salary])).iloc[0])

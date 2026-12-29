@@ -431,3 +431,78 @@ def test_a_qb_calpts_is_aggpts_and_his_gap_has_no_bias_part():
     assert rb["CalPts"] > 19.0  # the RB keeps the bias-corrected blend
     gap = cal.explain_gap(qb, fitted)
     assert gap.bias == 0.0 and gap.sources == 1.0
+
+
+# ---------------------------------------------------------------------------------------------------------
+# CalPts is 0 for a player who is not playing: the bias is not added to nothing
+# ---------------------------------------------------------------------------------------------------------
+
+
+def _biased_fit():
+    """Cheap RBs beat every source by 5, so the RB cell bias is well above 0."""
+    fitted = cal.fit(_rows(1, 200, sleeper=10.0, fp=10.0), before_week=2)
+    assert fitted.bias[("ProjPts", "RB", 0)] > 4
+    return fitted
+
+
+def _player(**kw):
+    base = {"Position": "RB", "Salary": 4000, "ProjPts": 0.0, "SleeperPts": np.nan, "FantasyProsPts": np.nan}
+    return {**base, "AggPts": 0.0, "Avail": np.nan, "EspnPts": np.nan, "PropPts": np.nan, **kw}
+
+
+def test_a_player_everybody_has_at_zero_gets_no_bias():
+    frame = pd.DataFrame(
+        [
+            _player(),  # Tuten-like: TFFB and AggPts both 0
+            _player(SleeperPts=0.0, FantasyProsPts=0.0, EspnPts=0.0),
+            _player(ProjPts=6.0, AggPts=6.0),
+        ]
+    )
+    values = cal.predict(frame, _biased_fit())
+    assert values.tolist()[:2] == [0.0, 0.0]
+    assert values[2] > 10  # a real projection still gets the bias
+
+
+def test_out_and_ir_are_zero_whatever_the_lagging_sources_say_and_q_and_d_are_not():
+    stale = {"ProjPts": 9.1, "FantasyProsPts": 13.4, "AggPts": 11.2, "EspnPts": 13.6}
+    frame = pd.DataFrame([_player(**stale, Avail=a) for a in ("OUT", "IR", "D", "Q", "", None, np.nan)])
+    values = cal.predict(frame, _biased_fit())
+    assert values.tolist()[:2] == [0.0, 0.0]
+    assert (values[2:] > 10).all() and values[2:].nunique() == 1
+
+
+def test_a_missing_projection_is_never_read_as_a_zero():
+    frame = pd.DataFrame(
+        [
+            _player(ProjPts=np.nan, AggPts=np.nan, Avail="OUT"),  # nobody has him at all: stays blank
+            _player(ProjPts=np.nan, SleeperPts=0.0),  # TFFB is blank, not 0
+            _player(SleeperPts=9.0, AggPts=4.5),  # TFFB has not projected him yet, Sleeper has
+            _player(EspnPts=9.0),  # not in AggPts, but ESPN has him, and he is not out
+            _player(PropPts=9.0),
+            _player(EspnPts=9.0, Avail="OUT"),  # he is out: 0
+        ]
+    )
+    gone = cal.not_playing(frame)
+    assert gone.tolist() == [True, False, False, False, False, True]
+    values = cal.predict(frame, _biased_fit())
+    assert np.isnan(values[0]) and values[5] == 0.0
+    assert (values[1:5] > 0).all()
+
+
+def test_the_zero_holds_for_a_qb_in_week_one_and_through_the_residual_step():
+    qb = pd.DataFrame([_player(Position="QB", Salary=6200, SleeperPts=18.0, AggPts=10.5, Avail="OUT")])
+    assert cal.predict(qb, _biased_fit()).tolist() == [0.0]
+    assert cal.predict(qb, cal.Calibration(sources=cal.CAL_SOURCES)).tolist() == [0.0]  # Week 1: AggPts
+    up = cal.Residual(signals=("valadj",), offsets={"valadj_top": 1.0})
+    flagged = pd.DataFrame([_player(ValAdjTop=True), _player(ProjPts=6.0, AggPts=6.0, ValAdjTop=True)])
+    assert cal.residual_adjustment(flagged, up).tolist() == [0.0, 1.0]
+    assert cal.apply_residual(flagged, pd.Series([0.0, 9.0]), up).tolist() == [0.0, 10.0]
+
+
+def test_frames_without_avail_or_aggpts_are_left_alone_and_a_zero_has_no_gap_to_explain():
+    fitted = _biased_fit()
+    bare = pd.DataFrame([_player()]).drop(columns=["Avail", "AggPts"])
+    assert not cal.not_playing(bare).any()
+    assert cal.predict(bare, fitted)[0] > 0
+    out = pd.Series({**_player(ProjPts=9.1, AggPts=9.1, Avail="OUT"), "CalPts": 0.0})
+    assert cal.explain_gap(out, fitted) is None
