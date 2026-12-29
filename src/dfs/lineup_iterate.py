@@ -362,7 +362,7 @@ def iterate_builds(
     candidates: dict[tuple, list[list[SwapPlayer]]] = {}
     cutoffs: list[float] = []
     for n, (key, job) in enumerate(keys.items()):
-        t = clock.now()
+        began, t = time.monotonic(), clock.now()  # the phase time, and the budget (search work)
         pool = _pool_with(pools[job.kind], job.fixed, frozenset(rules.never_for(job.kind)))
         box = t + max(0.0, deadline - t) / (len(keys) - n)
         leaf = _leaf(rules, tags, job.kind)
@@ -403,7 +403,7 @@ def iterate_builds(
                 cutoffs.append(cutoff)
         report.complete = report.complete and done
         candidates[key] = lineups
-        timed("search", t)
+        timed("search", began)
 
     # --- every candidate simulated together ----------------------------------------------------------------
     t = time.monotonic()

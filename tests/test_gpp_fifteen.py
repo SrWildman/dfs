@@ -95,6 +95,8 @@ def test_a_rerun_replaces_dropped_builds_inside_the_same_limits(fifteen, edge, r
     check(result.report.builds)
     assert kept <= {frozenset(p.name for p in b.players) for b in result.report.builds}
     assert "15 builds: " in result.report.spread
+    phases = result.report.phases
+    assert 0 < phases["search"] and sum(phases.values()) <= result.report.seconds + 0.5
 
 
 @needs_node
