@@ -34,8 +34,9 @@ error, and its exit code; keys and tokens are blanked. Then run the same command
 **`dfs week close --slate thu` is refused.**
 Cause: `[slates.thu]` in config.toml is still Thanksgiving's sheet (`week = 12`), and the week being closed is another
 one, or Week 12 is closed already.
-Fix: none needed for a normal week: `dfs week close` books that week's Thursday entries in the main ledger. For a new
-slate, set its sheet up first (`dfs week new --slate <key> "<url>"`).
+Fix: none needed for a normal week: `dfs week close` books that week's Thursday entries in the main ledger. If the
+slate itself was never closed (the main close warns about it first), delete that week's main record
+(`data/week/closed/<season>-wk<NN>.json`), close the slate, then run `dfs week close` again. For a new slate, set its sheet up first (`dfs week new --slate <key> "<url>"`).
 
 ---
 

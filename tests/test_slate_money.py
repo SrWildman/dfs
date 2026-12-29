@@ -14,12 +14,14 @@ from contextlib import contextmanager
 
 import pandas as pd
 import pytest
+import requests
+import typer
 
 from dfs import cli, slate, slate_chain, weekly_reset
 from dfs.bankroll import parse_contest_history
 from dfs.config import Config, for_slate
 from dfs.sheet_season_view import FIRST_ROW, build_season_grid, chart_data_grid
-from dfs.sheets import column_index, column_letter
+from dfs.sheets import SheetsTimeoutError, column_index, column_letter
 
 SEASON = 2026
 HEADER = (
@@ -486,6 +488,95 @@ def _week_new_main(monkeypatch, tmp_path, base: Config, sheets, new_id: str):
     sheets[new_id].title = "Copy of Template"
     cli.week_new(sheet_url=new_id, week=12, yes=True, slate_key="main", reset_only=False, from_sheet=None)
     assert sheets[new_id].title == "Week 12"
+
+
+# -- a read that fails is not a tab that is missing --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "error",
+    [requests.ConnectionError("network down"), SheetsTimeoutError("no answer")],
+    ids=["net", "timeout"],
+)
+@pytest.mark.parametrize("tab", ["Season", "Results"])
+def test_a_failed_read_of_the_logs_stops_week_new_before_any_write(
+    season, monkeypatch, tmp_path, capsys, tab, error
+):
+    """One dropped read used to pass for "no Season tab": the history was left behind, config.toml moved."""
+    sheets, _ = season
+    old, new = sheets["W11"], sheets["W12"]
+    before = {t: dict(c) for t, c in new.cells.items()}
+    real, hit = old.read_range, []
+
+    def flaky(t, a1):
+        if t == tab and not hit:
+            hit.append(a1)
+            raise error
+        return real(t, a1)
+
+    monkeypatch.setattr(old, "read_range", flaky)
+    with pytest.raises(typer.Exit) as stopped:
+        _week_new_main(monkeypatch, tmp_path, _cfg("W11", None, None), sheets, "W12")
+    out = " ".join(capsys.readouterr().out.split())
+    assert stopped.value.exit_code == 1 and hit
+    assert f"Could not read '{tab}'" in out and str(error) in out and "nothing to carry" not in out
+    assert "Nothing changed: config.toml still points at Week 11" in out
+    assert new.title == "Copy of Template" and new.cells == before
+    assert 'sheet_id = "W11"' in (tmp_path / "config.toml").read_text()
+
+
+@pytest.mark.parametrize("tab", ["Season", "Results"])
+def test_a_tab_that_really_is_missing_carries_nothing_and_says_so(season, monkeypatch, tmp_path, capsys, tab):
+    sheets, _ = season
+    old = sheets["W11"]
+    real = old.tab_exists
+    monkeypatch.setattr(old, "tab_exists", lambda t: t != tab and real(t))
+    monkeypatch.setattr(cli, "_carry_preflight_or_exit", lambda *a, **k: None)
+    _week_new_main(monkeypatch, tmp_path, _cfg("W11", None, None), sheets, "W12")
+    assert f"No '{tab}' tab on" in " ".join(capsys.readouterr().out.split())
+
+
+def test_a_failed_look_for_a_slates_row_is_not_taken_for_none(season, monkeypatch):
+    from dfs import results_rows
+
+    def down(*a, **k):
+        raise SheetsTimeoutError("no answer")
+
+    monkeypatch.setattr(results_rows, "has_slate_rows", down)
+    with pytest.raises(SheetsTimeoutError):
+        cli._results_have_slate_rows(object(), None)
+
+
+@pytest.mark.parametrize(
+    ("method", "tab"),
+    [
+        ("set_title", None),
+        ("update_range", "Bankroll"),
+        ("update_range", "Results"),
+        ("update_range", "Season"),
+    ],
+)
+def test_every_write_that_fails_says_where_config_points_and_to_run_it_again(
+    season, monkeypatch, tmp_path, capsys, method, tab
+):
+    sheets, _ = season
+    new = sheets["W12"]
+    sheets["W11"].cells["Results"]["B12"] = 150.5
+    monkeypatch.setattr(cli, "_carry_results_team_colour_headers", lambda *a: None)
+    real = getattr(new, method)
+
+    def down(*a, **k):
+        if tab is None or a[0] == tab:
+            raise requests.ConnectionError("network down")
+        return real(*a, **k)
+
+    monkeypatch.setattr(new, method, down)
+    with pytest.raises(typer.Exit) as stopped:
+        _week_new_main(monkeypatch, tmp_path, _cfg("W11", None, None), sheets, "W12")
+    out = " ".join(capsys.readouterr().out.split())
+    assert stopped.value.exit_code == 1 and "network down" in out
+    assert "config.toml still points at Week 11. Run the same `dfs week new` again" in out
+    assert 'sheet_id = "W11"' in (tmp_path / "config.toml").read_text()
 
 
 # -- the pure parts ------------------------------------------------------------------------------------------

@@ -117,6 +117,23 @@ def standings_divert(cfg: Config, history_csv: Path | None) -> Callable[[str], P
     return lambda contest_id: standings_dir(by_contest[contest_id]) if contest_id in by_contest else None
 
 
+def how_to_close(key: str, season: int, week: int) -> str:
+    """What to do about a slate of Week `week` that still has to be closed. `dfs week close --slate <key>` is
+    refused once that week's main slate is closed, so the line then says how to reopen the week."""
+    from dfs import closed_week
+
+    command = f"`dfs week close --slate {key}`"
+    if not closed_week.is_closed(season, week, slate.MAIN):
+        return f"Run {command} before Week {week}'s main close is done: it is refused after that."
+    record = closed_week.record_path(season, week, slate.MAIN)
+    if not record.exists():  # a week closed before the record existed
+        return f"{command} is refused, since Week {week} is closed."
+    return (
+        f"{command} is refused, since Week {week} is closed. To close the slate, delete {record}, run "
+        f"{command}, then `dfs week close` again."
+    )
+
+
 def close_lines(cfg: Config, history_csv: Path | None, season: int, week: int | None) -> list[str]:
     """What the main close did with each secondary slate set up for Week `week`: its entries and money
     (left for its own sheet), where its standings are, and that its learning is its own close's. Empty
@@ -124,6 +141,7 @@ def close_lines(cfg: Config, history_csv: Path | None, season: int, week: int | 
     keys = configured(cfg)
     if not keys or history_csv is None or week is None:
         return []
+    from dfs import closed_week
     from dfs.contests import history
 
     try:
@@ -143,12 +161,17 @@ def close_lines(cfg: Config, history_csv: Path | None, season: int, week: int | 
             float(history.money(a)) + float(history.money(b))
             for a, b in zip(rows["Winnings_Non_Ticket"], rows["Winnings_Ticket"], strict=True)
         )
+        booked = (
+            "booked on its own sheet by its own close."
+            if closed_week.is_closed(season, week, key)
+            else f"and not booked yet: this slate was never closed. {how_to_close(key, season, week)}"
+        )
         kept = standings_dir(key)
         n_files = len([p for p in kept.iterdir() if p.is_file()]) if kept.is_dir() else 0
         lines.append(
             f"The {slate.label(key)} slate, Week {week}: {len(rows)} entr{'y' if len(rows) == 1 else 'ies'}, "
-            f"${fees:,.2f} in fees, net {won - fees:+,.2f}: left out of this sheet's ledger, booked on its "
-            f"own sheet by `dfs week close --slate {key}`. Its standings are kept apart ({n_files} file(s) "
+            f"${fees:,.2f} in fees, net {won - fees:+,.2f}: left out of this sheet's ledger, {booked} Its "
+            f"standings are kept apart ({n_files} file(s) "
             f"in {kept}); its learning (Results, the post-mortem, edge at lock, the scorecards) is its own "
             "close's, and no model fit here saw it."
         )

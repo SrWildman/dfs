@@ -58,7 +58,8 @@ def test_a_header_that_is_there_and_wrong_still_stops_it():
     assert cli._accept_emptied_edge(EDGE, client, [HEADER_ISSUE]) == [HEADER_ISSUE]
 
 
-def test_a_network_error_midway_is_said_not_a_traceback(monkeypatch, capsys):
+@pytest.mark.parametrize("step", ["clear_previous_week", "clear_synced_tabs"])
+def test_a_network_error_midway_is_said_not_a_traceback(monkeypatch, capsys, step):
     def down(*a, **k):
         raise TransportError("no route")
 
@@ -66,13 +67,13 @@ def test_a_network_error_midway_is_said_not_a_traceback(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_reset_suggested_on_new_sheet", lambda *a: None)
     monkeypatch.setattr(cli, "_refresh_stakes_block", lambda *a: None)
     monkeypatch.setattr("dfs.sheet_week_reset.reset_views", lambda *a: [])
-    monkeypatch.setattr(cli, "clear_synced_tabs", down)
+    monkeypatch.setattr(cli, step, down)
     from test_week_new_copy import CFG
 
     with pytest.raises(typer.Exit):
-        cli._reset_new_sheet(CFG, object())
+        cli._reset_new_sheet(CFG, object(), "Week 15")
     text = out(capsys)
-    assert "no route" in text and "config.toml was not changed" in text and "again" in text
+    assert "no route" in text and "config.toml still points at Week 15" in text and "again" in text
 
 
 def test_a_login_that_could_not_be_renewed_is_retried(monkeypatch):
@@ -187,6 +188,75 @@ def test_a_key_is_never_kept(secret):
             print(piece, end="")
     text = path.read_text()
     assert "0123456789abcdef" not in text and "a0AfH6SMB" not in text and "\x1b" not in text
+
+
+MADE_UP = "k3yMadeUpForThisTest0123456789abcdefXYZ"
+
+
+@pytest.fixture
+def holds_a_key(monkeypatch):
+    monkeypatch.setenv("ODDS_API_KEY", MADE_UP)
+
+
+def pieces(key=MADE_UP, size=6):
+    return [key[i : i + size] for i in range(len(key) - size + 1)]
+
+
+@pytest.mark.parametrize("lead", range(0, 60, 7))
+def test_a_known_key_the_terminal_wrapped_is_hidden_whole(holds_a_key, lead):
+    """Rich breaks a long URL at the terminal's width: the key's tail then stands on a line of its own."""
+    from rich.console import Console
+
+    with run_output.kept("dfs week new") as path:
+        console = Console(width=80)
+        console.print(f"failed: 401 https://api.example.com/{'x' * lead}?a=1&apiKey={MADE_UP}&regions=us")
+        console.print("the next line")
+    text = path.read_text()
+    assert not [p for p in pieces() if p in text]
+    assert "[hidden]" in text and "the next line" in text and "exit code 0" in text
+
+
+def test_a_known_key_wrapped_in_a_table_cell_is_hidden_whole(holds_a_key):
+    from rich.console import Console
+    from rich.table import Table
+
+    with run_output.kept("dfs week new") as path:
+        table = Table("source", "status")
+        table.add_row("odds_props", f"failed: https://api.example.com/v4/sports/odds?apiKey={MADE_UP}&r=us")
+        Console(width=50).print(table)
+    assert not [p for p in pieces() if p in path.read_text()]
+
+
+def test_a_known_key_in_a_traceback_is_hidden(holds_a_key):
+    with pytest.raises(RuntimeError), run_output.kept("dfs week new") as path:
+        raise RuntimeError(f"bad key {MADE_UP}")
+    assert MADE_UP not in path.read_text()
+
+
+def test_the_known_keys_come_from_config_and_the_google_key_file(monkeypatch, tmp_path):
+    import json
+
+    creds = tmp_path / "key.json"
+    creds.write_text(
+        json.dumps({"private_key": "-----BEGIN X-----\nabc/def\n", "private_key_id": "id0123456"})
+    )
+    cfg = SimpleNamespace(
+        odds_api=SimpleNamespace(key="odds0123"), google_sheets=SimpleNamespace(credentials_file="key.json")
+    )
+    monkeypatch.setattr("dfs.config.load_base_config", lambda: cfg)
+    monkeypatch.setattr(paths, "credentials_path", lambda name: creds)
+    got = run_output.known_secrets()
+    assert {"odds0123", "id0123456", "-----BEGINX-----abc/def"} <= set(got)
+
+
+def test_a_line_waits_only_while_a_key_may_have_begun(holds_a_key):
+    with run_output.kept("dfs week new") as path:
+        print("plain")
+        assert "plain" in path.read_text()  # written at once: a killed run still leaves its log
+        print("ends in " + MADE_UP[:4])
+        assert "ends in" not in path.read_text()
+        print("something else")
+        assert f"ends in {MADE_UP[:4]}" in path.read_text()
 
 
 def test_the_scoreboard_the_reset_clears_is_the_one_the_sync_writes():

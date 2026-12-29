@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import NoReturn
 
 import pandas as pd
 import typer
@@ -5100,7 +5101,7 @@ def _carry_results_team_colour_headers(
         # Column widths are set from the header text; re-apply them so a longer name is not cut off.
         style_results(new_client, results_cfg.tab, last_row=results_cfg.last_row)
         return carried
-    except SheetsError as e:
+    except SHEETS_FAILURES as e:
         console.print(f"[yellow]Could not carry the {results_cfg.tab!r} team-colour headers: {e}[/yellow]")
         return None
 
@@ -5395,7 +5396,7 @@ def week_new(
     except SHEETS_FAILURES as e:
         console.print(f"[red]Could not open the new sheet ({new_sheet_id}):[/red] {e}")
         console.print("Make sure it's shared with the service account and try again.")
-        raise typer.Exit(code=1) from e
+        _exit_unchanged(old_title, e)
 
     console.print(f"Current sheet: [bold]{old_title}[/bold]\n{old_url}\n")
     console.print(f"New sheet:     [bold]{new_title}[/bold]\n{new_url}\n")
@@ -5416,7 +5417,7 @@ def week_new(
             f"[red]{e}[/red]\nNot overwriting -- pass --week to confirm which one is right, or "
             "rename the sheet yourself first if neither is."
         )
-        raise typer.Exit(code=1) from e
+        _exit_unchanged(old_title, e)
     if not reset_only and closed_week.is_closed(nfl_calendar.current_season(), resolved_week, slate.MAIN):
         console.print(
             f"[red]Week {resolved_week} is already closed.[/red] Pass --week for the week this sheet is for. "
@@ -5434,7 +5435,7 @@ def week_new(
         issues = run_doctor(new_client, cfg, title=new_title, check_title=False)
     except SHEETS_FAILURES as e:
         console.print(f"[red]Sheets error checking the new sheet:[/red] {e}")
-        raise typer.Exit(code=1) from e
+        _exit_unchanged(old_title, e)
     # An old-layout Suggested tab is what the reset below replaces: not a reason to stop before it.
     for issue in issues:
         if issue.severity == "warn":
@@ -5449,7 +5450,7 @@ def week_new(
             "Fix the sheet (or its config.toml mapping) and re-run, or run "
             f"`dfs doctor --sheet-id {new_sheet_id}` for the same report on its own."
         )
-        raise typer.Exit(code=1)
+        _exit_unchanged(old_title)
     console.print("[green]OK[/green] new sheet passed structural checks\n")
 
     # The bankroll and Season come from the slate right before this week by date (`slate_chain`): Week 12
@@ -5475,7 +5476,7 @@ def week_new(
             carryover.append((new_cell, resolved))
     except SHEETS_FAILURES as e:
         console.print(f"[red]Could not read {bankroll_tab!r} on the current sheet:[/red] {e}")
-        raise typer.Exit(code=1) from e
+        _exit_unchanged(old_title, e)
 
     console.print("Bankroll to carry forward:")
     for (old_cell, _), (new_cell, value) in zip(BANKROLL_CARRYOVER_CELLS, carryover, strict=True):
@@ -5483,14 +5484,23 @@ def week_new(
 
     results_cfg = cfg.results
     results_rows: list[list[str]] = []
+    results_slate_rows = False
+    # Only a tab that really is not there means "nothing to carry": a read that failed (no connection, a
+    # quota, a timeout) stops here, or the season's history would be left behind without a word.
     try:
-        results_rows = old_client.read_range(
-            results_cfg.tab, f"A{results_cfg.first_row}:J{results_cfg.last_row}"
-        )
-    except SHEETS_FAILURES:
-        console.print(
-            f"\n[yellow]No {results_cfg.tab!r} tab on the current sheet -- nothing to carry forward.[/yellow]"
-        )
+        if old_client.tab_exists(results_cfg.tab):
+            results_rows = old_client.read_range(
+                results_cfg.tab, f"A{results_cfg.first_row}:J{results_cfg.last_row}"
+            )
+            results_slate_rows = _results_have_slate_rows(old_client, results_cfg)
+        else:
+            console.print(
+                f"\n[yellow]No {results_cfg.tab!r} tab on the current sheet -- nothing to carry "
+                "forward.[/yellow]"
+            )
+    except SHEETS_FAILURES as e:
+        console.print(f"[red]Could not read {results_cfg.tab!r} on the current sheet:[/red] {escape(str(e))}")
+        _exit_unchanged(old_title, e)
     weeks_found = [r[0] for r in results_rows if r and r[0].strip()]
     if weeks_found:
         console.print(f"\n{results_cfg.tab!r} weeks to carry forward: {', '.join(weeks_found)}")
@@ -5499,21 +5509,32 @@ def week_new(
     season_rows: list[list[str]] = []
     old_season_other = new_season_other = False
     try:
-        # R:S (Other Net/Risked, Plan D item 2) only where both sheets have them: on an older Season tab S
-        # is the hidden chart block, which must neither be read as money nor overwritten.
-        old_season_other = has_other_columns(carry_client, season_cfg)
-        new_season_other = has_other_columns(new_client, season_cfg)
-        last_col = LAST_SEASON_VALUE_COLUMN if old_season_other else "M"
-        season_rows = carry_client.read_range(
-            season_cfg.tab, f"A{season_cfg.first_row}:{last_col}{season_cfg.last_row}"
-        )
-    except SHEETS_FAILURES:
-        console.print(
-            f"\n[yellow]No {season_cfg.tab!r} tab on the current sheet -- nothing to carry forward.[/yellow]"
-        )
+        if carry_client.tab_exists(season_cfg.tab):
+            # R:S (Other Net/Risked, Plan D item 2) only where both sheets have them: on an older Season tab S
+            # is the hidden chart block, which must neither be read as money nor overwritten. A new sheet with
+            # no Season tab at all is the preflight's to report, below.
+            old_season_other = has_other_columns(carry_client, season_cfg)
+            new_season_other = new_client.tab_exists(season_cfg.tab) and has_other_columns(
+                new_client, season_cfg
+            )
+            last_col = LAST_SEASON_VALUE_COLUMN if old_season_other else "M"
+            season_rows = carry_client.read_range(
+                season_cfg.tab, f"A{season_cfg.first_row}:{last_col}{season_cfg.last_row}"
+            )
+        else:
+            console.print(
+                f"\n[yellow]No {season_cfg.tab!r} tab on {escape(carry_title)} -- nothing to carry "
+                "forward.[/yellow]"
+            )
+    except SHEETS_FAILURES as e:
+        where = f"{season_cfg.tab!r} on {escape(carry_title)}"
+        console.print(f"[red]Could not read {where}:[/red] {escape(str(e))}")
+        _exit_unchanged(old_title, e)
 
-    _carry_preflight_or_exit(cfg, old_client, new_client, new_sheet_id, season_client=carry_client)
-    source = _detect_source_or_exit(cfg, new_client, new_title, resolved_week)
+    _carry_preflight_or_exit(
+        cfg, old_client, new_client, new_sheet_id, season_client=carry_client, old_title=old_title
+    )
+    source = _detect_source_or_exit(cfg, new_client, new_title, resolved_week, old_title)
 
     if reset_only:
         confirm_prompt = (
@@ -5540,7 +5561,7 @@ def week_new(
             new_client.set_title(target_title)
         except SHEETS_FAILURES as e:
             console.print(f"[red]Could not rename the new sheet:[/red] {e}")
-            raise typer.Exit(code=1) from e
+            _exit_run_again(old_title, e)
         console.print(f'[green]OK[/green] titled the new sheet "{target_title}" (was "{new_title}")')
 
     try:
@@ -5548,7 +5569,7 @@ def week_new(
             new_client.update_range(bankroll_tab, new_cell, [[value]])
     except SHEETS_FAILURES as e:
         console.print(f"[red]Could not write {bankroll_tab!r} on the new sheet:[/red] {e}")
-        raise typer.Exit(code=1) from e
+        _exit_run_again(old_title, e)
     console.print(f"[green]OK[/green] carried bankroll forward into {bankroll_tab!r}")
 
     _carry_results_team_colour_headers(old_client, new_client, results_cfg)
@@ -5556,7 +5577,7 @@ def week_new(
     if source.is_last_week:
         # Last week's sheet: its Results and Season already hold the season; carry by label, so a blank cell
         # is filled, a matching one left alone and a hand edit on this copy kept, then read every row back.
-        _carry_logs_by_label(cfg, old_client, carry_client, new_client)
+        _carry_logs_by_label(cfg, old_client, carry_client, new_client, old_title)
         if season_rows and not reset_only:
             if chain:
                 _refresh_chain_rows(
@@ -5571,7 +5592,7 @@ def week_new(
                 _refresh_closed_week_row(
                     cfg, old_client, new_client, old_title=old_title, other_columns=new_season_other
                 )
-    elif results_rows and _results_have_slate_rows(old_client, results_cfg):
+    elif results_rows and results_slate_rows:
         # A secondary slate's row ("12 Thu") is on the old tab: the new one gets it too, then values by row.
         from dfs import results_rows as rr
 
@@ -5579,7 +5600,7 @@ def week_new(
             n_rows, done = rr.copy_rows(old_client, new_client, results_cfg)
         except (*SHEETS_FAILURES, rr.ResultsRowError) as e:
             console.print(f"[red]Could not write {results_cfg.tab!r} on the new sheet:[/red] {e}")
-            raise typer.Exit(code=1) from e
+            _exit_run_again(old_title, e)
         for line in done:
             console.print(f"[green]OK[/green] {escape(line)}")
         console.print(f"[green]OK[/green] carried {results_cfg.tab!r} forward ({n_rows} rows)")
@@ -5593,7 +5614,7 @@ def week_new(
                 )
         except SHEETS_FAILURES as e:
             console.print(f"[red]Could not write {results_cfg.tab!r} on the new sheet:[/red] {e}")
-            raise typer.Exit(code=1) from e
+            _exit_run_again(old_title, e)
         console.print(f"[green]OK[/green] carried {len(weeks_found)} week(s) of {results_cfg.tab!r} forward")
 
     if source.is_last_week:
@@ -5606,7 +5627,7 @@ def week_new(
             )
         except (*SHEETS_FAILURES, SeasonSlateRowError) as e:
             console.print(f"[red]Could not write {season_cfg.tab!r} on the new sheet:[/red] {e}")
-            raise typer.Exit(code=1) from e
+            _exit_run_again(old_title, e)
         for line in done:
             console.print(f"[green]OK[/green] {escape(line)}")
         console.print(f"[green]OK[/green] carried {season_cfg.tab!r} forward ({n_rows} rows)")
@@ -5631,7 +5652,7 @@ def week_new(
                 )
         except SHEETS_FAILURES as e:
             console.print(f"[red]Could not write {season_cfg.tab!r} on the new sheet:[/red] {e}")
-            raise typer.Exit(code=1) from e
+            _exit_run_again(old_title, e)
         console.print(f"[green]OK[/green] carried {season_cfg.tab!r} forward")
         if reset_only:
             pass  # the closed week's row refresh records the tool's Season writes in data/ (`season_edits`)
@@ -5649,8 +5670,8 @@ def week_new(
                 cfg, old_client, new_client, old_title=old_title, other_columns=new_season_other
             )
 
-    _reset_new_sheet(cfg, new_client)
-    _verify_new_sheet_or_exit(cfg, new_client, reset_only=reset_only)
+    _reset_new_sheet(cfg, new_client, old_title)
+    _verify_new_sheet_or_exit(cfg, new_client, reset_only=reset_only, old_title=old_title)
     if reset_only:
         console.print(
             "\n[green]Test mode done.[/green] config.toml was not changed, the sheet was not retitled, no "
@@ -5664,7 +5685,7 @@ def week_new(
         )
     except ValueError as e:
         console.print(f"[red]{e}[/red]")
-        raise typer.Exit(code=1) from e
+        _exit_run_again(old_title, e)
     paths.CONFIG_FILE.write_text(updated_text)
     console.print(f"[green]OK[/green] config.toml now points at {new_sheet_id} (previous: {old_sheet_id})")
     closed_week.remember(new_sheet_id, target_title)
@@ -5756,7 +5777,8 @@ def _accept_emptied_edge(cfg: Config, client: SheetsClient, issues: list) -> lis
         return issues
     try:
         row = client.read_range(edge_tab, "A1:1")
-    except SHEETS_FAILURES:
+    except SHEETS_FAILURES as e:
+        console.print(f"[yellow]Could not re-read {edge_tab}'s header ({escape(str(e))}).[/yellow]")
         return issues
     if any(str(c).strip() for c in (row[0] if row else [])):
         return issues
@@ -5837,7 +5859,9 @@ def _refuse_reset_only_target(cfg: Config, target_id: str, from_id: str) -> None
         raise typer.Exit(code=1)
 
 
-def _detect_source_or_exit(cfg: Config, client: SheetsClient, title: str, week: int):  # noqa: ANN202
+def _detect_source_or_exit(  # noqa: ANN202
+    cfg: Config, client: SheetsClient, title: str, week: int, old_title: str = "the old week"
+):
     """What the new sheet was copied from (`weekly_reset.detect_source`), printed with what was found."""
     from dfs.sheet_week_reset import read_source
     from dfs.week_carry import CarryError
@@ -5846,8 +5870,7 @@ def _detect_source_or_exit(cfg: Config, client: SheetsClient, title: str, week: 
         source = read_source(client, cfg, title, week)
     except (*SHEETS_FAILURES, CarryError) as e:
         console.print(f"[red]Could not tell what the new sheet was copied from:[/red] {escape(str(e))}")
-        console.print("Nothing changed.")
-        raise typer.Exit(code=1) from e
+        _exit_unchanged(old_title, e)
     if source.is_last_week:
         console.print(f"The new sheet is [bold]{source.kind}[/bold]:", highlight=False)
         for signal in source.signals:
@@ -5865,7 +5888,11 @@ def _detect_source_or_exit(cfg: Config, client: SheetsClient, title: str, week: 
 
 
 def _carry_logs_by_label(
-    cfg: Config, results_source: SheetsClient, season_source: SheetsClient, target: SheetsClient
+    cfg: Config,
+    results_source: SheetsClient,
+    season_source: SheetsClient,
+    target: SheetsClient,
+    old_title: str = "the old week",
 ) -> None:
     """A copy of last week's sheet: Results and Season carried by label (`sheet_week_carry`, what `dfs week
     carry --write` does), then every row read back next to the source's. Idempotent: a cell that matches is
@@ -5900,8 +5927,7 @@ def _carry_logs_by_label(
         )
     except (CarryError, *SHEETS_FAILURES) as e:
         console.print(f"[red]Could not carry the season logs by label:[/red] {escape(str(e))}")
-        console.print("Stopped before config.toml changed.")
-        raise typer.Exit(code=1) from e
+        _exit_run_again(old_title, e)
     for line in done:
         console.print(f"[green]OK[/green] {escape(line)}", highlight=False)
     console.print(
@@ -5914,13 +5940,24 @@ def _carry_logs_by_label(
 
 
 _REREAD_SECONDS = 5
-_RUN_AGAIN = (
-    "Stopped partway: config.toml was not changed, so it still points at the old week. Run the same "
-    "`dfs week new` again: it starts over on the same sheet."
-)
 
 
-def _reset_new_sheet(cfg: Config, client: SheetsClient) -> None:
+def _exit_unchanged(old_title: str, cause: BaseException | None = None) -> NoReturn:
+    """`week new` stops before it has written anything."""
+    console.print(f"Nothing changed: config.toml still points at {escape(old_title)}.")
+    raise typer.Exit(code=1) from cause
+
+
+def _exit_run_again(old_title: str, cause: BaseException | None = None) -> NoReturn:
+    """`week new` stops with part of the new sheet written, before config.toml has changed."""
+    console.print(
+        f"Stopped partway: config.toml still points at {escape(old_title)}. Run the same `dfs week new` "
+        "again: it starts over on the same sheet."
+    )
+    raise typer.Exit(code=1) from cause
+
+
+def _reset_new_sheet(cfg: Config, client: SheetsClient, old_title: str = "the old week") -> None:
     """Every range on `weekly_reset.WEEK_SPECIFIC` back to what a new week starts with: the typed ranges and
     the ledgers (`clear_previous_week`), Suggested, the STAKES block (rebuilt from the carried cells), the
     views that hold last week's output (`sheet_week_reset.reset_views`) and the synced tabs. Runs after the
@@ -5941,7 +5978,7 @@ def _reset_new_sheet(cfg: Config, client: SheetsClient) -> None:
         )
     except SHEETS_FAILURES as e:
         console.print(f"[red]Sheets error:[/red] {e}")
-        raise typer.Exit(code=1) from e
+        _exit_run_again(old_title, e)
     for line in summary:
         console.print(f"[green]OK[/green] {line}")
 
@@ -5963,13 +6000,14 @@ def _reset_new_sheet(cfg: Config, client: SheetsClient) -> None:
         cleared = clear_synced_tabs(client, cfg.google_sheets.tab_mappings, list(SOURCES))
     except SHEETS_FAILURES as e:
         console.print(f"[red]Sheets error:[/red] {e}")
-        console.print(_RUN_AGAIN)
-        raise typer.Exit(code=1) from e
+        _exit_run_again(old_title, e)
     for line in cleared:
         console.print(f"[green]OK[/green] {line}")
 
 
-def _verify_new_sheet_or_exit(cfg: Config, client: SheetsClient, *, reset_only: bool = False) -> None:
+def _verify_new_sheet_or_exit(
+    cfg: Config, client: SheetsClient, *, reset_only: bool = False, old_title: str = "the old week"
+) -> None:
     """Read back every range on `weekly_reset.WEEK_SPECIFIC` (`sheet_week_reset.verify`). Anything still
     holding last week's data stops `week new` here, with the cell and the reason: before config.toml changes
     and before the sync."""
@@ -5977,6 +6015,7 @@ def _verify_new_sheet_or_exit(cfg: Config, client: SheetsClient, *, reset_only: 
     from dfs.weekly_reset import WEEK_SPECIFIC
 
     unchanged = "config.toml was not changed" + (" (test mode)" if reset_only else "")
+    unchanged += f" and still points at {escape(old_title)}" if not reset_only else ""
     try:
         leftovers = verify(client, cfg, list(SOURCES))
         if leftovers:  # Google can answer a read made right after a large clear with the cells from before it
@@ -5986,8 +6025,8 @@ def _verify_new_sheet_or_exit(cfg: Config, client: SheetsClient, *, reset_only: 
             perf._sleep(_REREAD_SECONDS)
             leftovers = verify(client, cfg, list(SOURCES))
     except SHEETS_FAILURES as e:
-        console.print(f"[red]Could not read the new sheet back:[/red] {e}\nStopped: {unchanged}.")
-        raise typer.Exit(code=1) from e
+        console.print(f"[red]Could not read the new sheet back:[/red] {e}")
+        _exit_run_again(old_title, e)
     if leftovers:
         console.print(f"[red]The new sheet still holds last week's data ({len(leftovers)} range(s)):[/red]")
         for left in leftovers:
@@ -6004,7 +6043,13 @@ def _verify_new_sheet_or_exit(cfg: Config, client: SheetsClient, *, reset_only: 
 
 
 def _carry_preflight_or_exit(
-    cfg: Config, source: SheetsClient, target: SheetsClient, target_id: str, *, season_client: SheetsClient
+    cfg: Config,
+    source: SheetsClient,
+    target: SheetsClient,
+    target_id: str,
+    *,
+    season_client: SheetsClient,
+    old_title: str = "the old week",
 ) -> None:
     """`dfs week new`, before config.toml changes or any cell is written: every carry target on the new copy
     and the sheets it carries from must be there (`sheet_week_carry.preflight`). Stops with the reason and
@@ -6016,7 +6061,7 @@ def _carry_preflight_or_exit(
         problems = preflight(source, target, cfg, season_client=season_client)
     except SHEETS_FAILURES as e:
         console.print(f"[red]Sheets error checking the carry:[/red] {e}")
-        raise typer.Exit(code=1) from e
+        _exit_unchanged(old_title, e)
     if not problems:
         console.print("[green]OK[/green] Results and Season can be carried (labels and formulas in place)\n")
         return
@@ -6024,10 +6069,10 @@ def _carry_preflight_or_exit(
     for extra in problems[1:]:
         console.print(f"  also: {escape(extra)}", highlight=False)
     console.print(
-        f"Nothing changed. Fix: `dfs setup results-layout --sheet-id {target_id} --write` (and on the "
-        "template), then re-run `dfs week new`."
+        f"Fix: `dfs setup results-layout --sheet-id {target_id} --write` (and on the template), then re-run "
+        "`dfs week new`."
     )
-    raise typer.Exit(code=1)
+    _exit_unchanged(old_title)
 
 
 @week_app.command(
@@ -6506,6 +6551,8 @@ def week_close(
     if not slate.is_main():
         _refuse_slate_close(week)
         console.print(f"The {slate.label()} slate, on its own sheet: {cfg.google_sheets.sheet_id}\n")
+    else:
+        _warn_open_slates(cfg, week)
     csv = _resolve_history_csv(cfg, csv)
     _carry_before_close(cfg, week)
     _sync_bankroll_from_csv(cfg, csv, week=week, close=True)
@@ -6561,11 +6608,34 @@ def _record_week_closed(cfg: Config, week: int | None) -> None:
     )
 
 
+def _warn_open_slates(cfg: Config, week: int | None) -> None:
+    """The main close, before it books anything: one line per secondary slate of this week that was never
+    closed. Its own close is refused once this one is done (`_refuse_slate_close`). A warning only: the
+    close carries on, and never fails over it."""
+    from dfs import slate_close
+
+    try:
+        if not slate_close.configured(cfg):
+            return
+        closing, season = _closed_week(cfg, week), nfl_calendar.current_season()
+        for key, own in slate_close.configured_weeks(cfg).items():
+            if own == closing and not closed_week.is_closed(season, own, key):
+                console.print(
+                    f"[yellow]The {slate.label(key)} slate of Week {own} was never closed, and must be "
+                    f"closed first.[/yellow] {escape(slate_close.how_to_close(key, season, own))} (This "
+                    "close carries on.)\n",
+                    soft_wrap=True,
+                )
+    except Exception as e:  # noqa: BLE001 - a warning never stops the close
+        console.print(f"[yellow]Secondary slates not checked ({escape(str(e))}).[/yellow]")
+
+
 def _refuse_slate_close(week: int | None) -> None:
     """`week close --slate X`: refuse unless the slate's sheet is for the week being closed (`--week`;
     else the main sheet's week, or this NFL week, since Thanksgiving is closed on the Friday, maybe
     before Week 12's main sheet exists) and that week is still open. `[slates.thu]` stays in config.toml
     after Thanksgiving, so in Week 14 `--slate thu` would have closed the Week 12 sheet again."""
+    from dfs import slate_close
     from dfs.config import load_base_config
     from dfs.results_update import slate_week
 
@@ -6581,8 +6651,8 @@ def _refuse_slate_close(week: int | None) -> None:
     if closed_week.is_closed(season, configured, slate.MAIN):
         console.print(
             f"[red]The {slate.label()} slate's sheet is for Week {configured}, and Week {configured} is "
-            "closed.[/red] Nothing was closed. For a new slate, set its sheet up first: "
-            f"`dfs week new --slate {key}`."
+            f"closed.[/red] Nothing was closed. {escape(slate_close.how_to_close(key, season, configured))} "
+            f"For a new slate, set its sheet up first: `dfs week new --slate {key}`."
         )
         raise typer.Exit(code=1)
     closing = week if week is not None else nfl_calendar.current_week()
@@ -7401,12 +7471,11 @@ def ownership_log(
 
 
 def _results_have_slate_rows(client: SheetsClient, rc) -> bool:  # noqa: ANN001 - ResultsConfig
+    """Whether Results has a secondary slate's row ("12 Thu"). A read that fails raises: taken for "none", the
+    rows would be carried by position, one row off below that one."""
     from dfs import results_rows
 
-    try:
-        return results_rows.has_slate_rows(client, rc)
-    except SheetsError:
-        return False
+    return results_rows.has_slate_rows(client, rc)
 
 
 def _refresh_results_row(cfg: Config, source: SheetsClient, target: SheetsClient, link) -> None:  # noqa: ANN001
@@ -7417,7 +7486,7 @@ def _refresh_results_row(cfg: Config, source: SheetsClient, target: SheetsClient
 
     try:
         _, done = results_rows.copy_row(source, target, cfg.results, link.week, link.key)
-    except (SheetsError, results_rows.ResultsRowError) as e:
+    except (*SHEETS_FAILURES, results_rows.ResultsRowError) as e:
         console.print(
             f"[yellow]{cfg.results.tab}: {link.label!r} not re-read from {link.title!r} ({e}).[/yellow]"
         )
@@ -7492,7 +7561,7 @@ def _refresh_closed_week_row(
         ):
             return
         after = read_season_row(target, cfg.season, week, key)
-    except (SheetsError, ValueError, SeasonSlateRowError) as e:
+    except (*SHEETS_FAILURES, ValueError, SeasonSlateRowError) as e:
         console.print(f"[yellow]Season: could not refresh {name}'s row ({e}).[/yellow]")
         return
     _print_kept_season_edits(kept)
