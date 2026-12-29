@@ -66,5 +66,6 @@ weeks = "2026 W2-W15 main slates (W10 and W16 have no projections; W1 has no ear
 variants_tried = 2          # the planning session's look at 60%, and this procedure: 2.5 SE
 registered = 2026-12-29
 testable = "now"
-status = "open"             # open | read | dropped
+status = "read"             # open | read | dropped
+verdict = "FAILED, read 2026-12-29: the rule fired on 45 rows in 4 weeks (W7, 8, 9, 11; 80% each time) and made them worse: MAE 5.90 against CalPts' 5.59, mean gain by week -0.36 (SE 0.23). Off in every week the planning session had not seen, so parts 1, 2 and 3 fail; the scorecard part holds (+0.484 against +0.489). The planning numbers reproduce (n 30, TFFB 1.73, AggPts 3.71, CalPts 5.05), but 19 of those 30 rows were OUT or IR, which the plain bug fix already makes 0; on the other 11 CalPts beat TFFB (3.03 against 4.06). Nothing ships but the bug fix."
 report = "docs/research/stale_sources/ST1_STALE_SOURCES.md"
