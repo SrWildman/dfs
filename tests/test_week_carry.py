@@ -56,7 +56,7 @@ class Sheet:
         for r in range(2, 21):
             if r <= 19 and labels:
                 res[f"A{r}"] = r - 1
-            res[f"D{r}"] = f'=IF(B{r}, B{r}>=C{r}, "")'
+            res[f"D{r}"] = f'=IF(B{r}, IF(C{r}="", "", B{r}>=C{r}), "")'
             res[f"G{r}"] = f'=IF(E{r}="","",IFERROR(F{r}/E{r},""))'
         res["B23"] = '=IF(COUNT(B2:B20)=0,"",AVERAGE(B2:B20))'
         res["E23"] = "=SUM(E2:E22)"
@@ -154,7 +154,7 @@ def _week_12() -> Sheet:
     w12 = Sheet("Week 12")
     w12.insert_rows("Results", at_row=13, count=1)
     w12.cells["Results"]["A13"] = "12 Thu"
-    w12.cells["Results"]["D13"] = '=IF(B13, B13>=C13, "")'
+    w12.cells["Results"]["D13"] = '=IF(B13, IF(C13="", "", B13>=C13), "")'
     w12.cells["Results"]["G13"] = '=IF(E13="","",IFERROR(F13/E13,""))'
     w12.cells["Results"]["A21"] = 18  # the stray duplicate
     res = w12.cells["Results"]
@@ -225,7 +225,9 @@ def test_the_carry_writes_once_and_a_second_run_writes_nothing():
     assert w13.inserted == [("Results", 13), ("Season", 13)]  # "12 Thu" once on each tab
     expected = [str(w) for w in range(1, 12)] + ["12 Thu"] + [str(w) for w in range(12, 19)]
     assert [week_carry.canonical(v) for v in w13.column("Results", last=20)] == expected
-    assert w13.cells["Results"]["D13"] == '=IF(B13, B13>=C13, "")'  # the slate row has its own formulas
+    assert (
+        w13.cells["Results"]["D13"] == '=IF(B13, IF(C13="", "", B13>=C13), "")'
+    )  # the slate row has its own formulas
     assert w13.cells["Results"]["B14"] == 112.0 and w13.cells["Results"]["E13"] == 0
     assert w13.cells["Results"]["B24"].endswith("AVERAGE(B2:B21))")  # the averages grew over the new row
     assert (
@@ -262,6 +264,31 @@ def test_results_layout_puts_a_missing_formula_back_from_a_healthy_row():
     assert gaps and "row(s) 7" in gaps[0]
     repair_results_layout(template, CFG)
     assert template.cells["Results"]["G7"] == '=IF(E7="","",IFERROR(F7/E7,""))'
+
+
+def test_results_layout_puts_the_blank_line_formula_in_and_leaves_the_cells_sam_cleared(monkeypatch, capsys):
+    """Item 3: Weeks 15 and 16 (Cash Pts, no Cash Line, `Cash Results` cleared by hand) stay empty."""
+    sheet = Sheet("Week 17")
+    res = sheet.cells["Results"]
+    for r in range(2, 21):
+        res[f"D{r}"] = f'=IF(B{r}, B{r}>=C{r}, "")'
+    res.update({"B15": 178.74, "C15": 163.72, "B16": 88.4, "B17": 91.2})
+    del res["D16"], res["D17"]
+    before = {k: v for k, v in res.items() if not k.startswith("D")}
+    monkeypatch.setattr(cli, "_load_config_or_exit", lambda: CFG)
+    monkeypatch.setattr(cli, "SheetsClient", lambda gs: sheet)
+    cli.sheets_results_layout(sheet_id=None, write=False)
+    assert sheet.writes == [] and "row(s) 2-15, 18-20" in " ".join(capsys.readouterr().out.split())
+    cli.sheets_results_layout(sheet_id=None, write=True)
+    out = capsys.readouterr().out
+    assert "read back clean" in " ".join(out.split()) and out.count("cleared by hand: left empty") == 2
+    assert "D16" not in res and "D17" not in res
+    for r in (*range(2, 16), *range(18, 21)):
+        assert res[f"D{r}"] == f'=IF(B{r}, IF(C{r}="", "", B{r}>=C{r}), "")'
+    assert {k: v for k, v in res.items() if not k.startswith("D")} == before
+    sheet.writes.clear()
+    cli.sheets_results_layout(sheet_id=None, write=True)
+    assert sheet.writes == []  # a second run writes nothing
 
 
 def test_results_layout_leaves_a_partly_labelled_column_alone():

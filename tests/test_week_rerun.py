@@ -61,12 +61,12 @@ def test_sundays_status_line_reruns_the_sync_and_the_late_swap():
     facts = {f.label: f for f in week_shell.sunday_facts(i, None)}
     assert (
         facts["News"].run == ("dfs sync --live", "Sync again")
-        and facts["News"].ran == "last ran Sun 11:00 am"
+        and facts["News"].ran == "last ran Sun 11:00 am ET"
     )
-    assert facts["Swaps open"].run[1] == "Late swap again" and "Sun 1:00 pm" in facts["Swaps open"].ran
+    assert facts["Swaps open"].run[1] == "Late swap again" and "Sun 1:00 pm ET" in facts["Swaps open"].ran
     line = week_shell.status_lines(replace(i, changes=None), None, {})["lock"]
     assert 'data-command="dfs sync --live" data-label="Sync again"' in line
-    assert '<span class="ran">last ran Sun 11:00 am</span>' in line
+    assert '<span class="ran">last ran Sun 11:00 am ET</span>' in line
     served = week_live.augment(line, token="t", nonce="n", read_only=False)
     assert 'class="runbtn" data-command="dfs lineups late-swap --refresh-injuries">Late swap again<' in served
 

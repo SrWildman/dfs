@@ -835,7 +835,9 @@ def _check_formula_ranges(
             )
             continue
         for gap in find_gaps(client, spec):
-            issues.append(DoctorIssue("formula-ranges", describe_gap(gap)))
+            # a Cash Results with no Cash Line reads wrong but breaks nothing: never stops `dfs week new`
+            severity = "warn" if gap.kind == "blank-line" else "fail"
+            issues.append(DoctorIssue("formula-ranges", describe_gap(gap), severity))
     return issues
 
 

@@ -555,7 +555,7 @@ function followJob(job, command, onEnd) {
 }
 $('#run-stop').onclick = async () => { if (current) { try { await post('/api/jobs/stop', {job: current}); } catch (e) { showRunError(e.message); } } };
 function took(sec) { if (sec == null) return ''; const s2 = Math.round(sec); return s2 < 60 ? s2 + 's' : Math.floor(s2 / 60) + 'm ' + String(s2 % 60).padStart(2, '0') + 's'; }
-function at(iso) { try { return new Date(iso).toLocaleString('en-US', {timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit'}); } catch (e) { return iso; } }
+function at(iso) { try { return new Date(iso).toLocaleString('en-US', {timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit'}) + ' ET'; } catch (e) { return iso; } }
 async function loadHistory() {
   try {
     const r = await get('/api/jobs/history'); const ul = $('#run-history'); ul.replaceChildren();
@@ -590,7 +590,7 @@ function actNodes(key) {
   return $$('button[data-key="' + q + '"]:is(.opt, .undo, .pivot), .answer[data-key="' + q + '"]');
 }
 // Eastern, lower case, as every other time on the page (`kickoff.format_et`)
-const clock = (d) => d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York'}).toLowerCase();
+const clock = (d) => d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York'}).toLowerCase() + ' ET';
 const elapsed = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function actDraw(key) {
   const a = ACT.get(key); if (!a) return;

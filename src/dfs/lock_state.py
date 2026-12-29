@@ -118,13 +118,13 @@ def _time(value) -> datetime | None:  # noqa: ANN001
 
 
 def clock(moment: datetime | None) -> str:
-    """`11:57 am` in Eastern; "" when unknown."""
-    return format_et(moment, suffix=False).split(" ", 1)[1] if moment is not None else ""
+    """`11:57 am ET`; "" when unknown."""
+    return format_et(moment).split(" ", 1)[1] if moment is not None else ""
 
 
 def when(moment: datetime | None) -> str:
-    """`Sun 11:57 am` in Eastern; "" when unknown."""
-    return format_et(moment, suffix=False) if moment is not None else ""
+    """`Sun 11:57 am ET`; "" when unknown."""
+    return format_et(moment) if moment is not None else ""
 
 
 # -- the state ---------------------------------------------------------------------------------------------
@@ -153,7 +153,7 @@ def state(now: datetime, kickoffs: Sequence[datetime], closed: datetime | None) 
 @dataclass(frozen=True)
 class Baseline:
     at: datetime
-    label: str  # "since the build your lineups came from (round 3, Sat 2:51 pm)"
+    label: str  # "since the build your lineups came from (round 3, Sat 2:51 pm ET)"
     round: int | None = None  # the build round it is, None for the night before the slate (no build)
 
     @property
@@ -1144,20 +1144,18 @@ def time_tile(
         return f", then {_clocks(times)}" if times else ""
 
     if now < first:
-        return Tile(
-            "time", "Time to lock", _span(first - now), f"{when(first)} ET{mine(first)}{later(first)}"
-        )
+        return Tile("time", "Time to lock", _span(first - now), f"{when(first)}{mine(first)}{later(first)}")
     nxt = next((k for k in starts if k > now), None)
     if nxt is None:
         return Tile("time", "Time to lock", "Locked", "every game has started")
-    return Tile("time", "Time to lock", _span(nxt - now), f"next lock {when(nxt)} ET{mine(nxt)}{later(nxt)}")
+    return Tile("time", "Time to lock", _span(nxt - now), f"next lock {when(nxt)}{mine(nxt)}{later(nxt)}")
 
 
 def _clocks(times: Sequence[datetime]) -> str:
-    """ "4:05 / 4:25 pm": each time once, the am / pm on the last of a run that shares it."""
+    """ "4:05 / 4:25 pm ET": each time once, the am / pm and ET on the last of a run that shares it."""
     out: list[str] = []
     for text in dict.fromkeys(clock(t) for t in times):
-        half = text[-3:]
+        half = text[text.index(" ") :]
         if out and out[-1].endswith(half):
             out[-1] = out[-1][: -len(half)]
         out.append(text)

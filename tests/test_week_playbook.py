@@ -94,7 +94,7 @@ def test_midweek_is_done_once_synced_with_ownership_and_nobody_out(tmp_path):
     inp = week(tmp_path, now, ran(at(4, 18, 14)), rows=owned())
     line = week_playbook.day_line(inp, {"Qb Alpha": "Cash"}, [])
     assert line.finished and line.nxt == "Saturday, build"
-    assert items(line)["sync"].note == "6:14 pm" and items(line)["pool"].label == "Pool: 1, nobody out"
+    assert items(line)["sync"].note == "6:14 pm ET" and items(line)["pool"].label == "Pool: 1, nobody out"
     html = week_playbook.html(line, [("the data likes 8", "likes")])
     assert 'class="ready all"' in html and html.count('class="ri on"') == 3
     assert "Wednesday: 3 of 3" in html and "Next: Saturday, build." in html
@@ -134,15 +134,15 @@ def test_the_build_is_ticked_only_when_it_is_newer_than_the_sync(tmp_path):
         s = {"round": 1, "at": built.isoformat(), "builds": [{"kind": "cash", "names": NINE}]}
         return items(week_playbook.day_line(week(tmp_path, now, ran(at(7, 15)), suggest=s), {}, []))
 
-    assert line(at(7, 16))["build"].done and line(at(7, 16))["sync"].note == "3:00 pm"
+    assert line(at(7, 16))["build"].done and line(at(7, 16))["sync"].note == "3:00 pm ET"
     old = line(at(5, 12))["build"]
-    assert not old.done and old.label == "Build after the sync" and old.note == "built Thu 12:00 pm"
+    assert not old.done and old.label == "Build after the sync" and old.note == "built Thu 12:00 pm ET"
     fact = week_shell.build_fact(
         week(
             tmp_path, now, ran(at(7, 15)), suggest={"at": at(5, 12).isoformat(), "builds": [{"kind": "cash"}]}
         )
     )
-    assert fact.value == "Thu 12:00 pm" and fact.note == "older than Sat's sync"
+    assert fact.value == "Thu 12:00 pm ET" and fact.note == "older than Sat's sync"
     assert fact.run == ("dfs lineups suggest", "Build again")
 
 
@@ -177,9 +177,9 @@ def test_the_final_sync_is_ticked_by_when_it_started_not_when_it_ended(tmp_path,
     item = items(week_playbook.day_line(inp, {}, []))["sync"]
     assert item.done is done
     if done:
-        assert item.label == "Synced after 11:30"
+        assert item.label == "Synced after 11:30 ET"
     else:
-        assert item.label == "Sync after 11:30" and "before inactives" in item.note
+        assert item.label == "Sync after 11:30 ET" and "before inactives" in item.note
 
 
 def test_a_source_the_sync_before_read_does_not_move_the_start(tmp_path):
@@ -204,7 +204,7 @@ def test_game_day_wants_nobody_out_lineups_finished_and_entries_on_file(tmp_path
         replace(inp, entered=entered, now=at(8, 13, 20)), {}, [lineup("L2", "Cash"), lineup("L5", "")]
     )
     # entered and under way: an unmarked lineup is nothing to finish any more
-    assert line.finished and items(line)["entered"].note == "1:17 pm"
+    assert line.finished and items(line)["entered"].note == "1:17 pm ET"
     assert line.nxt == "Tuesday, close the week"
 
 

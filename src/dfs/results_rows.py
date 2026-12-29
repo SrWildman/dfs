@@ -63,13 +63,15 @@ def ensure_row(client, rc: ResultsConfig, week: int, key: str) -> tuple[int, lis
     at = _insert_at(rows, week, key)
     pattern = at - 1  # a week row; after the insert it is still at - 1
     client.insert_rows(rc.tab, at_row=at, count=1)
-    above = (client.read_formula(rc.tab, f"A{pattern}:{LAST_COLUMN}{pattern}") or [[]])[0]
+    above = client.read_formula(rc.tab, f"A{rc.first_row}:{LAST_COLUMN}{pattern}")
     label = slate_chain.season_label(week, key)
     updates = {f"A{at}": [[label]]}
-    for i, cell in enumerate(above):
-        if isinstance(cell, str) and cell.startswith("="):
-            letter = chr(ord("A") + i)
-            updates[f"{letter}{at}"] = [[shift_rows(cell, pattern, at)]]
+    # Each formula from the nearest row above that has it: a `Cash Results` cell Sam cleared has none.
+    for row in range(rc.first_row, pattern + 1):
+        cells = above[row - rc.first_row] if row - rc.first_row < len(above) else []
+        for i, cell in enumerate(cells):
+            if isinstance(cell, str) and cell.startswith("="):
+                updates[f"{chr(ord('A') + i)}{at}"] = [[shift_rows(cell, row, at)]]
     client.update_ranges(rc.tab, updates)
     return at, [f"{rc.tab}: inserted row {at} for {label!r} (date order)"]
 

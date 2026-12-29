@@ -74,11 +74,11 @@ class KeptEdit:
 
 
 def _text(value: object) -> str:
-    number = _number(value)
-    return f"{number:.2f}" if number is not None else ("blank" if _blank(value) else str(value))
+    number = number_of(value)
+    return f"{number:.2f}" if number is not None else ("blank" if is_blank(value) else str(value))
 
 
-def _number(value: object) -> float | None:
+def number_of(value: object) -> float | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int | float):
@@ -90,16 +90,16 @@ def _number(value: object) -> float | None:
         return None
 
 
-def _blank(value: object) -> bool:
+def is_blank(value: object) -> bool:
     return value is None or str(value).strip() == ""
 
 
 def same(a: object, b: object) -> bool:
     """The same cell value: numbers within a cent, blanks alike, else the same text."""
-    na, nb = _number(a), _number(b)
+    na, nb = number_of(a), number_of(b)
     if na is not None and nb is not None:
         return abs(na - nb) < TOLERANCE
-    if _blank(a) and _blank(b):
+    if is_blank(a) and is_blank(b):
         return True
     return str(a).strip() == str(b).strip()
 
@@ -123,7 +123,7 @@ def decide(
         cur = current.get(column)
         if same(cur, value):
             continue
-        if _blank(cur) or (_number(cur) == 0.0):
+        if is_blank(cur) or (number_of(cur) == 0.0):
             write[column] = value
             continue
         history = (written or {}).get(column, [])
@@ -138,7 +138,7 @@ def remember(record: dict, season: int, label: str, values: dict[str, object]) -
     """`record` with `values` (column -> value the tool now holds in that cell) added for the row."""
     row = record.setdefault(key(season, label), {})
     for column, value in values.items():
-        number = _number(value)
+        number = number_of(value)
         stored = round(number, 2) if number is not None else value
         history = [v for v in row.get(column, []) if not same(v, stored)]
         row[column] = (history + [stored])[-KEEP_VALUES:]

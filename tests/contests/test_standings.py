@@ -308,3 +308,15 @@ def test_a_file_mixing_classic_and_showdown_lineups_is_mixed_not_unknown():
     from dfs.contests import field as F
 
     assert "mixes" in F.field_stats(st, None).skipped
+
+
+def test_a_long_file_reads_the_drafted_column_as_text_without_a_warning(recwarn):
+    """`%Drafted` ends after a few hundred rows and pandas reads a long file 65,536 rows at a time, so the
+    second piece was blank: text in one, numbers in the other (`DtypeWarning`, a 71,343-entry contest)."""
+    head = ",".join([*S.ENTRY_COLUMNS, "", *S.OWNERSHIP_COLUMNS])
+    entries = 66_000
+    tail = ["A,RB,12.50%,10.5"] * 400 + [",,,"] * (entries - 400)
+    rows = [f"{i},{i},u,0,100,x,,{t}" for i, t in enumerate(tail, start=1)]
+    table = S._read_table("\n".join([head, *rows]).encode())
+    assert [str(w.message) for w in recwarn if "mixed types" in str(w.message)] == []
+    assert table["%Drafted"].iloc[0] == "12.50%" and table["%Drafted"].isna().sum() == entries - 400

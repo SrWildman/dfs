@@ -14,7 +14,17 @@ import html
 import json
 import re
 
-from dfs import proof, week_charts, week_explorer, week_gpp, week_likes, week_plays, week_shade, week_today
+from dfs import (
+    kickoff,
+    proof,
+    week_charts,
+    week_explorer,
+    week_gpp,
+    week_likes,
+    week_plays,
+    week_shade,
+    week_today,
+)
 from dfs import week_board as wb
 from dfs.week_inputs import TOP_STACKS, WeekInputs, parse_time
 from dfs.week_page import caption, chip_html, how_html
@@ -507,8 +517,8 @@ def _money(v: object) -> str:
 
 
 def _clock(p: dict) -> str:
-    """The kickoff's time without its day: "4:25 pm"."""
-    return re.sub(r"^\w{3} ", "", str(p.get("kickoff") or ""))
+    """The kickoff's time without its day: "4:25 pm ET"."""
+    return kickoff.with_et(re.sub(r"^\w{3} ", "", str(p.get("kickoff") or "")))
 
 
 def _cash_controls(d: wb.Decision | None, live: bool, opt_class: str = "opt") -> str:
@@ -811,7 +821,7 @@ def cash_main_html(
 
 
 def built_when(inp: WeekInputs) -> str:
-    """ "Tue 9:09 pm" on another day, "9:09 pm" today: when the cash core on file was built."""
+    """ "Tue 9:09 pm ET" on another day, "9:09 pm ET" today: when the cash core on file was built."""
     from dfs import week_playbook
 
     at = parse_time((inp.cash_core or {}).get("at"))

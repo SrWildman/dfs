@@ -228,7 +228,7 @@ def _entered_fact(lv, inp: WeekInputs | None = None) -> Fact:  # noqa: ANN001
     n = len(rec.get("lineups") or [])
     at = parse_time(rec.get("recorded_at"))
     lineups = f"{n} lineup{'s' if n != 1 else ''}"
-    recorded = f"{lineups} recorded" + (f" {kickoff.format_et(at, suffix=False)}" if at else "") if n else ""
+    recorded = f"{lineups} recorded" + (f" {kickoff.format_et(at)}" if at else "") if n else ""
     t = _tile(lv, "entered")
     if t is None or t.value == "not run yet":  # no plan to hold it against
         return Fact("Entered", lineups if n else "nothing yet", recorded)
@@ -266,11 +266,11 @@ def build_fact(inp: WeekInputs) -> Fact:
         return Fact("Builds", "none yet", "", run=BUILD_BUTTON)
     synced = week_playbook.last_sync(inp)
     if synced is not None and at < synced:
-        note = f"older than {kickoff.format_et(synced, suffix=False).split(' ', 1)[0]}'s sync"
+        note = f"older than {kickoff.format_et(synced).split(' ', 1)[0]}'s sync"
     else:
         cash, gpp = builds_of(inp, "cash"), builds_of(inp, "gpp")
         note = f"{len(cash)} cash · {len(gpp)} GPP"
-    return Fact("Builds", kickoff.format_et(at, suffix=False), note, run=(BUILD_BUTTON[0], "Build again"))
+    return Fact("Builds", kickoff.format_et(at), note, run=(BUILD_BUTTON[0], "Build again"))
 
 
 def change_fact(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
@@ -360,7 +360,7 @@ def _short_news(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
     """`change_fact` with a note that fits Lock's strip."""
     from dataclasses import replace
 
-    return replace(change_fact(lv), note=f"{lv.base.since}, {kickoff.format_et(lv.base.at, suffix=False)}")
+    return replace(change_fact(lv), note=f"{lv.base.since}, {kickoff.format_et(lv.base.at)}")
 
 
 def _lineups_fact(lv) -> Fact:  # noqa: ANN001 - lock_state.LockView
@@ -447,10 +447,10 @@ def status_lines(inp: WeekInputs, lv, by_id: dict[str, str]) -> dict[str, str]: 
 
 
 def ran_text(at, failed: bool = False) -> str:  # noqa: ANN001 - datetime | None
-    """ "last ran Sun 3:41 pm" (Eastern, as every time on the page), "(failed)" when that run did."""
+    """ "last ran Sun 3:41 pm ET" (every time on the page says ET), "(failed)" when that run did."""
     if at is None:
         return ""
-    return f"last ran {kickoff.format_et(at, suffix=False)}" + (" (failed)" if failed else "")
+    return f"last ran {kickoff.format_et(at)}" + (" (failed)" if failed else "")
 
 
 def stale_html(notes: list) -> str:  # noqa: ANN001 - list[week_today.Stale]

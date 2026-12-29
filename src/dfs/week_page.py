@@ -682,7 +682,7 @@ def unknowns_section(inp: WeekInputs) -> Section:
                 pn(r["Name"], r.get("Team", ""), r.get("Id", "")),
                 e(f"{r.get('Position', '')} {r.get('Team', '')}".strip()),
                 f"<b>{'Doubtful' if r['Avail'] == 'D' else 'Questionable'}</b>",
-                e(kickoff.kickoff_label(r.get("GameStart")) or r.get("Kickoff", "")),
+                e(kickoff.with_et(kickoff.kickoff_label(r.get("GameStart")) or r.get("Kickoff"))),
                 e(
                     f"in {in_builds[r['Name']]} builds"
                     if r["Name"] in in_builds
@@ -694,7 +694,7 @@ def unknowns_section(inp: WeekInputs) -> Section:
         body.append(
             f'<p class="note">Q and Doubtful players, {e(scope)}, by kickoff.</p>'
             + table(
-                ["Player", "Team", "Status", "Kickoff (ET)", "Yours"],
+                ["Player", "Team", "Status", "Kickoff", "Yours"],
                 rows,
                 how="The last sync's Questionable and Doubtful players in your pool or builds (else the top "
                 "by projection), by kickoff.",

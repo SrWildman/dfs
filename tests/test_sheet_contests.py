@@ -1,5 +1,6 @@
 """Contests tab: the tables the engine writes, the pure layout, then the writer against a recording fake."""
 
+import contextlib
 from pathlib import Path
 
 import pandas as pd
@@ -209,6 +210,10 @@ class _Recorder:
     def __init__(self):
         self.calls = []
 
+    def batched(self):
+        self.calls.append(("batched", (), {}))
+        return contextlib.nullcontext()
+
     def __getattr__(self, name):
         def record(*args, **kwargs):
             self.calls.append((name, args, kwargs))
@@ -221,7 +226,8 @@ def test_the_writer_resets_the_tab_then_styles_it_and_sets_header_notes(tables):
     client = _Recorder()
     summary = sc.write_contests(client, layout)
     names = [c[0] for c in client.calls]
-    assert names[0] == "write_tab" and client.calls[0][1][0] == sc.CONTESTS_TAB
+    assert names[:2] == ["batched", "write_tab"]  # the styling is sent together, not 160 requests
+    assert client.calls[1][1][0] == sc.CONTESTS_TAB
     reset = next(c for c in client.calls if c[0] == "format_range")
     assert reset[1][2]["numberFormat"] is None and reset[1][2]["horizontalAlignment"] is None
     assert "clear_notes" in names and "clear_conditional_formats" in names and "set_row_notes" in names

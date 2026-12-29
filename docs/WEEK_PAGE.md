@@ -374,8 +374,8 @@ blueprint C2's `lock_state.LockView`, in the order he reads it on Sunday morning
 
 **What the Cockpit tab showed, on the page** (December batch F10; the tab is retired): the header's **Lock** fact
 (`lock_state.time_tile`) says how many of his lineup slots lock at the next kickoff ("first lock Sun 1:00 pm ET (14 of
-your slots) · late 4:05 pm / 4:25 pm"; `lock_slots` counts a player once per lineup) and the later lock times, in the late
-window too ("next lock 4:25 pm ET (6 of your slots) (late window open) · then 8:20 pm"). Before entries are recorded,
+your slots) · late 4:05 / 4:25 pm ET"; `lock_slots` counts a player once per lineup) and the later lock times, in the late
+window too ("next lock 4:25 pm ET (6 of your slots) (late window open) · then 8:20 pm ET"). Every clock time on the page says ET (`kickoff.format_et`, `kickoff.with_et`). Before entries are recorded,
 **Every contest has an entry** reads the **DK Upload** tab the served page reads on every render (`week_writes.LiveSheet.upload`,
 Entry Fee / Format / Lineup found by `sheet_dk_upload`'s header; read only): how many entries have no lineup picked, by
 format and fee, what they cost, and any pick naming a lineup that is not built (`lock_state.upload_detail`, the old FILL

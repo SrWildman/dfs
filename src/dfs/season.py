@@ -295,7 +295,7 @@ def read_week_close(
     return WeekClose(totals, betting, ending if isinstance(ending, (int, float)) else None)
 
 
-def _close_cells(close: WeekClose, *, other_columns: bool) -> dict[str, object]:
+def close_cells(close: WeekClose, *, other_columns: bool) -> dict[str, object]:
     """Column letter -> the value `write_week_close` puts there (only the cells it writes)."""
     t = close.totals
     cells: dict[str, object] = {
@@ -350,7 +350,7 @@ def _guarded(
     _, edits = season_edits.decide(
         label,
         current,
-        _close_cells(close, other_columns=other_columns),
+        close_cells(close, other_columns=other_columns),
         record.get(season_edits.key(season, label)),
     )
     kept.extend(edits)
@@ -380,7 +380,7 @@ def _guarded(
             expected_wins=value(BETTING_EXPECTED_WINS_COLUMN, betting.expected_wins),
         )
     guarded = WeekClose(totals, betting, value(ENDING_BANKROLL_COLUMN, close.ending_bankroll))
-    holds = {c: v for c, v in _close_cells(guarded, other_columns=other_columns).items() if c not in keep}
+    holds = {c: v for c, v in close_cells(guarded, other_columns=other_columns).items() if c not in keep}
     season_edits.save(season_edits.remember(record, season, label, holds))
     return guarded
 

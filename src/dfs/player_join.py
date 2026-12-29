@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -57,6 +58,13 @@ def normalize_name(name: object) -> str:
     nicknames; that's what the alias file is for)."""
     if not isinstance(name, str) or not name.strip():
         return ""
+    return _normalized(name)
+
+
+@lru_cache(maxsize=65536)
+def _normalized(name: str) -> str:
+    """`normalize_name`'s work, once per spelling: a close normalizes the same few thousand player names about
+    8 million times (every slot of every lineup in the standings)."""
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
     text = text.casefold()
     text = re.sub(r"[^\w\s]", "", text)

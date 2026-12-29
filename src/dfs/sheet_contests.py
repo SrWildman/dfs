@@ -25,6 +25,7 @@ The layout is built by `build_layout` (pure, no sheet) and written by `write_con
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 import textwrap
@@ -903,7 +904,15 @@ def build_layout(tables: Tables, season: int, *, decisions: bool = True) -> Layo
 
 
 def write_contests(client: SheetsClient, layout: Layout, tab: str = CONTESTS_TAB) -> str:
-    """Write the rows, then style them (the tab is rebuilt each time, so its format is reset first)."""
+    """Write the rows, then style them (the tab is rebuilt each time, so its format is reset first). The
+    styling is about 160 small requests: sent together (`client.batched()`), because one by one they run into
+    Google's per-minute write limit and the close waited about two minutes here."""
+    batched = getattr(client, "batched", None)
+    with batched() if batched is not None else contextlib.nullcontext():
+        return _write_contests(client, layout, tab)
+
+
+def _write_contests(client: SheetsClient, layout: Layout, tab: str) -> str:
     from dfs.sheet_style import (
         _HEADER_FMT,
         _PANEL_FMT,

@@ -25,7 +25,7 @@ Pure: it renders a `lock_state.LockView` and the week's inputs. Layout and type 
 
 from __future__ import annotations
 
-from dfs import inactives, lineup_state, small_slate, week_plays, week_saturday, week_today
+from dfs import inactives, kickoff, lineup_state, small_slate, week_plays, week_saturday, week_today
 from dfs import lock_state as ls
 from dfs import week_board as wb
 from dfs.player_join import normalize_name
@@ -496,7 +496,7 @@ def standing_note(inp: WeekInputs, lv: ls.LockView | None, stands: dict[str, str
         return ""
     if stands:
         at = ls.when(parse_time((inp.late_swap or {}).get("saved_at")))
-        return f'<p class="meta">Against the line that pays, at your last late swap ({e(at)} ET).</p>'
+        return f'<p class="meta">Against the line that pays, at your last late swap ({e(at)}).</p>'
     return (
         '<p class="meta">Where each lineup stands against the line that pays: run late swap while the games '
         "are on (it reads the live scores).</p>"
@@ -530,7 +530,7 @@ def _late_rows(lv: ls.LockView | None, stands: dict[str, str]) -> str:
                 )
             money = f" · ${i.salary:,}" if i.salary else ""
             rows.append(
-                f"<tr><td>{pn(i.name)} <span class=dim>{e(i.slot)} · {e(i.kickoff_text)}{money}</span></td>"
+                f"<tr><td>{pn(i.name)} <span class=dim>{e(i.slot)} · {e(kickoff.with_et(i.kickoff_text))}{money}</span></td>"
                 f"<td>{swap}</td></tr>"
             )
     return '<div class="scroll"><table class="late">' + "".join(rows) + "</table></div>"

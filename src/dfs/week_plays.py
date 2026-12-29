@@ -220,7 +220,7 @@ def game_text(row: dict) -> str:
 
 
 def kickoff_text(row: dict) -> str:
-    return kickoff.kickoff_label(row.get("GameStart")) or str(row.get("Kickoff") or "")
+    return kickoff.with_et(kickoff.kickoff_label(row.get("GameStart")) or row.get("Kickoff"))
 
 
 def why_line(row: dict, kind: str) -> str:

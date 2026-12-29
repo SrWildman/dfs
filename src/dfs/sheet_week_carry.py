@@ -17,7 +17,11 @@ from dfs.nfl_calendar import MAX_WEEK
 from dfs.season_edits import HEADERS as SEASON_VALUE_HEADERS
 from dfs.season_edits import same
 from dfs.sheet_formula_ranges import (
+    CASH_LINE_HEADER,
+    CASH_POINTS_HEADER,
+    CASH_RESULTS_HEADER,
     RESULTS_FORMULA_HEADERS,
+    cleared_rows,
     describe_gap,
     find_gaps,
     formula_ranges,
@@ -209,8 +213,14 @@ def side_by_side(source: TabRead, target: TabRead, names: list[str]) -> list[str
 # --- the Results layout on its own (template first, then a new copy) ------------------------------------
 
 
-def results_formula_gaps(client, cfg: Config, header: list[str]) -> list[str]:  # noqa: ANN001
-    """The Results formula-column gaps (`sheet_formula_ranges`), as `dfs doctor` words them."""
+def results_formula_gaps(
+    client,  # noqa: ANN001
+    cfg: Config,
+    header: list[str],
+    kinds: tuple[str, ...] = ("missing",),
+) -> list[str]:
+    """The Results formula-column gaps of these `kinds` (`sheet_formula_ranges`), as `dfs doctor` words
+    them. `dfs week new`'s preflight stops only on a missing formula."""
     lines = []
     for spec in formula_ranges(cfg, {cfg.results.tab: header}, client):
         if spec.tab != cfg.results.tab:
@@ -218,7 +228,7 @@ def results_formula_gaps(client, cfg: Config, header: list[str]) -> list[str]:  
         if not spec.columns:
             lines.append(f"{spec.tab!r}: no {' / '.join(RESULTS_FORMULA_HEADERS)} column in its header row")
             continue
-        lines += [describe_gap(g) for g in find_gaps(client, spec) if g.kind == "missing"]
+        lines += [describe_gap(g) for g in find_gaps(client, spec) if g.kind in kinds]
     return lines
 
 
@@ -241,11 +251,39 @@ def results_layout_plan(client, cfg: Config) -> tuple[list[tuple[int, str]], lis
             labels = [(cfg.results.first_row + i, str(w)) for i, w in enumerate(week_carry.MAIN_WEEKS)]
     else:
         problems += week_carry.layout_problems(column_a, cfg.results.first_row, tab=cfg.results.tab)
-    return labels, results_formula_gaps(client, cfg, found.header), problems
+    gaps = results_formula_gaps(client, cfg, found.header, LAYOUT_KINDS)
+    return labels, gaps, problems
+
+
+LAYOUT_KINDS = ("missing", "wrong-row", "unguarded", "strict-tie", "blank-line")  # what the repair rewrites
+
+
+def cash_results_read_back(client, cfg: Config) -> list[str]:  # noqa: ANN001
+    """What `Cash Results` shows now on every week with Cash Pts, next to its Cash Line, by header; and the
+    cells Sam cleared by hand, which stay empty."""
+    found = read_results(client, cfg)
+    if found is None or not {CASH_POINTS_HEADER, CASH_LINE_HEADER, CASH_RESULTS_HEADER} <= set(found.cols):
+        return []
+    at = [found.cols[h] for h in (CASH_POINTS_HEADER, CASH_LINE_HEADER, CASH_RESULTS_HEADER)]
+    cleared = {
+        r
+        for s in formula_ranges(cfg, {cfg.results.tab: found.header}, client)
+        for r in cleared_rows(client, s)
+    }
+    lines = []
+    for i, row in enumerate(found.rows):
+        label = week_carry.canonical(row[0] if row else "")
+        points, line, result = (row[c] if c < len(row) else "" for c in at)
+        if label is None or str(points).strip() == "":
+            continue
+        shown = "blank" if str(result).strip() == "" else str(result).upper()
+        note = " (cleared by hand: left empty)" if cfg.results.first_row + i in cleared else ""
+        lines.append(f"  Week {label}: Cash Pts {points}, Cash Line {line or 'blank'} -> {shown}{note}")
+    return lines
 
 
 def repair_results_layout(client, cfg: Config) -> list[str]:  # noqa: ANN001
-    """Write what `results_layout_plan` found (labels, then the missing formulas from a healthy row) and
+    """Write what `results_layout_plan` found (labels, then the formula gaps, Results only) and
     read back. Idempotent: on a good tab it writes nothing."""
     labels, gaps, _ = results_layout_plan(client, cfg)
     done = []

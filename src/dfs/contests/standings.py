@@ -37,6 +37,7 @@ _CONTEST_ID = re.compile(r"contest-standings-(\d+)", re.IGNORECASE)
 _ANY_ID = re.compile(r"(\d{5,})")
 ENTRY_COLUMNS = ["Rank", "EntryId", "EntryName", "TimeRemaining", "Points", "Lineup"]
 OWNERSHIP_COLUMNS = ["Player", "Roster Position", "%Drafted", "FPTS"]
+TEXT_COLUMNS = ("EntryId", "EntryName", "Lineup", "Player", "Roster Position", "%Drafted")
 MAX_MEMBER_BYTES = 400 * 1024 * 1024  # a standings CSV is a few MB; refuse a zip member claiming more
 
 
@@ -161,7 +162,9 @@ def _read_table(raw: bytes) -> pd.DataFrame:
     try:
         return pd.read_csv(
             io.StringIO(text),
-            dtype={"EntryId": str, "EntryName": str, "Lineup": str, "Player": str, "Roster Position": str},
+            # Every text column is named: `%Drafted` ("12.3%") is blank below the player table, so on a long
+            # file pandas read some chunks as text and some as numbers (DtypeWarning).
+            dtype=dict.fromkeys(TEXT_COLUMNS, str),
             keep_default_na=False,
             na_values=[""],
         )

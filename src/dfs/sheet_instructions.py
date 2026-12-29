@@ -233,7 +233,8 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "dfs week close skips them. If the stats are not posted yet it says so; run dfs results update a "
         "day later. Then read the Close view: your cash lineup against the Default, your GPP "
         "lineups and the money. One week proves nothing. The close marks the week closed: after that nothing "
-        "but the close writes to its sheet (run it again after fixing a bet).",
+        "but the close writes to its sheet. Fixed a bet, a boost or a win on Bankroll after the close? Run: "
+        "dfs week close --money-only (seconds).",
     ),
     (
         "Tuesday: start the new week",

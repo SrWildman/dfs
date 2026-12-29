@@ -89,3 +89,10 @@ def kickoff_label(value: object) -> str:
     if parsed is None:
         return ""
     return format_et(parsed, suffix=False)
+
+
+def with_et(text: object) -> str:
+    """A kickoff as the sheet writes it (`Sun 1:00 pm`) with its zone, for the page: every clock time there
+    says ET (Sam reads it in Central). Anything that is not a time is returned as it is."""
+    text = str(text or "")
+    return f"{text} ET" if text.endswith((" am", " pm")) else text
