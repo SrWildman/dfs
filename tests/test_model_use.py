@@ -209,3 +209,65 @@ def test_close_lines_leaves_a_failing_study_out_and_reports_the_rest(monkeypatch
     said = []
     assert model_use.close_lines(2026, 12, say=said.append) == []
     assert said and "CashOwn line check: skipped (OSError" in said[0]
+
+
+# --- CalPts against the plain average -----------------------------------------------------------------------
+
+
+def _scored_weeks(weeks=(1, 2, 3)) -> pd.DataFrame:
+    rng = np.random.default_rng(5)
+    rows = []
+    for week in weeks:
+        for position, n in (("QB", 6), ("RB", 12), ("WR", 14), ("TE", 7), ("DST", 6)):
+            for i in range(n):
+                salary = int(rng.integers(28, 80)) * 100
+                proj = round(salary / 420 + rng.normal(0, 1), 1)
+                rows.append(
+                    {
+                        "season": 2026,
+                        "week": week,
+                        "Id": f"{position}{i}",
+                        "Name": f"{position} {i}",
+                        "Position": position,
+                        "Salary": salary,
+                        "ProjPts": proj,
+                        "SleeperPts": proj + 1,
+                        "FantasyProsPts": proj + 0.5,
+                        "AggPts": proj + 0.5,
+                        "Avail": "",
+                        "RosterablePool": True,
+                        "Status": "scored",
+                        "DkActual": max(0.0, round(proj + rng.normal(0, 6), 1)),
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def test_the_plain_average_frame_starts_at_the_second_week_and_counts_a_no_show_as_zero():
+    scored = _scored_weeks()
+    week2 = scored.index[scored["week"] == 2]
+    scored.loc[week2[0], ["Status", "DkActual"]] = ["dnp", np.nan]
+    scored.loc[week2[1], "Status"] = "unmatched"
+    scored.loc[week2[2], "Avail"] = "OUT"
+    frame = model_use.plain_average_frame(scored, 2026)
+    assert set(frame["week"]) == {2, 3}
+    ids = set(frame.loc[frame["week"] == 2, "Id"])
+    assert scored.loc[week2[1], "Id"] not in ids and scored.loc[week2[2], "Id"] not in ids
+    no_show = frame[(frame["week"] == 2) & (frame["Id"] == scored.loc[week2[0], "Id"])]
+    assert no_show["pts"].tolist() == [0.0]
+    assert model_use.plain_average_frame(pd.DataFrame(), 2026).empty
+
+
+def test_calpts_is_measured_against_the_plain_average_on_players_and_on_lineups():
+    frame = model_use.plain_average_frame(_scored_weeks(), 2026)
+    level = model_use.plain_average_gains(frame.assign(CalPts=frame["AggPts"]))
+    assert [s.key for s in level] == ["calpts_players", "calpts_lineups"]
+    assert all(set(s.gain) == {2, 3} and set(s.gain.values()) == {0.0} for s in level)
+    knows = model_use.plain_average_gains(frame.assign(CalPts=frame["pts"].clip(lower=0.1)))
+    assert all(min(s.gain.values()) > 0 for s in knows)  # ahead reads positive, on both
+    assert model_use.plain_average_gains(pd.DataFrame()) == []
+
+
+def test_the_lineup_line_always_carries_its_standard_error():
+    s = model_use.Standing("k", "CalPts lineups", model_use.PER_LINEUP, {2: 4.0, 3: -10.0, 4: 1.0, 5: -3.0})
+    assert s.line().startswith("CalPts lineups: -2.0 pts a lineup vs plain (SE 3.0), 4 wks; NOT ahead")

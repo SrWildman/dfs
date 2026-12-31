@@ -305,6 +305,11 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   `CalPts` is 0 for a player who is not playing: `calibration.not_playing` (`tests/test_calibration.py`). The stale-source
   rule (ST1, 2026-12-29) failed its bar and is not in any build: `research/stale_sources.py`,
   `docs/research/stale_sources/ST1_STALE_SOURCES.md`, `tests/research/test_stale_sources.py`.
+  CalPts against the plain average of its sources (CAL1, open; `model_use.plain_average_frame` / `plain_average_gains`,
+  measured at every close, switches nothing) and the history bench behind it: `research/history_bench.py` (`python -m
+  dfs.research.history_bench [--only NAMES] [--lineups K] [--rebuild] [--fetch]`), lineup ideas on the 69 Sunday slates of 2018-2021
+  (files in `data/research/history/`, gitignored), `docs/research/history/HB1_CALIBRATION_ON_PAST_SLATES.md`,
+  `tests/research/test_history_bench.py`.
   Close-report lines: `model_use.py` (`valadj_gains`, `valadj_per_week`). Tests: `tests/test_cash_own_field.py`,
   `tests/test_calpts_residual.py`, `tests/test_model_use.py`, `tests/test_value_plays.py`.
 - `dfs week close --research [--monthly]` / `dfs research close-report [--week N] [--only scorecards,refresh,stacks,calls,calls_flashback] [--monthly] [--deadline MIN]` -- Monday
@@ -312,7 +317,7 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   (the four scorecards, `week_review.scorecard_inputs`: no builder, a minute or two, and `model_use.close_lines`: one line per
   change in use, each against the old way, "CashOwn field: line error 3.1 vs 4.4 (TFFB), 11 wks" / "ValAdj (CalPts) vs old: rank corr
   +0.037, 11 wks" / "CalPts residual (...): +0.3 pts/wk vs
-  plain, 11 wks", and a line says so when a change has not beaten the old way over its last four weeks: it never switches anything off); **the monthly set** (`MONTHLY` = the four stages
+  plain, 11 wks" / "CalPts lineups: -3.2 pts a lineup vs plain (SE 1.9), 13 wks", and a line says so when a change has not beaten the old way over its last four weeks: it never switches anything off); **the monthly set** (`MONTHLY` = the four stages
   below) runs after it, under what is left of the same deadline, on the first close of a calendar month (`first_close_of_month`: the
   Monday after the week's Sunday; Weeks 4, 8, 13 and 17 in 2026) or with `--monthly`. The stages run as child processes (each with a log under
   `data/research/close/<season>-wk<NN>/`; the parent stops any still running at the deadline, 45 min): `dfs research refresh --through
