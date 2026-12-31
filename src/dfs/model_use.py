@@ -1,6 +1,6 @@
 """Is each change we switched on still earning its place? One line per active change, in the close report.
 
-Two changes are measured here, each against the old way, with weeks as the unit (the scorecards' own bar):
+These are measured here, each against the old way, with weeks as the unit (the scorecards' own bar):
 
 - **The CashOwn double-up field** (`sim_inputs.slate_field`): the double-up cash line a field gives,
   against the real one. For each closed week with a real double-up and an earlier week to learn from, the
@@ -14,6 +14,10 @@ Two changes are measured here, each against the old way, with weeks as the unit 
 - **ValAdj on CalPts** (V1, `derived.rebase_val_adj`, while `[projection] val_adj_on_calpts` is on): each
   week's rank correlation with beat-price (DK points minus what his salary buys at his position) of ValAdj
   on that week's walk-forward CalPts, minus the old ValAdj's on TFFB (`research.value_plays`).
+- **CalPts' own calibration** (the cell biases and weights, `calibration.fit`) against `AggPts`, the plain
+  average of the same sources (CAL1, `research/registry.toml`). Two lines, because they can disagree: the
+  root-mean-square miss per player, and the actual points of the ten best lineups each one builds. The
+  scorecard's own CalPts line is against TFFB alone, which the plain average beats too.
 
 A line says so when a change has not beaten the old way over its last `RECENT_WEEKS` weeks. It never switches
 anything off: that is Sam's call. Pure except `close_lines`, which reads the files the scorecards read.
@@ -30,6 +34,7 @@ import pandas as pd
 
 RECENT_WEEKS = 4  # a change "has stopped beating the old way" when its last four weeks do not
 RANK_CORR = "rank corr"
+PER_LINEUP = "pts a lineup"
 
 
 @dataclass(frozen=True)
@@ -77,6 +82,8 @@ class Standing:
             text = f"{self.label}: line error {self.new:.1f} vs {self.old:.1f} (TFFB), {self.weeks} wks"
         elif self.unit == RANK_CORR:
             text = f"{self.label} vs old: {self.unit} {self.mean:+.3f}, {self.weeks} wks"
+        elif self.unit == PER_LINEUP:  # one slate swings this by 20 points, so it never goes without its SE
+            text = f"{self.label}: {self.mean:+.1f} {self.unit} vs plain (SE {self.se:.1f}), {self.weeks} wks"
         else:
             text = f"{self.label}: {self.mean:+.2f} {self.unit} vs plain, {self.weeks} wks"
         if self.stopped:
@@ -246,6 +253,62 @@ def valadj_per_week(scored: pd.DataFrame, season: int) -> tuple[dict[int, float]
 
 
 # ---------------------------------------------------------------------------------------------------------
+# CalPts against the plain average of its sources
+# ---------------------------------------------------------------------------------------------------------
+
+
+def plain_average_frame(scored: pd.DataFrame, season: int) -> pd.DataFrame:
+    """Every player a lineup could have held, from the second scored week on: walk-forward `CalPts`, `AggPts`
+    and `pts`, his DK points (0 for a listed player who did not play). A player OUT or IR, or one no stat line
+    could be matched to, is left out for both."""
+    from dfs import calibration
+
+    if scored is None or scored.empty:
+        return pd.DataFrame()
+    shadow = calibration.configured_shadow()
+    weeks = sorted(int(w) for w in pd.to_numeric(scored["week"], errors="coerce").dropna().unique())[1:]
+    parts = [calibration.calpts_for_week(scored, w, season=season, shadow=shadow)[0] for w in weeks]
+    if not parts:
+        return pd.DataFrame()
+    frame = pd.concat(parts, ignore_index=True)
+    frame["AggPts"] = pd.to_numeric(frame["AggPts"], errors="coerce")
+    frame["Salary"] = pd.to_numeric(frame["Salary"], errors="coerce")
+    frame["pts"] = pd.to_numeric(frame["DkActual"], errors="coerce").where(frame["Status"] == "scored", 0.0)
+    keep = (
+        frame["Status"].isin(["scored", "dnp"])
+        & ~calibration.not_playing(frame)
+        & (frame["AggPts"] > 0)
+        & (frame["CalPts"] > 0)
+        & (frame["Salary"] > 0)
+        & frame["pts"].notna()
+    )
+    return frame[keep].reset_index(drop=True)
+
+
+def plain_average_gains(frame: pd.DataFrame) -> list[Standing]:
+    """CalPts against `AggPts`, positive = CalPts ahead: per week, the drop in root-mean-square miss over the
+    rosterable pool, and the extra actual points of its ten best lineups (`history_bench.best_lineups`)."""
+    from dfs.research import history_bench
+    from dfs.results_analysis import usable
+
+    if frame.empty:
+        return []
+    rated = usable(frame, "pool")
+    rms = {
+        column: ((rated["DkActual"] - rated[column]) ** 2).groupby(rated["week"]).mean() ** 0.5
+        for column in ("AggPts", "CalPts")
+    }
+    points = history_bench.lineup_points(frame, ["AggPts", "CalPts"], workers=1)
+    built = points.pivot(index="week", columns="column", values="actual").dropna()
+    players = {int(w): float(g) for w, g in (rms["AggPts"] - rms["CalPts"]).items()}
+    lineups = {int(w): float(g) for w, g in (built["CalPts"] - built["AggPts"]).items()}
+    return [
+        Standing("calpts_players", "CalPts player error", "pts/wk", players),
+        Standing("calpts_lineups", "CalPts lineups", PER_LINEUP, lineups),
+    ]
+
+
+# ---------------------------------------------------------------------------------------------------------
 # The close report
 # ---------------------------------------------------------------------------------------------------------
 
@@ -253,8 +316,9 @@ def valadj_per_week(scored: pd.DataFrame, season: int) -> tuple[dict[int, float]
 def close_lines(season: int, week: int, *, say: Callable[[str], None] = print) -> list[Standing]:
     """The standing of every change that is switched on, for the weeks closed through `week`: the CashOwn
     field (unless `[sim.lines] cash_own_field` is off), the residual step (unless no signal is named) and
-    ValAdj on CalPts (unless `[projection] val_adj_on_calpts` is off). A
-    study that cannot run says so through `say` and leaves its line out; the rest still report."""
+    ValAdj on CalPts (unless `[projection] val_adj_on_calpts` is off), then CalPts against the plain average
+    of its sources (always). A study that cannot run says so through `say` and leaves its line out; the rest
+    still report."""
     from dfs import calibration, field_own, results_signals, results_update, sim_inputs
     from dfs.edge_finder import val_adj_on_calpts
     from dfs.research import curse
@@ -300,6 +364,10 @@ def close_lines(season: int, week: int, *, say: Callable[[str], None] = print) -
                 out.append(standing)
         except Exception as exc:  # noqa: BLE001
             say(f"  ValAdj on CalPts check: skipped ({type(exc).__name__}: {exc})")
+    try:
+        out.extend(plain_average_gains(plain_average_frame(scored, season)))
+    except Exception as exc:  # noqa: BLE001
+        say(f"  CalPts against the plain average: skipped ({type(exc).__name__}: {exc})")
     return out
 
 

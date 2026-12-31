@@ -69,3 +69,32 @@ testable = "now"
 status = "read"             # open | read | dropped
 verdict = "FAILED, read 2026-12-29: the rule fired on 45 rows in 4 weeks (W7, 8, 9, 11; 80% each time) and made them worse: MAE 5.90 against CalPts' 5.59, mean gain by week -0.36 (SE 0.23). Off in every week the planning session had not seen, so parts 1, 2 and 3 fail; the scorecard part holds (+0.484 against +0.489). The planning numbers reproduce (n 30, TFFB 1.73, AggPts 3.71, CalPts 5.05), but 19 of those 30 rows were OUT or IR, which the plain bug fix already makes 0; on the other 11 CalPts beat TFFB (3.03 against 4.06). Nothing ships but the bug fix."
 report = "docs/research/stale_sources/ST1_STALE_SOURCES.md"
+
+[[experiment]]
+id = "HB1"
+question = "Does correcting the projection (CalPts' cell bias, salary, Vegas) build better lineups on past slates?"
+hypothesis = "A correction that lowers the average error also raises what the best lineups score."
+metric = "mean actual DK points of the 10 best legal lineups per slate, candidate minus base; squared error beside it"
+baseline = "Sleeper's projection as it was"
+bar = "above 0 by 2.5 SE, slates as the unit, then the same direction on 2026"
+weeks = "the 69 Sunday main slates of 2018-2021 (research.history_bench)"
+variants_tried = 5
+registered = 2026-12-30
+testable = "now"
+status = "read"             # open | read | dropped
+verdict = "Not proven, read 2026-12-30: no candidate builds better lineups. CalPts' cell bias -2.3 points (SE 1.5), all of it in 2018; salary with Vegas 0.0 (SE 1.3) though its squared error is better by 2.7 SE. Nothing switched on or off."
+report = "docs/research/history/HB1_CALIBRATION_ON_PAST_SLATES.md"
+
+[[experiment]]
+id = "CAL1"
+question = "Does CalPts' own calibration (cell biases and weights) earn its place over the plain average of its sources?"
+hypothesis = "It does not: the plain average is as accurate per player and its lineups score at least as much."
+metric = "by week, AggPts' minus CalPts' root-mean-square miss (rosterable pool), and the actual points of the 10 best lineups CalPts builds minus the ones AggPts builds (model_use.plain_average_gains); CalPts walk-forward"
+baseline = "AggPts, the plain average of TFFB, Sleeper and FantasyPros"
+bar = "Drop the calibration (Sam's yes needed) if, over the new weeks alone, CalPts is not ahead on player error by 2.5 SE AND its lineups are not ahead at all. Keep it if either holds"
+weeks = "NEW weeks only: 2026 Week 17 on, and 2027; read at 12 of them. ALREADY SEEN, and no part of the verdict: 2026 Weeks 2-15 (players +0.02, lineups -3.2, SE 1.9)"
+variants_tried = 2
+registered = 2026-12-30
+testable = "after 12 new weeks"
+status = "open"             # nothing is switched until it is read and Sam says yes
+report = "docs/research/history/HB1_CALIBRATION_ON_PAST_SLATES.md"
