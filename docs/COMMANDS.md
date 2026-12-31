@@ -1008,7 +1008,6 @@ What `dfs sync --only NAME[,NAME]` takes. A plain `dfs sync` runs all of them in
 | `draftkings` | `Salaries` | yes | DraftKings NFL salaries: draftgroups + player-pool CSV, both unauthenticated. |
 | `projections` | `Projections` | yes | DraftKings projections from The Fantasy Footballers' DFS Pass optimizer. |
 | `sleeper` | `SleeperRaw` | yes | Sleeper's free, unauthenticated, undocumented weekly projections API -- Part C, C3. |
-| `fantasypros` | `FantasyProsRaw` | yes | FantasyPros weekly projection pages -- Part C, C4. |
 | `espn` | `(none)` | yes | ESPN's public fantasy API: weekly player projections, scored to DraftKings rules -- `EspnPts`. |
 | `odds_props` | `(none)` | - | `odds_props`: The Odds API player props, turned into `PropPts` (`props.py` does the maths). |
 | `snaps` | `SnapsRaw` | - | nflverse's free, unauthenticated snap-count release -- Part C, C6. |
@@ -1028,4 +1027,5 @@ What `dfs sync --only NAME[,NAME]` takes. A plain `dfs sync` runs all of them in
 | `sos_dst` | `SoSDef` | - | One instance per position -- `position` set at construction rather than five near-identical hardcoded subclasses, same reasoning as `EntryTableConfig` covering both Bankroll buckets from one shape. |
 | `nflverse_games` | `GamesRaw` | - | Per-game context (stadium, roof, surface, rest days, closing lines) from nflverse's free, unauthenticated `games.csv`. |
 | `weather` | `WeatherRaw` | yes | Wind/precipitation/temperature for this week's outdoor games, from Open-Meteo -- free, no API key at all (unlike WeatherAPI.com, which docs/planning/archive/HANDOFF.md originally suggested). |
+| `fantasypros` | `FantasyProsRaw` | yes | FantasyPros weekly projection pages -- Part C, C4. |
 | `edge` | `EdgeRaw` | yes | Derived edge-layer signals (Leverage, CeilVal, GameEnv, ImpliedMove/TotMove/ SpdMove, Avail, Flag) computed locally from already-synced sources -- no network call of its own. |

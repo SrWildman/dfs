@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pandas as pd
 import pytest
 
@@ -291,3 +294,75 @@ def test_sync_still_exits_one_on_a_real_error_even_beside_a_pending_source(monke
     )
     assert result.exit_code == 1
     assert "pending: GPS not published" in result.output and "failed: login expired" in result.output
+
+
+class _Recorder(Source):
+    uploads_to_sheet = False
+
+    def __init__(self, name, lane, act):
+        self.name, self.lane, self._act = name, lane, act
+
+    def fetch(self, ctx):
+        return self._act(self.name)
+
+
+def _lane_sync(monkeypatch, cfg, sources):
+    monkeypatch.setattr("dfs.sync.save", lambda name, df: None)
+    monkeypatch.setattr("dfs.sync.record_success", lambda *a: None)
+    monkeypatch.setattr("dfs.sync.record_failure", lambda *a: None)
+    monkeypatch.setattr("dfs.sync.get_source", lambda name: sources[name])
+    return run_sync(cfg, list(sources), SyncContext(week=1, season=2026), upload=False)
+
+
+def test_a_source_with_a_lane_is_fetched_while_the_ones_before_it_run(monkeypatch, cfg):
+    started = threading.Event()
+
+    def act(name):
+        if name == "slow":
+            started.set()
+        else:  # would time out if `slow` waited for its turn
+            assert started.wait(5)
+        return pd.DataFrame({"a": [1]})
+
+    sources = {"first": _Recorder("first", None, act), "slow": _Recorder("slow", "site", act)}
+    assert [(r.source, r.ok) for r in _lane_sync(monkeypatch, cfg, sources)] == [
+        ("first", True),
+        ("slow", True),
+    ]
+
+
+def test_one_lane_fetches_one_at_a_time_and_a_failure_is_its_sources_own(monkeypatch, cfg):
+    busy, order = threading.Lock(), []
+
+    def act(name):
+        assert busy.acquire(blocking=False), "two fetches of one lane at once"
+        order.append(name)
+        time.sleep(0.02)
+        busy.release()
+        if name == "b":
+            raise RuntimeError("page changed")
+        return pd.DataFrame({"a": [1]})
+
+    sources = {n: _Recorder(n, "site", act) for n in "abc"}
+    results = _lane_sync(monkeypatch, cfg, sources)
+    assert order == ["a", "b", "c"]
+    assert [(r.source, r.ok, r.error) for r in results] == [
+        ("a", True, None),
+        ("b", False, "page changed"),
+        ("c", True, None),
+    ]
+
+
+def test_only_sources_that_read_no_other_source_have_a_lane():
+    from dfs.sources import SOURCES
+
+    # `tffb_gps` checks its teams against this sync's DraftKings file, so it must wait its turn.
+    assert {name: s.lane for name, s in SOURCES.items() if s.lane} == {
+        "projections": "tffb",
+        "fantasypros": "fantasypros",
+        "sos_qb": "tffb",
+        "sos_rb": "tffb",
+        "sos_wr": "tffb",
+        "sos_te": "tffb",
+        "sos_dst": "tffb",
+    }

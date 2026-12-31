@@ -68,7 +68,6 @@ SOURCES: dict[str, Source] = {
     "draftkings": DkSalariesSource(),
     "projections": TffbProjectionsSource(),
     "sleeper": SleeperProjectionsSource(),
-    "fantasypros": FantasyProsProjectionsSource(),
     "espn": EspnProjectionsSource(),
     "odds_props": OddsPropsSource(),
     "snaps": NflverseSnapsSource(),
@@ -90,6 +89,9 @@ SOURCES: dict[str, Source] = {
     "sos_dst": TffbSosSource("DST"),
     "nflverse_games": NflverseGamesSource(),
     "weather": WeatherSource(),
+    # About 40 s of crawl delay, fetched on its own lane from the start (`Source.lane`); only "edge" reads it,
+    # so its turn comes last and nothing waits behind it.
+    "fantasypros": FantasyProsProjectionsSource(),
     "edge": EdgeSource(),
 }
 

@@ -296,6 +296,7 @@ def fetch_projections(week: int) -> pd.DataFrame:
 
 class FantasyProsProjectionsSource(Source):
     name = "fantasypros"
+    lane = "fantasypros"
 
     def fetch(self, ctx: SyncContext) -> pd.DataFrame:
         log.info("fetching fantasypros projections for week %s", ctx.week)

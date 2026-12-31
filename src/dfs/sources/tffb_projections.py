@@ -174,6 +174,7 @@ def off_day_games(players: list[dict], day: date) -> list[str]:
 
 class TffbProjectionsSource(Source):
     name = "projections"
+    lane = "tffb"
     needs_auth = True
 
     def fetch(self, ctx: SyncContext) -> pd.DataFrame:

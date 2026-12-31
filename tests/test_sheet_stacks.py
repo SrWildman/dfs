@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -39,6 +40,9 @@ class FakeClient:
         if tab not in self.tabs:
             self.tabs.append(tab)
         return len(rows)
+
+    def batched(self):
+        return contextlib.nullcontext()
 
     def __getattr__(self, name):
         def record(*args, **kwargs):
@@ -406,3 +410,31 @@ def test_the_sync_hook_never_raises_even_when_the_depth_chart_read_blows_up(monk
     monkeypatch.setattr(cli, "_depth_and_gsis", boom)
     cli._refresh_stacks(SimpleNamespace(), Client())
     assert "Stacks not refreshed (depth chart unreadable)" in capsys.readouterr().out
+
+
+def test_a_head_start_hands_over_its_result_or_its_error_and_needs_the_tab(monkeypatch):
+    seen = {}
+
+    def compute(edge, **kwargs):
+        seen.update(kwargs)
+        if edge is None:
+            raise sheet_stacks.StacksUnavailable("no fitted field model yet")
+        return "result", "live", "model"
+
+    monkeypatch.setattr(sheet_stacks, "compute", compute)
+
+    class Tabs:
+        def __init__(self, has):
+            self.has = has
+
+        def tab_exists(self, tab):
+            return self.has
+
+        def describe(self):
+            return "Week 7", "https://example.test/sheet"
+
+    assert sheet_stacks.compute_ahead(Tabs(False), edge=EDGE) is None
+    assert sheet_stacks.compute_ahead(Tabs(True), edge=EDGE)() == ("result", "live", "model")
+    assert seen["week"] == 7
+    with pytest.raises(sheet_stacks.StacksUnavailable):
+        sheet_stacks.compute_ahead(Tabs(True), edge=None)()

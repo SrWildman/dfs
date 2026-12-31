@@ -13,6 +13,8 @@ import io
 import httpx
 import pandas as pd
 
+from dfs import http_cache
+
 NFLVERSE_RELEASES = "https://github.com/nflverse/nflverse-data/releases/download"
 FFOPPORTUNITY_URL = (
     "https://github.com/ffverse/ffopportunity/releases/download/latest-data/ep_weekly_{season}.parquet"
@@ -30,11 +32,9 @@ class ContextFetchError(Exception):
 def download(url: str, *, what: str) -> bytes:
     """GET `url` and return the bytes, or raise `ContextFetchError`."""
     try:
-        resp = httpx.get(url, timeout=90, follow_redirects=True)
-        resp.raise_for_status()
+        return http_cache.get(url, timeout=90)
     except httpx.HTTPError as e:
         raise ContextFetchError(f"Request for {what} failed: {e}") from e
-    return resp.content
 
 
 def read_parquet(content: bytes, columns: list[str], *, what: str) -> pd.DataFrame:

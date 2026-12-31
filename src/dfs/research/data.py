@@ -19,6 +19,7 @@ import httpx
 import pandas as pd
 import pyarrow.parquet as pq
 
+from dfs import http_cache
 from dfs.model import data as model_data
 from dfs.paths import DATA_DIR
 
@@ -120,9 +121,7 @@ def _download(url: str, what: str, sleep: Callable[[float], None] = time.sleep) 
     last: Exception | None = None
     for attempt in range(_ATTEMPTS):
         try:
-            resp = httpx.get(url, timeout=180, follow_redirects=True)
-            resp.raise_for_status()
-            return resp.content
+            return http_cache.get(url, timeout=180)
         except httpx.HTTPError as e:
             last = e
             sleep(2.0 * 2**attempt)

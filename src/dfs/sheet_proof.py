@@ -9,6 +9,7 @@ polish` and by every `dfs sync` (the record changes at the close).
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 from dfs import proof, week_inputs
@@ -42,8 +43,15 @@ def latest_cards(season: int | None = None, data_dir: Path | None = None) -> lis
 
 
 def write_proof_row(client: SheetsClient, tab: str, cards: list[dict] | None = None) -> str:
-    """Write the proof words above their columns on `tab`. Returns what it did, naming any column left alone
-    because its row-1 cell holds something that is not ours."""
+    """Write the proof words above their columns on `tab`, the styling sent together (`client.batched()`).
+    Returns what it did, naming any column left alone because its row-1 cell holds something that is not
+    ours."""
+    batched = getattr(client, "batched", None)
+    with batched() if batched is not None else contextlib.nullcontext():
+        return _write_proof_row(client, tab, cards)
+
+
+def _write_proof_row(client: SheetsClient, tab: str, cards: list[dict] | None) -> str:
     if not client.tab_exists(tab):
         return f"{tab}: not present -- proof row skipped"
     header_rows = client.read_range(tab, f"A{PLAYER_POOL_HEADER_ROW}:{PLAYER_POOL_HEADER_ROW}")

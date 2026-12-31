@@ -20,6 +20,7 @@ import io
 import httpx
 import pandas as pd
 
+from dfs import http_cache
 from dfs.log import get_logger
 from dfs.sources.base import Source, SyncContext
 
@@ -83,9 +84,8 @@ class NflverseGamesSource(Source):
     def fetch(self, ctx: SyncContext) -> pd.DataFrame:
         log.info("fetching nflverse games for week %s, season %s", ctx.week, ctx.season)
         try:
-            resp = httpx.get(GAMES_CSV_URL, timeout=30, follow_redirects=True)
-            resp.raise_for_status()
+            text = http_cache.get(GAMES_CSV_URL, timeout=30).decode()
         except httpx.HTTPError as e:
             raise NflverseGamesFetchError(f"Request to nflverse failed: {e}") from e
 
-        return parse_games_csv(resp.text, ctx.season, ctx.week)
+        return parse_games_csv(text, ctx.season, ctx.week)

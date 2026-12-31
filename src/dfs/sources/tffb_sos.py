@@ -163,6 +163,7 @@ class TffbSosSource(Source):
     `EntryTableConfig` covering both Bankroll buckets from one shape."""
 
     needs_auth = True
+    lane = "tffb"
 
     def __init__(self, position: str):
         if position not in POSITION_PARAMS:
