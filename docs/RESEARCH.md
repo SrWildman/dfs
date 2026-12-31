@@ -1313,6 +1313,18 @@ does not condition his remaining draw on what he has scored); one-for-one swaps 
 median share (45%) when the file does not say. A live export's format is known only from the entries file in Downloads; without it
 one file sets both lines and says so.
 
+## R10. The history bench: lineup ideas on 69 past slates (2026-12-30)
+
+`python -m dfs.research.history_bench` (about ten seconds) builds each Sunday main slate of 2018-2021 on a projection
+and scores the ten best lineups on what happened: Sleeper's real pre-game projections, DraftKings' salaries from
+RotoGuru, the slate as the unit. It answers "does this change build better lineups?" with five times 2026's sample.
+First read (HB1): **no correction of the projection builds better lineups**, and CalPts' own cell bias lowers the
+squared error a little while its lineups score 2.3 points less (SE 1.5, all of it in 2018): not proven either way. The
+table, the limits and the 2026 numbers: `docs/research/history/HB1_CALIBRATION_ON_PAST_SLATES.md`. CalPts against the
+plain average of its sources is now measured at every close (CAL1, `model_use.plain_average_gains`).
+
+---
+
 ## Anything that contradicts the local round's design
 
 - The **60% next-man-up rule (0.30 to the rest of the position, 0.10 spill, nothing unassigned)** is contradicted for targets and approximate for carries (R1).
