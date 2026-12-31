@@ -172,6 +172,15 @@ def _write_gsis_crosswalk(usage_join) -> None:  # noqa: ANN001 - a JoinResult or
     matched[columns].drop_duplicates(subset="Id").to_csv(GSIS_CROSSWALK_FILE, index=False)
 
 
+def _with_pool(rows: list[list], preserved: dict[str, str]) -> list[list]:
+    """`to_sheet_rows`' rows with each player's kept Pool value in the Pool column, matched by Id."""
+    header, *data = rows
+    id_at, pool_at = header.index("Id"), header.index(POOL_HEADER)
+    for row in data:
+        row[pool_at] = preserved.get(_canonical_id(row[id_at]), "")
+    return [header, *data]
+
+
 class EdgeSource(Source):
     name = "edge"
 
@@ -261,9 +270,8 @@ class EdgeSource(Source):
         blank, the way an *appended* column could -- a column at the
         front needs every subsequent value pushed over for real, or Id's
         value would silently land in column A under Pool's header).
-        Values are never the real tick here (pre_upload/post_upload
-        restore ticks by Id after write_tab clears the tab), only the
-        blank placeholder, so the column exists and is labeled even on a
+        Values are never the real tick here (`upload` puts each one in
+        by Id, `_with_pool`), only the blank placeholder, so the column exists and is labeled even on a
         brand-new EdgeRaw tab."""
         # The tab is written in `EDGE_SHEET_ORDER` (a permutation of the frame's own `EDGE_COLUMNS` order).
         # The display boundary for the shown TE Ceiling (`derived.with_shown_ceiling`): the frame and
@@ -356,36 +364,23 @@ class EdgeSource(Source):
                 preserved[player_id] = value
         return preserved
 
-    def post_upload(self, client: SheetsClient, tab: str, df: pd.DataFrame, preserved: object | None) -> None:
-        """Restore each Id from `preserved` to its previous Pool value
-        (players no longer on the slate drop out silently -- correct,
-        they're gone from the sheet entirely; new players start blank),
-        then (re)apply the dropdown validation -- cheap and idempotent, and
-        guards against a first-ever sync leaving Pool with no validation at
-        all.
+    def upload(self, client: SheetsClient, tab: str, df: pd.DataFrame) -> None:
+        """EdgeRaw rewritten in ONE value write, each player's Pool value (`pre_upload`, by Id) already in its
+        row. About 71,000 cells across the sheet read this tab, and Sheets recalculates them after every value
+        write (about 40 s a round, Dec 30 2026); clearing, writing and then restoring Pool paid for that more
+        than once, and left the pool empty on the sheet in between. A player no longer on the slate drops out
+        with his row; a new one starts blank.
 
-        Resets EdgeRaw's basic filter (clearing any sort/hidden-position
-        filter a person left active) before touching data validation --
-        found live: a `setDataValidation` batch write silently no-ops on
-        most of its range (reproduced down to a clean 9-row range) whenever
-        the tab's basic filter has an active sort. Re-running `dfs setup
-        add-filters` restores the filter to its plain state after every
-        sync; a person's sort/hide choice doesn't survive a sync anyway,
-        since write_tab always rewrites the whole tab fresh. See
-        CONTRIBUTING.md's changelog.
-
-        Reads Id via `read_range_unformatted` + `_canonical_id`, same as
-        `pre_upload` -- see that method's own docstring for why a plain
-        formatted read of Id is exactly what let a real column reorder
-        silently break this join (twice, same day)."""
-        preserved = preserved or {}
+        The dropdown and the basic filter go on BEFORE the write, while the sheet is settled: sent right after
+        it, that request waited two to three minutes for the recalculation. The filter is reset (clearing any
+        sort or hidden rows a person left) before the validation: a `setDataValidation` silently no-ops on
+        most of its range while the tab's basic filter has an active sort (found live; see CONTRIBUTING.md's
+        changelog)."""
+        if not client.tab_exists(tab):
+            client.write_tab(tab, [])  # a first sync: creates the tab
+        preserved = self.pre_upload(client, tab)
         last_row = len(df) + 1
         if last_row >= 2:
             client.set_basic_filter(tab, _FILTER_RANGE)
             client.set_dropdown_validation(tab, f"{POOL_COLUMN}2:{POOL_COLUMN}{last_row}", POOL_TYPE_OPTIONS)
-        if not preserved:
-            return
-        ids = client.read_range_unformatted(tab, f"{_ID_COLUMN}2:{_ID_COLUMN}{last_row}")
-        restore = [[preserved.get(_canonical_id(row[0]), "")] if row else [""] for row in ids]
-        if restore:
-            client.update_range(tab, f"{POOL_COLUMN}2:{POOL_COLUMN}{last_row}", restore)
+        client.replace_tab(tab, _with_pool(self.to_sheet_rows(df), preserved))

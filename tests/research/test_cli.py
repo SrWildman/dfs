@@ -41,6 +41,7 @@ def empty_cache(tmp_path, monkeypatch):
         raise AssertionError("`dfs research run` must not use the network")
 
     monkeypatch.setattr(httpx, "get", no_network)
+    monkeypatch.setattr(httpx, "stream", no_network)
 
 
 @pytest.mark.parametrize("study", ["r1", "r2", "r3", "r4", "r5", "r6"])

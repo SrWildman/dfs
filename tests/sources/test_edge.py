@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from dfs.derived import EDGE_COLUMNS
 from dfs.player_join import JoinResult
@@ -16,7 +17,7 @@ from dfs.sources.edge import (
 class SpySheetsClient:
     """Records calls instead of touching a real sheet -- same convention as
     test_sheet_links.py's SpySheetsClient, scoped to exactly what
-    EdgeSource.pre_upload/post_upload use."""
+    EdgeSource.pre_upload/upload use."""
 
     def __init__(
         self,
@@ -35,7 +36,7 @@ class SpySheetsClient:
         # position (see test_pre_upload_finds_id_at_its_current_sheet_
         # position_not_the_target_one below).
         self._header = header or ["Pool", "Id"]
-        self.update_calls: list[tuple[str, str, list[list]]] = []
+        self.writes: list[list[list]] = []
         self.dropdown_calls: list[tuple[str, str, list[str]]] = []
         self.basic_filter_calls: list[tuple[str, str]] = []
         self.call_order: list[str] = []
@@ -70,8 +71,16 @@ class SpySheetsClient:
         # (an int/float), same as `read_range` would for any other column.
         return self._column_values(a1_range)
 
-    def update_range(self, tab_name: str, a1_range: str, rows: list[list]) -> None:
-        self.update_calls.append((tab_name, a1_range, rows))
+    def write_tab(self, tab_name: str, rows: list[list]) -> int:
+        assert rows == [] and not self._exists  # only ever to create a missing tab
+        self._exists, self._header = True, [""]
+        self.call_order.append("create")
+        return 0
+
+    def replace_tab(self, tab_name: str, rows: list[list]) -> int:
+        self.writes.append(rows)
+        self.call_order.append("write")
+        return len(rows)
 
     def set_dropdown_validation(self, tab_name: str, a1_range: str, options: list[str]) -> None:
         self.dropdown_calls.append((tab_name, a1_range, options))
@@ -103,8 +112,8 @@ def test_to_sheet_rows_labels_the_header_and_blanks_every_data_row():
     # Every data row gets an explicit blank Pool placeholder too -- unlike
     # an *appended* column, a column at the front can't rely on an
     # implicit shorter row, or every subsequent value would silently land
-    # one column too far left. Real values are restored separately by
-    # post_upload, never written here.
+    # one column too far left. Real values are put in by `upload`,
+    # never here.
     assert rows[1][0] == ""
     assert rows[2][0] == ""
     assert len(rows[1]) == len(EDGE_COLUMNS) + 1
@@ -176,66 +185,62 @@ def test_pre_upload_drops_a_leftover_false_checkbox_value_instead_of_preserving_
     assert source.pre_upload(client, "EdgeRaw") == {}
 
 
-def test_post_upload_restores_pool_value_by_id_across_a_row_order_change():
-    # The whole point of keying by Id: EdgeRaw is sorted by Leverage, so a
-    # player's row position can (and does) change between syncs. A value
-    # preserved for "222" must land on whichever row "222" ends up at,
-    # not the row it used to be at.
-    source = EdgeSource()
-    preserved = {"111": "Cash", "333": "Both"}
-    df = _df(3)
-    client = SpySheetsClient(id_column=["333", "444", "111"])  # reordered, "222" dropped
-    source.post_upload(client, "EdgeRaw", df, preserved)
+def _pool_by_id(client: SpySheetsClient) -> dict:
+    [rows] = client.writes
+    header, *data = rows
+    return {str(r[header.index("Id")]): r[header.index("Pool")] for r in data}
 
+
+def test_upload_writes_each_pool_value_with_its_player_in_one_write_after_the_filter_and_dropdown():
+    # The whole point of keying by Id: EdgeRaw is sorted, so a player's row can (and does) change between
+    # syncs. A value kept for an Id must land on whichever row that Id is on now, not the row it used to be.
+    df = _df(3)
+    ids = ["111", "222", "333"]
+    df["Id"] = [int(i) for i in ids]
+    client = SpySheetsClient(id_column=[ids[2], "999", ids[0]], pool_column=["Both", "Cash", "GPP"])
+    EdgeSource().upload(client, "EdgeRaw", df)
+
+    assert _pool_by_id(client) == {ids[0]: "GPP", ids[1]: "", ids[2]: "Both"}  # 999 left the slate
     assert client.basic_filter_calls == [("EdgeRaw", _FILTER_RANGE)]
     assert client.dropdown_calls == [("EdgeRaw", f"{POOL_COLUMN}2:{POOL_COLUMN}4", POOL_TYPE_OPTIONS)]
-    # The filter reset must land BEFORE the dropdown validation write --
-    # found live: a setDataValidation call silently no-ops on most of its
-    # range when the tab's basic filter still has an active sort (see
-    # post_upload's own docstring and CONTRIBUTING.md's changelog).
-    assert client.call_order == ["basic_filter", "dropdown"]
-    [(_tab, a1_range, rows)] = client.update_calls
-    assert a1_range == f"{POOL_COLUMN}2:{POOL_COLUMN}4"
-    assert rows == [["Both"], [""], ["Cash"]]
+    # The filter reset must land BEFORE the dropdown validation: found live, a setDataValidation call
+    # silently no-ops on most of its range when the tab's basic filter still has an active sort. Both go
+    # before the write: after it, they wait minutes for Sheets to recalculate.
+    assert client.call_order == ["basic_filter", "dropdown", "write"]
 
 
-def test_post_upload_with_nothing_preserved_still_sets_validation_but_skips_restore():
-    source = EdgeSource()
+def test_upload_with_nothing_pooled_writes_every_pool_cell_blank():
     df = _df(2)
-    client = SpySheetsClient(id_column=["111", "222"])
-    source.post_upload(client, "EdgeRaw", df, {})
-
-    assert client.basic_filter_calls == [("EdgeRaw", _FILTER_RANGE)]
+    client = SpySheetsClient(id_column=["1", "2"])
+    EdgeSource().upload(client, "EdgeRaw", df)
+    assert set(_pool_by_id(client).values()) == {""}
     assert client.dropdown_calls == [("EdgeRaw", f"{POOL_COLUMN}2:{POOL_COLUMN}3", POOL_TYPE_OPTIONS)]
-    assert client.update_calls == []
 
 
-def test_post_upload_with_no_rows_skips_validation_entirely():
-    source = EdgeSource()
-    df = _df(0)
+def test_upload_with_no_rows_writes_the_header_and_skips_the_filter_and_dropdown():
     client = SpySheetsClient()
-    source.post_upload(client, "EdgeRaw", df, {})
-
-    assert client.basic_filter_calls == []
-    assert client.dropdown_calls == []
-    assert client.update_calls == []
+    EdgeSource().upload(client, "EdgeRaw", _df(0))
+    assert client.call_order == ["write"]
+    assert len(client.writes[0]) == 1
 
 
-def test_pool_value_survives_a_full_simulated_sync_round_trip():
-    """End-to-end: pre_upload reads the old Pool column (as it would right
-    before write_tab's ws.clear() wipes it), the tab gets rewritten with a
-    different row order, then post_upload restores values by Id -- exactly
-    the sequence run_sync drives in production."""
-    source = EdgeSource()
-    old_client = SpySheetsClient(id_column=["111", "222"], pool_column=["GPP", ""])
-    preserved = source.pre_upload(old_client, "EdgeRaw")
+def test_upload_creates_a_missing_tab():
+    client = SpySheetsClient(exists=False)
+    EdgeSource().upload(client, "EdgeRaw", _df(1))
+    assert client.call_order == ["create", "basic_filter", "dropdown", "write"]
 
-    new_df = _df(2)
-    new_client = SpySheetsClient(id_column=["222", "111"])  # order flipped by the new Leverage sort
-    source.post_upload(new_client, "EdgeRaw", new_df, preserved)
 
-    [(_tab, _range, rows)] = new_client.update_calls
-    assert rows == [[""], ["GPP"]]  # "222" stays blank, "111" keeps its value at its new row
+def test_a_failed_read_of_the_pool_stops_the_upload_before_anything_is_written():
+    # A swallowed read error once wiped every Pool tick (see `pre_upload`).
+    client = SpySheetsClient(id_column=["111"], pool_column=["Cash"])
+
+    def broken(*args):
+        raise RuntimeError("rate limited")
+
+    client.read_range_unformatted = broken
+    with pytest.raises(RuntimeError):
+        EdgeSource().upload(client, "EdgeRaw", _df(1))
+    assert client.call_order == []
 
 
 def test_canonical_id_strips_a_whole_number_floats_stray_decimal():
@@ -262,21 +267,15 @@ def test_pool_value_survives_when_id_is_read_back_as_a_real_number():
     # The actual bug (2026-09-16): read_range's FORMATTED rendering can
     # bake a stale per-column number format into a clean numeric Id (e.g.
     # "+44132966.0" instead of "44132966") after an EdgeRaw column
-    # reorder, silently breaking this exact join. pre_upload/post_upload
-    # now read Id via read_range_unformatted, which (like the real Sheets
+    # reorder, silently breaking this exact join. pre_upload
+    # now reads Id via read_range_unformatted, which (like the real Sheets
     # API) hands back a raw Python float for a numeric-looking cell, not
     # a pre-formatted string -- this proves the join still matches.
-    source = EdgeSource()
-    old_client = SpySheetsClient(id_column=[44132966.0, 44133446.0], pool_column=["GPP", "Cash"])
-    preserved = source.pre_upload(old_client, "EdgeRaw")
-    assert preserved == {"44132966": "GPP", "44133446": "Cash"}
-
-    new_df = _df(2)
-    new_client = SpySheetsClient(id_column=[44133446.0, 44132966.0])  # order flipped
-    source.post_upload(new_client, "EdgeRaw", new_df, preserved)
-
-    [(_tab, _range, rows)] = new_client.update_calls
-    assert rows == [["Cash"], ["GPP"]]
+    df = _df(2)
+    df["Id"] = [44133446, 44132966]  # order flipped
+    client = SpySheetsClient(id_column=[44132966.0, 44133446.0], pool_column=["GPP", "Cash"])
+    EdgeSource().upload(client, "EdgeRaw", df)
+    assert _pool_by_id(client) == {"44133446": "Cash", "44132966": "GPP"}
 
 
 def test_report_source_joins_is_a_noop_with_no_sources(tmp_path, monkeypatch):

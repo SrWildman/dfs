@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
+from dfs import http_cache
 from dfs.paths import DATA_DIR
 
 CACHE_DIR = DATA_DIR / "model_cache"
@@ -58,11 +59,9 @@ def cache_path(source: str, season: int | None = None) -> Path:
 
 def _download(url: str, what: str) -> bytes:
     try:
-        resp = httpx.get(url, timeout=120, follow_redirects=True)
-        resp.raise_for_status()
+        return http_cache.get(url, timeout=120)
     except httpx.HTTPError as e:
         raise ModelDataError(f"Request for {what} failed: {e}") from e
-    return resp.content
 
 
 def _write(path: Path, content: bytes, what: str) -> None:

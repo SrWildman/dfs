@@ -10,6 +10,8 @@ open_in_browser), which could close an unrelated window if focus had moved.
 
 from __future__ import annotations
 
+import threading
+from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,6 +24,15 @@ from dfs.paths import PROFILES_DIR
 log = get_logger("browser")
 
 
+_site_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+_site_locks_guard = threading.Lock()
+
+
+def _site_lock(site: str) -> threading.Lock:
+    with _site_locks_guard:
+        return _site_locks[site]
+
+
 def profile_dir(site: str) -> Path:
     d = PROFILES_DIR / site
     d.mkdir(parents=True, exist_ok=True)
@@ -30,8 +41,9 @@ def profile_dir(site: str) -> Path:
 
 @contextmanager
 def persistent_context(site: str, *, headless: bool = True) -> Iterator[BrowserContext]:
-    """A browser context whose cookies/local-storage persist across runs."""
-    with sync_playwright() as p:
+    """A browser context whose cookies/local-storage persist across runs. One at a time per site: Chromium
+    refuses a second browser on the same profile, and a sync fetches on more than one thread (`sync`)."""
+    with _site_lock(site), sync_playwright() as p:
         context = p.chromium.launch_persistent_context(
             user_data_dir=str(profile_dir(site)),
             headless=headless,

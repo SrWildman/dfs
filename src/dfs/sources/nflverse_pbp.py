@@ -45,6 +45,7 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
+from dfs import http_cache
 from dfs.log import get_logger
 from dfs.paths import DATA_DIR
 from dfs.sources.base import Source, SyncContext
@@ -106,13 +107,11 @@ def _parse_pbp(content: bytes, season: int) -> pd.DataFrame:
 def _download_pbp(season: int) -> bytes:
     url = PBP_URL_TEMPLATE.format(season=season)
     try:
-        resp = httpx.get(url, timeout=90, follow_redirects=True)
-        resp.raise_for_status()
+        return http_cache.get(url, timeout=90)
     except httpx.HTTPError as e:
         raise NflversePbpFetchError(
             f"Request to nflverse for season {season} play-by-play failed: {e}"
         ) from e
-    return resp.content
 
 
 def _fetch_pbp(season: int) -> pd.DataFrame:

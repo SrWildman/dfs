@@ -51,6 +51,11 @@ class Source(ABC):
     # Rush%/RZ/HVT reach the sheet through EdgeRaw, never as raw rows). `run_sync`
     # skips the upload and records success; no `tab_mappings` entry needed.
     uploads_to_sheet: bool = True
+    # A slow source whose `fetch` reads NOTHING another source of the same sync writes may name a lane: a sync
+    # of several sources starts it at once, on that lane's thread, instead of when its turn comes. One lane
+    # per site, in registry order, so a site never sees two of our requests at a time (FantasyPros' crawl
+    # delay is inside its one `fetch`). Only the fetch moves: guarding, saving and uploading stay in order.
+    lane: str | None = None
 
     @abstractmethod
     def fetch(self, ctx: SyncContext) -> pd.DataFrame:
@@ -63,6 +68,12 @@ class Source(ABC):
         (header row included). Override for tabs with unusual layouts (e.g.
         nfl_odds' legacy 2-row header)."""
         return [list(df.columns)] + df.astype(object).where(df.notna(), "").values.tolist()
+
+    def upload(self, client: SheetsClient, tab: str, df: pd.DataFrame) -> None:
+        """Put `df` on this source's tab: capture what the rewrite would destroy, rewrite, restore."""
+        preserved = self.pre_upload(client, tab)
+        client.write_tab(tab, self.to_sheet_rows(df))
+        self.post_upload(client, tab, df, preserved)
 
     def pre_upload(self, client: SheetsClient, tab: str) -> object | None:  # noqa: B027
         """Hook to capture anything from the live sheet that write_tab's

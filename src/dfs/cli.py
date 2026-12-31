@@ -256,11 +256,11 @@ LIVE_SYNC_SOURCES = [
     # Dec batch, item 7: the other projections the CalPts blend reads (seconds each; FantasyPros about 40 s
     # for its crawl delay), so a Sunday CalPts moves with them. Guarded like the rest (`sync_guard.POLICIES`).
     "sleeper",
-    "fantasypros",
     "espn",
     "weather",
     "nflverse_injuries",
     "nflverse_depth",
+    "fantasypros",  # fetched from the start on its own lane; last, so nothing waits behind it
     "edge",
 ]
 
@@ -2515,7 +2515,11 @@ def sync(
             table.add_row(r.source, "-", f"[red]failed: {r.error}[/red]")
     console.print(table)
     _print_guard_notes(results)
-    if any(r.source == "edge" and r.ok and not r.pending for r in results):
+    # Sheets is now recalculating everything that reads EdgeRaw, and the next Player Pool read waits for it:
+    # the two steps that need no sheet run first, the Stacks arithmetic on its own thread.
+    edge_synced = any(r.source == "edge" and r.ok and not r.pending for r in results)
+    stacks_ahead = _start_stacks(live_client) if edge_synced and live_client and not live else None
+    if edge_synced:
         _refresh_calls(ctx)
 
     # A name left in Player Pool's add-a-player box (the bound Apps Script normally handles it the moment
@@ -2552,7 +2556,7 @@ def sync(
         _write_edge_finder_tabs(cfg, ctx)
         _write_lineup_sim(cfg, ctx, live_client, fixed_lines=fixed_lines)
         if not live:  # Sunday's sync stays quick: the Stacks tab is a midweek page
-            _refresh_stacks(cfg, live_client or SheetsClient(cfg.google_sheets))
+            _refresh_stacks(cfg, live_client or SheetsClient(cfg.google_sheets), computed=stacks_ahead)
 
     if live:
         _print_live_flag_diff(
@@ -2879,7 +2883,24 @@ def _save_bankroll_health(cfg: Config, client: SheetsClient, season: int, week: 
         )
 
 
-def _refresh_stacks(cfg: Config, client: SheetsClient) -> None:
+def _start_stacks(client: SheetsClient) -> Callable[[], tuple] | None:
+    """The Stacks arithmetic under way on a thread (`sheet_stacks.compute_ahead`), for `_refresh_stacks` to
+    write when its turn comes. None (no tab, nothing synced, any trouble) leaves it to compute it there."""
+    from dfs import sheet_stacks
+
+    try:
+        depth_rows, gsis_by_id = _depth_and_gsis()
+        return sheet_stacks.compute_ahead(
+            client, edge=store.load_current("edge"), depth_rows=depth_rows, gsis_by_id=gsis_by_id
+        )
+    except Exception:  # noqa: BLE001 - only a head start: `_refresh_stacks` does the whole step, and reports
+        log.debug("stacks not started early", exc_info=True)
+        return None
+
+
+def _refresh_stacks(
+    cfg: Config, client: SheetsClient, *, computed: Callable[[], tuple] | None = None
+) -> None:
     """Rewrite the Stacks tab when the sheet has one (`sheet_stacks.refresh_if_present`). Never fails the
     command that called it: `dfs setup stacks` is the one that creates the tab."""
     import time
@@ -2894,7 +2915,7 @@ def _refresh_stacks(cfg: Config, client: SheetsClient) -> None:
     try:
         depth_rows, gsis_by_id = _depth_and_gsis()
         ok, line = sheet_stacks.refresh_if_present(
-            client, cfg, edge=edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id
+            client, cfg, edge=edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id, computed=computed
         )
     except Exception as e:  # noqa: BLE001 - a sync or a new week must never fail over the Stacks tab
         ok, line = False, f"Stacks not refreshed ({e}); `dfs stacks` rebuilds it."

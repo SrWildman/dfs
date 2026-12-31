@@ -292,6 +292,18 @@ class SheetsClient:
             ws.update(range_name="A1", values=rows, value_input_option=ValueInputOption.user_entered)
         return len(rows)
 
+    def replace_tab(self, tab_name: str, rows: list[list]) -> int:
+        """`write_tab` in ONE request: `rows` padded with blanks over the tab's whole grid, so nothing of the
+        old contents survives and no `clear` is needed. For a tab thousands of formulas read (EdgeRaw): Sheets
+        recalculates them after every value write, and the next request that needs them waits for each round.
+        The tab must exist, and its cached size must be current (`tab_exists` refreshes it)."""
+        _, ws = self._ws(tab_name)
+        width = max([ws.col_count, *(len(row) for row in rows)])
+        grid = [[*row, *[""] * (width - len(row))] for row in rows]
+        grid += [[""] * width for _ in range(ws.row_count - len(rows))]
+        ws.update(range_name="A1", values=grid, value_input_option=ValueInputOption.user_entered)
+        return len(rows)
+
     def format_number_range(self, tab_name: str, a1_range: str, pattern: str = "0.0#") -> None:
         _, ws = self._ws(tab_name)
         ws.format(a1_range, {"numberFormat": {"type": "NUMBER", "pattern": pattern}})

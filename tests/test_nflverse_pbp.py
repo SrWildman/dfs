@@ -107,6 +107,6 @@ def test_a_download_failure_is_the_sources_own_error(monkeypatch):
     def get(*a, **k):
         raise httpx.ReadTimeout("slow")
 
-    monkeypatch.setattr(pbp.httpx, "get", get)
+    monkeypatch.setattr(pbp.http_cache, "get", get)
     with pytest.raises(pbp.NflversePbpFetchError):
         pbp._download_pbp(2025)

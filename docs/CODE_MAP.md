@@ -214,7 +214,16 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
 - `dfs setup pool-rows [--sheet-id <id>] [--write] [--undo]` -- folds Player Pool's spare empty rows (`sheet_pool_rows`: row
   groups only, nothing deleted); a sync calls `refresh` (nothing on a sheet never set up; keeps a fold Sam opened).
 - `sources/nflverse_pbp._prior_pbp` -- last season's play-by-play, kept under `data/model_cache/` once `complete_season` says it
-  is whole; this season's is downloaded every sync. Tests: `tests/test_nflverse_pbp.py`.
+  is whole; this season's is asked for every sync. Tests: `tests/test_nflverse_pbp.py`.
+- **What keeps a sync quick** (Dec 30 2026):
+  - `http_cache.get` -- every nflverse / ffverse download: the kept copy (`data/http_cache/`) only when the server confirms
+    it (ETag), and a crawling or cut-off connection dropped and resumed. Tests: `tests/test_http_cache.py`.
+  - `Source.lane` (`sources/base.py`, `sync._Fetches`) -- a slow source that reads no other source's output is fetched from
+    the start on its site's own thread (TFFB, FantasyPros); guard, save and upload stay in order. Tests: `tests/test_sync.py`.
+  - `EdgeSource.upload` + `SheetsClient.replace_tab` -- EdgeRaw in one value write with the Pool values in it, the filter and
+    dropdown before it: each value write makes Sheets recalculate about 71,000 cells. Tests: `tests/sources/test_edge.py`.
+  - `sheet_stacks.compute_ahead` (`cli._start_stacks`) -- the Stacks arithmetic on a thread while Sheets recalculates.
+  - To see where the time goes: `DFS_PROFILE=1 dfs sync`.
 - `dfs setup stacks [--sheet-id <id>]` -- creates (or rebuilds) the Stacks tab right after Suggested. Template first, then live, `dfs doctor` after
   (check `stacks-tab`). Needs `dfs stacks --refit` once.
 

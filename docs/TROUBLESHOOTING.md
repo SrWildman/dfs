@@ -421,6 +421,13 @@ Fix: update to the current code (`kickoff.py` converts it). If you still see it,
 
 ---
 
+**`dfs sync` takes much longer than about four minutes.**
+Look at where it sits. `slow or broken connection dropped ... reconnecting` lines are GitHub serving a file slowly; the sync
+handles it. A long wait right after the calls line is Google recalculating the sheet after EdgeRaw's write (one to two
+minutes is normal). For the full breakdown run `DFS_PROFILE=1 dfs sync`: time and requests per step, printed at the end.
+
+---
+
 **The Edge Finder columns (`CalPts`, `Hit3x%`, `Boom%`, `Edge`, ...) are blank, or `Edge Finder` says "Not synced yet".**
 Cause: the Edge Finder step is fail-soft, so a problem blanks only what depends on it and never fails the sync. Look
 for `Edge Finder columns skipped` in the sync output, and `notes` in `data/current/edge_finder/status.json`. Usual

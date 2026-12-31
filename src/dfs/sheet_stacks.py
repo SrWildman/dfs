@@ -11,6 +11,9 @@ The ranking needs the fitted field model (`stacks_inputs.FIELD_MODEL_FILE`); a s
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -107,7 +110,14 @@ def tab_inputs(
 
 
 def write_stacks(client: SheetsClient, layout: Layout, tab: str = STACKS_TAB) -> str:
-    """Write the rows, then style them. The tab is reset first (it is rebuilt from scratch every time)."""
+    """Write the rows, then style them, the styling sent together (`client.batched()`). The tab is reset first
+    (it is rebuilt from scratch every time)."""
+    batched = getattr(client, "batched", None)
+    with batched() if batched is not None else contextlib.nullcontext():
+        return _write_stacks(client, layout, tab)
+
+
+def _write_stacks(client: SheetsClient, layout: Layout, tab: str) -> str:
     from dfs import week_inputs
     from dfs.sheet_color_scales import _DIVERGING, _GRADIENT, _scale_rule_specs
     from dfs.sheet_style import _HEADER_FMT, _PANEL_FMT, _TITLE_FMT, INK, INK_MUTED, WHITE, _num
@@ -178,6 +188,32 @@ def place_after_suggested(client: SheetsClient, tab: str = STACKS_TAB) -> str:
     return f"{tab}: placed right after {SUGGESTED_TAB}"
 
 
+def _title_week(title: str) -> int | None:
+    from dfs.week import parse_week_from_title
+
+    try:
+        return parse_week_from_title(title)
+    except ValueError:
+        return None
+
+
+def compute_ahead(
+    client: SheetsClient, *, edge: pd.DataFrame, depth_rows=None, gsis_by_id=None
+) -> Callable[[], tuple] | None:
+    """Start `compute` (about 45 s of arithmetic, no sheet) on a thread, for a sync to run while Sheets
+    recalculates; None when the sheet has no Stacks tab. The callable waits for the result, or raises what
+    `compute` raised. The seed is fixed and the draws are its own, so the numbers are those of a plain
+    `compute`."""
+    if not client.tab_exists(STACKS_TAB):
+        return None
+    pool = ThreadPoolExecutor(1, thread_name_prefix="stacks")
+    future = pool.submit(
+        compute, edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id, week=_title_week(client.describe()[0])
+    )
+    pool.shutdown(wait=False)
+    return future.result
+
+
 def refresh(
     client: SheetsClient,
     cfg: Config,
@@ -187,17 +223,17 @@ def refresh(
     gsis_by_id=None,
     now: datetime | None = None,
     n_sims: int = stacks.DEFAULT_SIMS,
+    computed: Callable[[], tuple] | None = None,
 ) -> str:
-    """Compute and write. Raises on a sheet error or a missing field model: callers decide how soft to be."""
-    from dfs.week import parse_week_from_title
-
+    """Compute and write. Raises on a sheet error or a missing field model: callers decide how soft to be.
+    `computed` hands over a `compute` already under way (`compute_ahead`)."""
     title, _url = client.describe()
-    try:
-        week = parse_week_from_title(title)
-    except ValueError:
-        week = None
-    result, live, model = compute(
-        edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id, week=week, n_sims=n_sims
+    result, live, model = (
+        computed()
+        if computed is not None
+        else compute(
+            edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id, week=_title_week(title), n_sims=n_sims
+        )
     )
     layout = stacks_tab.build_layout(tab_inputs(result, live, model, sheet_title=title, now=now))
     return write_stacks(client, layout)
@@ -211,13 +247,16 @@ def refresh_if_present(
     depth_rows=None,
     gsis_by_id=None,
     now: datetime | None = None,
+    computed: Callable[[], tuple] | None = None,
 ) -> tuple[bool, str]:
     """For `dfs sync`: refresh the Stacks tab only when the sheet has one, and never fail the command.
     Returns (ok, one line to print); (True, "") when there is no Stacks tab to refresh."""
     try:
         if not client.tab_exists(STACKS_TAB):
             return True, ""
-        return True, refresh(client, cfg, edge=edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id, now=now)
+        return True, refresh(
+            client, cfg, edge=edge, depth_rows=depth_rows, gsis_by_id=gsis_by_id, now=now, computed=computed
+        )
     except StacksUnavailable as e:
         return False, f"Stacks not refreshed: {e}."
     except Exception as e:  # noqa: BLE001 - a sync must never fail over the Stacks tab

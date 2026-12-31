@@ -14,7 +14,7 @@ import io
 import httpx
 import pandas as pd
 
-from dfs import store
+from dfs import http_cache, store
 from dfs.log import get_logger
 from dfs.paths import RAW_DIR, ensure_data_dirs
 from dfs.results_actual import STATS_PLAYER_COLUMNS, STATS_TEAM_COLUMNS
@@ -35,11 +35,9 @@ class ResultsFetchError(Exception):
 
 def _download(url: str, what: str) -> bytes:
     try:
-        resp = httpx.get(url, timeout=90, follow_redirects=True)
-        resp.raise_for_status()
+        return http_cache.get(url, timeout=90)
     except httpx.HTTPError as e:
         raise ResultsFetchError(f"Request for {what} failed: {e}") from e
-    return resp.content
 
 
 def _snapshot(directory: str, content: bytes, suffix: str) -> None:

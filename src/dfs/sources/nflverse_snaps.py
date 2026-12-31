@@ -37,6 +37,7 @@ import io
 import httpx
 import pandas as pd
 
+from dfs import http_cache
 from dfs.log import get_logger
 from dfs.sources.base import Source, SyncContext
 
@@ -77,8 +78,7 @@ class NflverseSnapsSource(Source):
         url = SNAP_COUNTS_URL_TEMPLATE.format(season=ctx.season)
         log.info("fetching nflverse snap counts for season %s", ctx.season)
         try:
-            resp = httpx.get(url, timeout=30, follow_redirects=True)
-            resp.raise_for_status()
+            text = http_cache.get(url, timeout=30).decode()
         except httpx.HTTPError as e:
             raise NflverseSnapsFetchError(f"Request to nflverse failed: {e}") from e
-        return parse_snap_counts(resp.text)
+        return parse_snap_counts(text)
