@@ -14,6 +14,11 @@ were not in EdgeRaw before Week 6) is filled from the scored rows stamped at or 
 blueprint's study did. `n_src` is the fewest sources any of his nine had. A snapshot taken before the
 previous week's lock is not this week's: the week is skipped (`NoSnapshot`).
 
+The last columns are the same comparison on **CalPts**, for his GPP lineups (`gpp_lineups`; Sam, 2026-12-30):
+the field's middle half and its middle, his place among them, the share of the field he beat in the end, and
+the nine themselves, so one lineup in three contests is one lineup. A row saved before they existed has them
+blank and is left out until its week is reviewed again.
+
 A player the frame lacks counts 0 toward a sum, and his lineup's `n_src` is 0. The field is computed in full
 (a boolean matrix of lineups by players), whatever its size. Pure except `lock_frame` and `run`.
 """
@@ -22,11 +27,13 @@ from __future__ import annotations
 
 import csv
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from dfs.contests.series import N_MAX_GPP, SE_GPP
 from dfs.paths import CONTESTS_DIR
 from dfs.player_join import normalize_name
 
@@ -60,7 +67,17 @@ COLUMNS = [
     "field_mean_pts",
     "line",
     "margin",
+    # on CalPts, appended 2026-12-30: his lineup against the field, for the Close view's GPP card
+    "field_p25_calpts",
+    "field_p50_calpts",
+    "field_p75_calpts",
+    "pct_calpts",
+    "finish",
+    "qb",
+    "nine",
 ]
+GPP_FORMATS = frozenset({SE_GPP, N_MAX_GPP})
+FUN_FEE = 1.0  # contests of this much or less are for fun (Sam, 2026-12-30): out of every results count
 SHARED_FOR_NEAR = 7  # "within two swaps": sharing seven or more of his nine
 
 
@@ -138,6 +155,7 @@ def contest_rows(  # noqa: ANN001 - contest: a RealContest
     con_sum = np.array([total(k, con) for k in keys])
     points = lu["points"].to_numpy(float)
     n = len(keys)
+    p25, p50, p75 = (float(x) for x in np.quantile(cal_sum, (0.25, 0.5, 0.75)))
     counts = Counter(keys)
     players = {p: i for i, p in enumerate(sorted({p for k in keys for p in k}))}
     matrix = np.zeros((n, len(players)), dtype=np.int8)
@@ -185,6 +203,13 @@ def contest_rows(  # noqa: ANN001 - contest: a RealContest
                 "field_mean_pts": round(float(points.mean()), 2),
                 "line": round(line, 2) if line == line else "",
                 "margin": round(realized - line, 2) if line == line else "",
+                "field_p25_calpts": round(p25, 2),
+                "field_p50_calpts": round(p50, 2),
+                "field_p75_calpts": round(p75, 2),
+                "pct_calpts": round(float((cal_sum < cal_sum[i]).mean()), 4),
+                "finish": round(float((points < realized).mean()), 4),
+                "qb": next((str(nm) for slot, nm in lu["slots"].iloc[i] if slot == "QB"), ""),
+                "nine": "|".join(k),
             }
         )
     return out
@@ -254,6 +279,76 @@ def _f(v: object) -> float | None:
 def _realized(r: dict) -> float | None:
     pts, field = _f(r.get("realized")), _f(r.get("field_mean_pts"))
     return None if pts is None or field is None else pts - field
+
+
+@dataclass(frozen=True)
+class GppLineup:
+    """One GPP lineup of his in one week, its contests averaged."""
+
+    week: int
+    qb: str
+    contests: int
+    points: float  # CalPts at lock
+    lo: float  # the fields' middle half and middle, on CalPts
+    mid: float
+    hi: float
+    ahead: float  # the share of the field it out-projected
+    finish: float  # the share of the field it beat
+    paid: float  # the share of the field paid
+    cashed: float  # the share of its contests that paid
+
+    @property
+    def below(self) -> bool:
+        """It started below the field's middle."""
+        return self.points < self.mid
+
+
+def gpp_lineups(rows: list[dict], season: int, week: int) -> list[GppLineup]:
+    """His GPP lineups through `week`, by week and then best CalPts first: contests over `FUN_FEE` only,
+    and only rows that carry the CalPts comparison."""
+    found: dict[tuple[int, str], list[dict]] = {}
+    for r in rows:
+        if (
+            str(r.get("season")) == str(season)
+            and str(r.get("format")) in GPP_FORMATS
+            and int(r["week"]) <= week
+            and (_f(r.get("fee")) or 0.0) > FUN_FEE
+            and r.get("nine")
+            and _f(r.get("field_p50_calpts")) is not None
+        ):
+            found.setdefault((int(r["week"]), str(r["nine"])), []).append(r)
+
+    def mean(rs: list[dict], column: str) -> float:
+        return sum(_f(r.get(column)) or 0.0 for r in rs) / len(rs)
+
+    out = [
+        GppLineup(
+            week=wk,
+            qb=str(rs[0].get("qb") or ""),
+            contests=len(rs),
+            points=mean(rs, "proj_calpts"),
+            lo=mean(rs, "field_p25_calpts"),
+            mid=mean(rs, "field_p50_calpts"),
+            hi=mean(rs, "field_p75_calpts"),
+            ahead=mean(rs, "pct_calpts"),
+            finish=mean(rs, "finish"),
+            paid=mean(rs, "paid_share"),
+            cashed=sum(1 for r in rs if (_f(r.get("margin")) or 0.0) >= 0 and _f(r.get("line")) is not None)
+            / len(rs),
+        )
+        for (wk, _), rs in found.items()
+    ]
+    return sorted(out, key=lambda x: (x.week, -x.points))
+
+
+def gpp_text(found: list[GppLineup], week: int) -> str:
+    """`GPP lineups that started below their field's middle: 1 of 4 this week, 23 of 65 this season.`"""
+    if not found:
+        return ""
+    this = [x for x in found if x.week == week]
+    bits = [f"{sum(x.below for x in this)} of {len(this)} this week"] if this else []
+    bits.append(f"{sum(x.below for x in found)} of {len(found)} this season")
+    return f"GPP lineups that started below their field's middle: {', '.join(bits)}."
 
 
 def summary(rows: list[dict], season: int, week: int) -> dict:

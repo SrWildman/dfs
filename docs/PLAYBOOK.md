@@ -39,6 +39,7 @@ today". Every phrase is in `docs/SHORTCUTS.md`; the week in full is in `docs/WOR
 | 4. Cash | Type one lineup. You should be able to say why it differs from the Default | Lineups tab |
 | 5. GPP | Two or three lineups, not five: a quarterback and two pass catchers. Best one in the biggest single-entry (opinion) | Lineups tab |
 | 6. Mark | **Cash or GPP on every Total row** | Lineups tab |
+| 7. Against the field | Each GPP lineup's dot against the field's middle on points (about 12 under the Default). Below it: keep the quarterback, stack and bring-back, swap one or two of the others. The script is your call | **My lineups** view |
 
 *Done when every lineup has nine players and a mark. Don't rebuild unless there's news.*
 

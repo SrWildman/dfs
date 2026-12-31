@@ -1635,6 +1635,7 @@ def render(
         week_cash,
         week_charts,
         week_explorer,
+        week_field,
         week_learn,
         week_likes,
         week_money,
@@ -1783,6 +1784,12 @@ def render(
             saturday = chalk + cash_main + plays_card + likes + calls + digest + fades
         else:  # before a build: who to play, then the slate
             saturday = plays_card + digest + calls + likes + fades
+        # his own lineups against the field: on Build and Lock once one is typed, always on My lineups
+        typed_states, typed_at = week_field.lineups_of(inp, lv)
+        vs_field = wrap(
+            week_field.card_html(inp, typed_states, typed_at),
+            "vs-field" if typed_states else "mylineups everything",
+        )
         # the day's one line (expert review, item 2): what is left today, or that's everything
         counts = []
         if today.phase in (week_playbook.BUILD, week_playbook.LOCK) and built_any:
@@ -1813,7 +1820,8 @@ def render(
             f"<title>Week {inp.week}{_slate_title()}, {inp.season}</title>"
             f"<style>{CSS}{week_ui.CSS}{week_shade.CSS}{week_views.CSS}"
             f"{week_top.CASH_CSS}{week_cash.CSS}{week_money.LEDGER_CSS}{week_top.STRIP_CSS}{week_learn.CLOSE_CSS}"
-            f"{week_style.CSS}{week_sunday.CSS}{week_tuesday.CSS}{week_best.CSS}</style>"
+            f"{week_style.CSS}{week_sunday.CSS}{week_tuesday.CSS}{week_best.CSS}"
+            f"{week_field.CSS}</style>"
             f'</head><body data-state="{e(st)}"><main>'
             + week_shell.header_html(
                 inp,
@@ -1828,6 +1836,7 @@ def render(
             + '<div class="layout"><div class="mainc">'
             + saturday
             + wrap(week_sunday.sunday_html(inp, lv, live), "lock")  # the design pass's Sunday
+            + vs_field
             # blueprint Phase D: the closed week on one screen (the clock's `close` state opens it)
             + wrap(week_tuesday.tuesday_html(inp, live), "close")  # the design pass's Tuesday
             + "".join(folds)

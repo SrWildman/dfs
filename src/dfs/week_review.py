@@ -393,7 +393,8 @@ def run(
         except edge_at_lock.NoSnapshot as exc:
             say(f"  edge at lock: Week {week} skipped ({exc}); the tile shows the season's other weeks")
             n = 0
-        edge_summary = edge_at_lock.summary(edge_at_lock.read(), season, week)
+        saved = edge_at_lock.read()
+        edge_summary = edge_at_lock.summary(saved, season, week)
         week_inputs.save_input("edge_at_lock", edge_summary, season=season, week=week)
         this = edge_summary.get("this_week")
         say(
@@ -404,6 +405,8 @@ def run(
                 else ""
             )
         )
+        if text := edge_at_lock.gpp_text(edge_at_lock.gpp_lineups(saved, season, week), week):
+            say(text)
 
     def do_small() -> None:
         say_small_slate(season, week, say)

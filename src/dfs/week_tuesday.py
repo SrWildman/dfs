@@ -6,9 +6,10 @@ reads it after the close.
 2. **What decided it** (`#close-decided`): the cash post-mortem's five biggest casher / non-casher gaps, each with
    the cash ownership predicted against actual and its tag.
 3. **You against the nearest build** (`#close-vs`): this week and the season, "too few to call" under 12 weeks.
-4. **Scorecards** (`#close-scores`): the four tiles, then the model table (each model against its baseline).
-5. **The ledger** (`#close-ledger`), folded to its one line.
-6. **The decision log** (`#decision-log`), folded; one tap gives a decision its reason.
+4. **Your GPP lineups against their fields** (`#close-field`, `week_field.close_html`): on paper and in the end.
+5. **Scorecards** (`#close-scores`): the four tiles, then the model table (each model against its baseline).
+6. **The ledger** (`#close-ledger`), folded to its one line.
+7. **The decision log** (`#decision-log`), folded; one tap gives a decision its reason.
 
 The side adds **Next** (start the next week) below This week and the drop zone. Everything is blueprint Phase D's
 (`close_view`, the `close` input `dfs week review` saves); nothing here blocks, warns or writes a sheet. Pure."""
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dfs import close_view, scorecard, week_money
+from dfs import close_view, scorecard, week_field, week_money
 from dfs import week_learn as wl
 from dfs.week_inputs import WeekInputs
 from dfs.week_page import chip_html, not_run, note, pct, pn, table
@@ -266,7 +267,13 @@ def tuesday_html(inp: WeekInputs, live: bool = False) -> str:
     c = inp.close
     parts = [sentence_html(inp)]
     if c:
-        parts += [decided_html(c), vs_html(c, kinds(inp)), scores_html(c), ledger_html(inp)]
+        parts += [
+            decided_html(c),
+            vs_html(c, kinds(inp)),
+            week_field.close_html(inp),
+            scores_html(c),
+            ledger_html(inp),
+        ]
     parts.append(log_html(inp, live))
     return "".join(parts)
 
