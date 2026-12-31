@@ -2414,6 +2414,35 @@ baseline's error minus ours (positive: ours better), weeks as the unit; with `m`
 Edge at lock's status comes from the **realized** margin (Sam, 2026-11-17); the projected edge on the consensus and its
 percentile are the card's text ("on paper: +5.8 pts, 85th percentile").
 
+**His GPP lineups on CalPts** (`edge_at_lock.gpp_lineups`, the Close view's "Your GPP lineups against their fields"; Sam,
+2026-12-30). The same file's last columns: `field_p25_calpts` / `field_p50_calpts` / `field_p75_calpts` (the quartiles of every
+field lineup's CalPts sum at lock), `pct_calpts` (the share of the field with a lower sum), `finish` (the share with fewer actual
+points), `qb` and `nine` (the nine normalised names, sorted). Rows of one nine in one week are averaged into one lineup; formats
+`SE GPP` and `N-max GPP` with a fee over $1 only (`FUN_FEE`). **Started below the middle** = its CalPts under the mean of its
+contests' `field_p50_calpts`. Cashed = the share of its contests with `margin >= 0`. A row saved before these columns existed is
+left out until `dfs week review --week N --only edge_at_lock` is run for its week.
+
+**The field before lock** (`field_shape.py`, the Week page's "Your lineups against the field"). With `own` = `GppOwn` for a GPP
+lineup, `CashOwn` for a cash one, scaled by `9 / sum(own)`: middle points = `sum(own_i x CalPts_i) + shift`; ownership added up =
+`sum(own_i x own_i) + shift`; players under 5% = `sum(own_i where own_i < 0.05) + shift`. The shifts (bottom quarter / middle / top
+quarter), each week one vote, Weeks 7-9 and 11-14 of 2026, 28 GPPs (21,048 lineups) and 35 double-ups (91,243):
+
+| Field | Points | Ownership added up | Under 5% |
+|---|---|---|---|
+| GPP | -3.1 / +1.5 / +5.8 | -43% / -6% / +32% | -0.9 / +0.1 / +1.3 |
+| Double-up | -4.2 / +0.9 / +3.8 | -51% / +34% / +83% | -0.9 / -0.2 / +1.1 |
+
+Leaving one week out, the middle misses by 1.2 points on average for a GPP (3.4 at worst) and 2.5 for a double-up (5.2 at worst).
+Those are at lock. The same forecast from the week's earlier syncs: 2.6 / 3.1 points off 6 to 48 hours before the first kickoff, and 5
+to 8 points too low before that (early ownership is too flat). So until 48 hours before it (`field_shape.SETTLED`), or until ownership
+is out (`derived.OWNERSHIP_PUBLISHED_SUM_THRESHOLD`), the middle is the Default's CalPts now minus 12 (GPP) or 4.5
+(double-up), its mean gap at lock over the same weeks, and the card calls it a rough guess. Measured on main slates only.
+
+What a projected point has been worth: over the standings of his 2026 GPPs above $1 (Weeks 2, 4-9 and 11-14; 43 contests, about
+36,000 lineups), the slope of actual on projected points within one contest, quarterback and stack is +0.80 (SE 0.23 by week, above
+zero in 10 of 11 weeks); cashing +0.7 points of rate (SE 0.3), top 10% +0.5 (SE 0.24). It is what past lineups did, not a proof
+that a swap pays: the best one or two swaps to his own 23 lineups projected lowest gained 1.6 actual points (SE 2.2).
+
 **The bar is 3 standard errors** (`scorecard.BAR_SE`; expert review item 18; it was 2): Proven is a mean gain past 3 SE, and the
 signals' FADE↓ dropped to Not proven with it (-2.21 points a play, 2.8 SE). It sets labels and scorecards only: no model is
 switched on or off by it and no shown number moves.

@@ -157,6 +157,9 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   write it; `sheet_column_notes.player_tab_notes` opens each header note with the same line. Tests: `test_proof.py`.
 - **Best plays** (`week_best.py`, pure; `docs/WEEK_PAGE.md`): the top players at every price; its record is `scripts/price_bands.py`.
   Tests: `test_week_best.py`, `test_week_pool_filter_browser.py`.
+- **His lineups against the field** (`docs/WEEK_PAGE.md`): `field_shape.py` (pure: the field's middle from ownership, a lineup's own
+  numbers), `week_field.py` (pure: the card before lock and the Close view's), and `edge_at_lock.gpp_lineups` (the record).
+  Tests: `test_field_shape.py`, `test_week_field.py`, `test_edge_at_lock.py`.
 - **The page is the one place** (usability audit, PR B): `week_likes.py` (pure: the one "data likes, not in your pool" list, drawn by
   `week_top.likes_html` and written by each sync into Edge Finder's hidden favourites columns, `edge_finder_tab._likes_ids`, so the
   Board's Model likes reads the same ids), `week_pool.py` (pure: the Board's Pool summary, Your stacks and Pool check on the pool

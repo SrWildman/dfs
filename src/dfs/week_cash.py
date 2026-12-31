@@ -241,6 +241,13 @@ def _total(names: Sequence[str], rows: dict[str, dict], saved: dict[str, float |
     return sum(p or 0 for p in points) if names and all(p is not None for p in points) else None
 
 
+def default_total(inp: WeekInputs) -> float | None:
+    """The Default's nine in today's CalPts (`card_html`'s total beside his own); None before a build."""
+    d = (inp.cash_core or {}).get("default") or {}
+    rows = {normalize_name(r.get("Name")): r for r in inp.edge or []}
+    return _total(d.get("names") or [], rows, _saved(d))
+
+
 def _saved(default: dict) -> dict[str, float | None]:
     return {normalize_name(p.get("name")): num(p.get("projection")) for p in default.get("players") or []}
 

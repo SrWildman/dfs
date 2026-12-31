@@ -64,6 +64,16 @@ def test_his_lineup_against_the_field_on_the_consensus():
     assert row["paid_share"] == 0.5 and row["snapshot"] == "snap" and row["n_src"] == 4
 
 
+def test_the_row_also_carries_the_calpts_comparison_for_his_gpp_lineups():
+    c = contest([MINE, CHALK, CHALK, NEAR], points=[101.0, 90.0, 90.0, 109.0], fmt="SE GPP")
+    [row] = eal.contest_rows(c, frame(Q1=20.0, F1=8.0), "srwildman", season=2026)
+    # on paper: MINE 98, CHALK 90 twice, NEAR 100
+    assert (row["field_p25_calpts"], row["field_p50_calpts"], row["field_p75_calpts"]) == (90.0, 94.0, 98.5)
+    assert row["pct_calpts"] == 0.5 and row["finish"] == 0.5  # NEAR beat him in the end
+    assert row["qb"] == "Q1" and row["nine"] == "d1|f1|q1|r1|r2|t1|w1|w2|w3"
+    assert set(row) == set(eal.COLUMNS)
+
+
 def test_two_of_his_entries_with_one_lineup_are_one_row_and_copies_count_others_only():
     c = contest([MINE, MINE, MINE, CHALK], me_rows=(0, 1))
     [row] = eal.contest_rows(c, frame(), "srwildman", season=2026)

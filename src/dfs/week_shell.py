@@ -40,6 +40,7 @@ MORE = (
         ("overview", "Overview"),
     ),
     (
+        ("mylineups", "My lineups"),
         ("builds", "Builds"),
         ("gameday", "Game day"),
         ("money", "Ledger and plan"),

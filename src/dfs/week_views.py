@@ -61,6 +61,7 @@ VIEWS = (
     ("injuries", "Injuries"),
     ("model", "Model vs sources"),
     ("overview", "Overview"),
+    ("mylineups", "My lineups"),
     ("builds", "Builds"),
     ("gameday", "Game day"),
     ("money", "Ledger and plan"),
@@ -84,6 +85,7 @@ PLACES = {
     "fades": "build everything",
     "likes": "build everything",
     "pool": "build best everything",  # beside the plays
+    "vs-field": "build lock mylineups everything",  # his lineups against the field (`week_field`)
     "side-build": "build lock everything",  # the cash card: yours beside the Default
     "side": "build lock close everything",  # the drop zone
     "board": "players everything",
@@ -110,7 +112,7 @@ FOLD_PLACES = {
     "inactives": "gameday",
     "sunday": "gameday",
     "cash": "build builds",
-    "gpp": "build builds",
+    "gpp": "build builds mylineups",
     "field-review": "close lastweek",
     "last-week": "lastweek",
     "exposure": "lastweek",

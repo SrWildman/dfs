@@ -110,6 +110,13 @@ Build changes with the day (expert review item 4). `early` is the POOL or CLOSE 
   far" (`own_edits`: his entered cash lineups' points over the Default's, per scored week; "Too few to call" under `CALL_AFTER` weeks).
   "Same nine in all 3 builds" reads every saved round (`same_nine`). His double-up record is the ledger's. Older than the last sync, it says
   whose day it is, with **Build again**. No verdict, no colour.
+- **Your lineups against the field** (`week_field.py`, `#vs-field`; Sam, 2026-12-30): on Build and Lock (last there) once a
+  lineup is typed, and always on **My lineups** (More, with the GPP fold under it). One row per finished lineup on the Lineups tab, GPP and cash apart,
+  best CalPts first, with three strips on one scale: points, ownership added up, players under 5%. The grey band is the field's middle
+  half, the line its middle, the dot his lineup, the dashed line the Default. The field is `field_shape.forecast` (from GppOwn /
+  CashOwn; from the Default alone, "a rough guess", until two days before the first kickoff); the math and its record are in `docs/CALCULATIONS.md`.
+  No verdict and no good / bad colour. An unfinished lineup is listed with what it lacks. Tests: `tests/test_week_field.py`,
+  `tests/test_field_shape.py`.
 - **Your pool** (`week_top.pool_panel_html`, `#pool`): counts by Cash / GPP, OUT, Questionable, the widest gaps between CalPts and TFFB (a point or
   more, `week_pool.widest`), gaps, his stacks, the starting-pool button; salaries and "worth a look" under a fold.
 - **"The data likes"** (always folded to its count; `week_likes.py` pure, `week_top.likes_html`, `#likes`): the one list of who the numbers like that Sam has not
@@ -419,15 +426,16 @@ lineups, so the check does. It is weather, not health: it never turns the **Line
 
 ## Tuesday: the Close view
 
-- **The Tuesday view** (the design pass, PR #94; `week_tuesday.py`, pure; Sam, 2026-11-17): the closed week in six
+- **The Tuesday view** (the design pass, PR #94; `week_tuesday.py`, pure; Sam, 2026-11-17): the closed week in seven
   blocks, each a `section[id]`:
   1. **The week, closed** (`#close-card`): the sentence (`close_view.week_line`) with **the one thing worth changing**
      (`close_view.one_thing`) directly under it; before the close, "not run yet" and "close the week";
   2. **What decided it** (`#close-decided`), cash own predicted → actual;
   3. **You against the nearest build** (`#close-vs`);
-  4. **Scorecards** (`#close-scores`): the four tiles (`week_learn.close_tiles`), then the model table;
-  5. **The ledger** (`#close-ledger`; the Ledger and plan view keeps `#ledger`), folded to `ledger_line`;
-  6. **The decision log** (`#decision-log`, `week_learn.decision_log_body`), folded to "N decisions this week".
+  4. **Your GPP lineups against their fields** (`#close-field`, below), once a week has the comparison saved;
+  5. **Scorecards** (`#close-scores`): the four tiles (`week_learn.close_tiles`), then the model table;
+  6. **The ledger** (`#close-ledger`; the Ledger and plan view keeps `#ledger`), folded to `ledger_line`;
+  7. **The decision log** (`#decision-log`, `week_learn.decision_log_body`), folded to "N decisions this week".
 
   The side adds **Next: Week N+1** (`#next-week`, `next_html`: say "start week N+1" with the new sheet's URL; a
   sentence, not a button). What won last week sits below, one line (open on Monday only, `week_page.OPEN_ON_DAY`).
@@ -436,6 +444,11 @@ lineups, so the check does. It is weather, not health: it never turns the **Line
   close's review output (`week_review`), never "no double-up standings ... download them"; that line stays for
   a week that had double-ups and no standings.
   Tests: `tests/test_week_tuesday.py`, `tests/test_close_view.py`, `tests/test_week_slate_words.py`.
+- **Your GPP lineups against their fields** (`week_field.close_html`, `#close-field`, after You against the build; Sam, 2026-12-30): how
+  many started below their field's middle on CalPts, this week and the season, and how often each side cashed; then one row per lineup
+  (on paper at lock, and the share of the field beaten, with where the money started), then the season as one dot a lineup. From
+  `edge_at_lock.csv`'s CalPts columns; nothing is drawn until a week has them (`dfs week review --week N --only edge_at_lock` fills a
+  past week, files only).
 - **The Close view's content** (blueprint Phase D; `close_view.py` pure, `scorecard.scorecards`, `edge_at_lock.py`,
   `decisions_log.py`): the Week page's **Tuesday** view (`#close`; the clock's `close` state opens it), the closed week on one
   screen from the `close` input that `dfs week review` (run by `week close`) saves: the week line (`close_view.week_line`: his
