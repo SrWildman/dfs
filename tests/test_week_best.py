@@ -41,15 +41,21 @@ def test_the_bands_meet_with_no_gap_and_no_overlap():
         assert week_best.band_range(pos, 1) == f"${mid:,} to ${up - 100:,}"
 
 
-def test_the_card_shows_three_a_cell_the_rest_behind_show_more_and_says_where_the_order_is_weak():
+def test_the_card_shows_three_a_cell_and_five_cheap_backs_and_says_where_the_order_is_weak():
     body = week_best.best_html(_rows())
     text = html.unescape(re.sub(r"<[^>]+>", " ", body))
     assert 'class="bpmore"' in body
-    assert len(re.findall(r'class="bp"', body)) == 2 + 1 + 3 + 1  # RB up, middle, value; TE middle
-    assert len(re.findall(r'class="bp x"', body)) == 3  # Rb Cheap 3 and 4, and Rb Maybe
-    assert "+4.2 over the rest, 12 of 13 weeks" in text
+    assert len(re.findall(r'class="bp"', body)) == 2 + 1 + 5 + 1  # RB up, middle, value; TE middle
+    assert len(re.findall(r'class="bp x"', body)) == 1  # the sixth cheap back
+    assert "top 3: +4.2 over the rest, 12/13 weeks" in text
     assert body.count(week_best.WEAK_WORDS) == 2  # TE's Pay up and Middle; none at RB
     assert 'class="own own20">56%' in body and 'class="tag q">Q' in body and ">Fade</span>" in body
+
+
+def test_only_backs_and_receivers_below_pay_up_go_five_deep():
+    deep = {(p, b) for p in week_best.BANDS for b, _ in week_best.BAND_NAMES if week_best.shown(p, b) == 5}
+    assert deep == {("RB", "mid"), ("RB", "value"), ("WR", "mid"), ("WR", "value")}
+    assert all(week_best.shown(p, "up") == week_best.SHOWN for p in week_best.BANDS)
 
 
 def test_every_band_has_a_record_and_the_weak_cells_name_real_ones():

@@ -2,7 +2,7 @@
 2026-12-30: "the ability to identify the best plays every week").
 
 One grid: a row per position, a column per price (`BANDS`: Pay up, Middle, Value), and in each cell the top
-`SHOWN` healthy players by `vs Price` (CalPts minus what his salary buys at his position;
+healthy players by `vs Price` (CalPts minus what his salary buys at his position;
 `week_plays.value_key`, the measure V1 proved ranks who beats his price best). It replaced the digest's
 "Best plays", which drew only from the players at $6,000 or less and so never named a stud.
 
@@ -23,7 +23,12 @@ from dfs.week_plays import POSITIONS
 from dfs.week_style import card, status_tag
 
 BEST_ID = "plays"
-SHOWN = 3  # in each cell; "Show more" goes to MORE_SHOWN
+SHOWN = 3  # in each cell, and what RECORD measures; "Show more" goes to MORE_SHOWN
+# RB and WR show five in Middle and Value (Sam, 2026-12-30: "there are probably more than 3 best plays"): they
+# fill most of a lineup, and in those columns ranks 4 to 8 still beat their price by about a point in the
+# scored weeks. In Pay up, rank 4 and down lost to their price.
+SHOWN_DEEP = 5
+DEEP = {(pos, band) for pos in ("RB", "WR") for band in ("mid", "value")}
 MORE_SHOWN = 8
 BAND_NAMES = (("up", "Pay up"), ("mid", "Middle"), ("value", "Value"))
 # Where a position's Pay up and Middle bands start, in dollars; under the second is Value. Fixed, so a
@@ -49,8 +54,9 @@ WEAK = {("QB", "mid"), ("WR", "up"), ("WR", "mid"), ("TE", "up"), ("TE", "mid")}
 WEAK_WORDS = "no edge shown yet"
 
 HOW = (
-    "Each cell is the top three healthy players at that position and price by vs Price: CalPts minus what "
-    "his salary buys at his position. Pay up / Middle start at: "
+    "Each cell is the top healthy players at that position and price by vs Price: CalPts minus what his "
+    "salary buys at his position. Three a cell, five at RB and WR in Middle and Value; Show more goes to "
+    "eight. Pay up / Middle start at: "
     + "; ".join(f"{p} ${a:,} / ${b:,}" for p, (a, b) in BANDS.items())
     + ". Under each column: how many more DraftKings points a player its top three scored than the rest at "
     f"the same position and price, {RECORD_WEEKS} of 2026, with each week's projections as they stood. The "
@@ -104,14 +110,19 @@ def brief(row: dict) -> str:
     return " · ".join(parts)
 
 
-def _pick(row: dict, rank: int, why: str) -> str:
+def shown(pos: str, band: str) -> int:
+    """How many a cell lists before Show more."""
+    return SHOWN_DEEP if (pos, band) in DEEP else SHOWN
+
+
+def _pick(row: dict, rank: int, why: str, limit: int) -> str:
     status = wb.avail(row)
     tags = f" {status_tag(status)}" if status in ("Q", "D") else ""
     if week_plays.has_token(row, week_plays.FADE):
         tags += ' <span class="tag" title="The FADE&#8595; signal: see Fades">Fade</span>'
     vs, own = week_plays.vs_price(row), num(row.get("CashOwn"))
     tone = "" if not vs else " up" if vs > 0 else " down"
-    hidden = "" if rank < SHOWN else " x" if rank < MORE_SHOWN else " y"
+    hidden = "" if rank < limit else " x" if rank < MORE_SHOWN else " y"
     opp = str(row.get("Opp") or "")
     name, team = str(row.get("Name", "")), str(row.get("Team", ""))
     price = f"${week_plays.salary(row):,.0f}" + (f" v {opp}" if opp else "")
@@ -131,7 +142,7 @@ def record_text(band: str) -> str:
     if rec is None:
         return ""
     gain, ahead, weeks = rec
-    return f"{gain:+.1f} over the rest, {ahead} of {weeks} weeks"
+    return f"top 3: {gain:+.1f} over the rest, {ahead}/{weeks} weeks"
 
 
 def best_html(edge: list[dict] | None) -> str:
@@ -146,12 +157,13 @@ def best_html(edge: list[dict] | None) -> str:
         for key, name in BAND_NAMES
     )
     body = ""
-    longest = 0
+    more_to_show = False
     for pos, bands in grid.items():
         body += f'<div class="bpos">{pos}</div>'
         for b, rows in enumerate(bands):
-            longest = max(longest, len(rows))
-            picks = "".join(_pick(r, i, wb.why_facts(r, ranks)) for i, r in enumerate(rows))
+            limit = shown(pos, BAND_NAMES[b][0])
+            more_to_show = more_to_show or len(rows) > limit
+            picks = "".join(_pick(r, i, wb.why_facts(r, ranks), limit) for i, r in enumerate(rows))
             weak = f" &middot; {WEAK_WORDS}" if (pos, BAND_NAMES[b][0]) in WEAK else ""
             body += (
                 f'<div class="bcell"><div class="brange"><span class="bn">{BAND_NAMES[b][1]}: </span>'
@@ -161,7 +173,7 @@ def best_html(edge: list[dict] | None) -> str:
     more = (
         '<button type="button" class="bpmore"><span class="m">Show more</span>'
         '<span class="l">Show fewer</span></button>'
-        if longest > SHOWN
+        if more_to_show
         else ""
     )
     return card(

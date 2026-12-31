@@ -149,7 +149,7 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
         "The Week page",
         "Three day views (Build, Lock, Close), each with a status line on top, Best plays beside them, "
         "and a More row with the Board, the Explorer, Games, Usage, Injuries, the builds, Game day, the "
-        "ledger and plan and last week. Build: Best plays, the top three at every price for each position, "
+        "ledger and plan and last week. Build: Best plays, the top players at every price for each position, "
         "with your pool beside it. Once you have built, the double-up chalk your cash lineup is not on and "
         "its core and open spots come first. Lock: what changed since your build (Swap, Keep or Later), the "
         "checks before lock and the late window. Close: what the week cost or made and what decided it. "

@@ -92,11 +92,12 @@ More view and on Everything.
 Build changes with the day (expert review item 4). `early` is the POOL or CLOSE phase with the slate not started yet.
 
 - **Best plays** (`week_best.py`, pure; `#plays`; Sam, 2026-12-30): a grid, a row per position and a column per price (`BANDS`: Pay up,
-  Middle, Value, fixed dollars by position), the top three healthy players in each cell by `vs Price`; **Show more** goes to eight and is
+  Middle, Value, fixed dollars by position), the top healthy players in each cell by `vs Price`: three, or five at RB and WR in
+  Middle and Value (`DEEP`); **Show more** goes to eight and is
   kept with the page's state. Each has CalPts, vs Price, CashOwn and one short line (`brief`; the whole of it on hover). Under each
   column is its record (`RECORD`, from `scripts/price_bands.py`: the same rule on the scored weeks, against the other players at that
   position and price), and a cell where the order has shown no edge says so (`WEAK`). It is a record, not a registered proof: the Proven
-  label is on vs Price, the measure, not on the list. With a pool filter on it shows every pooled player at his price, not only the top three. It replaced the
+  label is on vs Price, the measure, not on the list. With a pool filter on it shows every pooled player at his price, not only the ones listed. It replaced the
   digest's "Best plays", which drew only from $6,000 and under. The header's **Best plays** (`#best`) is a view of
   its own: the grid with `#pool` beside it.
 - **Before the build day:** `#plays`, the other decisions, then one line each: `#likes`, `#chalk-off` as "Early chalk guess"
