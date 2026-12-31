@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 
 from test_week_plays import inputs, slate_rows
 
-from dfs import week_board as wb
 from dfs import week_page, week_saturday, week_top
 
 
@@ -65,11 +64,12 @@ def test_chalk_waits_for_ownership_and_says_so(tmp_path):
 SAT_NIGHT = datetime(2026, 11, 7, 21, 0, tzinfo=UTC)  # Saturday, the build day
 
 
-def test_before_the_build_day_your_pool_leads_and_the_chalk_is_an_early_guess(tmp_path):
+def test_before_the_build_day_best_plays_lead_beside_your_pool_and_the_chalk_is_an_early_guess(tmp_path):
     page = week_page.render(inputs(tmp_path, chalk_slate(), cash_core=core(["Qb Alpha", "Rb Fine"])))
-    order = [page.index(f'id="{x}"') for x in ("pool", "likes", "chalk-off", "open-spots", "digest")]
+    order = [page.index(f'id="{x}"') for x in ("plays", "likes", "chalk-off", "open-spots", "digest")]
     assert order == sorted(order)
     early = html.unescape(page[order[2] : page.index("</section>", order[2])])
+    assert page.index('<aside class="side"') < page.index('id="pool"')  # beside them
     assert "Early chalk guess" in early and "Early: most of Sunday's chalk isn't here yet" in early
     assert "Star 58%" in early
     assert '<details class="dfold"><summary><h2>Open spots and cash core' in page  # one line
@@ -78,12 +78,19 @@ def test_before_the_build_day_your_pool_leads_and_the_chalk_is_an_early_guess(tm
 def test_on_the_build_day_the_chalk_leads_then_the_open_spots_and_the_core(tmp_path):
     data = chalk_slate()
     page = week_page.render(inputs(tmp_path, data, SAT_NIGHT, cash_core=core(["Qb Alpha", "Rb Fine"])))
-    order = [page.index(f'id="{x}"') for x in ("chalk-off", "open-spots", "cash-board", "likes", "pool")]
+    order = [
+        page.index(f'id="{x}"') for x in ("chalk-off", "open-spots", "cash-board", "plays", "likes", "pool")
+    ]
     assert order == sorted(order)
     assert "The data likes</h2>" in page and "Early chalk guess" not in page
-    before = week_page.render(inputs(tmp_path / "b", data, SAT_NIGHT))  # no build yet: the slate leads
+    before = week_page.render(inputs(tmp_path / "b", data, SAT_NIGHT))  # no build yet: who to play leads
     assert 'id="chalk-off"' not in before
-    assert before.index('id="digest"') < before.index('id="likes"') < before.index('id="pool"')
+    assert (
+        before.index('id="plays"')
+        < before.index('id="digest"')
+        < before.index('id="likes"')
+        < before.index('id="pool"')
+    )
 
 
 def test_the_chalk_is_in_two_groups_with_their_records_and_the_maybes_are_one_line(tmp_path):
@@ -107,16 +114,13 @@ def test_the_chalk_compares_with_the_lineup_marked_cash_when_there_is_one(tmp_pa
     assert week_saturday.your_cash_lineup(inp, typed[1:])[1] == "the Default cash lineup"
 
 
-def test_the_digest_ranks_games_by_total_with_implied_totals_and_three_plays_per_position(tmp_path):
+def test_the_digest_ranks_games_by_total_with_implied_totals(tmp_path):
     inp = inputs(tmp_path, chalk_slate())
-    body = html.unescape(week_saturday.digest_html(inp, wb.board(inp)))
+    body = html.unescape(week_saturday.digest_html(inp))
     text = re.sub(r"<[^>]+>", " ", body)
     assert text.index("52.5") < text.index("38.5")  # the high total first
     assert "DAL 29.2" in text  # 52.5 / 2 + 6 / 2: the favorite's implied total
-    assert "Best plays" in text and 'class="how"' in body
-    for pos, rows in week_saturday.best_plays(wb.board(inp)).items():
-        assert len(rows) <= week_saturday.BEST_PER_POS, pos
-        assert [r.calpts for r in rows] == sorted((r.calpts for r in rows), reverse=True), pos
+    assert "Best plays" not in text and 'class="how"' in body  # who to play is `week_best`'s grid
 
 
 def test_someone_else_offers_who_fits_the_slot_and_the_salary_left_as_differences(tmp_path):

@@ -319,3 +319,36 @@ def test_the_choice_is_remembered_in_the_url_and_in_the_browser(browser, pooled)
     assert pg2.evaluate("document.body.dataset.pool") == "all"
     ctx2.close()
     assert errors == []
+
+
+def test_best_plays_show_more_is_kept_and_the_filter_shows_every_pooled_player(browser, pooled):
+    """The grid shows three a cell, Show more adds the rest and survives a reload; with a pool filter on it is
+    the pooled players, top three or not; the square on a name adds him."""
+    s = pooled
+    ctx, pg, errors = open_page(browser, s)
+    pg.click('#views a[data-view="best"]')
+    until(pg, "window.dfsViews.current() === 'best'")
+    three = pg.evaluate(VISIBLE, "#plays .bp")
+    everyone = set(pg.evaluate(EVERY, "#plays .bp"))
+    assert 0 < len(three) < len(everyone)
+    pg.click("#plays .bpmore")
+    assert len(pg.evaluate(VISIBLE, "#plays .bp")) > len(three)
+    pg.reload()
+    until(pg, "!!(window.dfsViews && window.dfsPool)")
+    eventually(lambda: ensure(len(pg.evaluate(VISIBLE, "#plays .bp")) > len(three)))
+    pg.click("#plays .bpmore")
+    assert pg.evaluate(VISIBLE, "#plays .bp") == three
+    choose(pg, "gpp")
+    eventually(
+        lambda: ensure(set(pg.evaluate(VISIBLE, "#plays .bp")) == everyone & want(s, "gpp"), "the GPP pool")
+    )
+    choose(pg, "all")
+    eventually(lambda: ensure(pg.evaluate(VISIBLE, "#plays .bp") == three))
+    new = next(i for i in three if i not in s.tags)
+    pg.click(f'#plays .pchip[data-id="{new}"]')
+    pg.click('#pool-pop button[data-v="Both"]')
+    until(pg, IDLE)
+    row = next(r for r in s.rows if r["Id"] == new)
+    assert s.sheet.get(EDGE, s.row_of(row["Name"]), 0) == "Both"
+    ctx.close()
+    assert errors == []

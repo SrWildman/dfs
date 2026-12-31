@@ -2,8 +2,7 @@
 
 - **The slate digest** (before a build it leads the day; after one it folds under the cash board): the games
   ranked by total with each team's implied total and the line's move since the opening snapshot, the key
-  injuries and the line moves in one list, then the best plays per position (three per position, one number
-  each: CalPts; the rest is in the drawer), the pool square on every name.
+  injuries and the line moves in one list. Who to play is `week_best`'s grid, above it.
 - **Chalk you're not on**: every player projected at 30%+ double-up ownership (CashOwn) who is not in Sam's
   cash lineup, in two groups by how often that number was right (`lineup_state.chalk_word`), with the 20-29%
   names in one line under them. The lineup is the one he marked Cash, else the Default cash lineup, else the
@@ -28,7 +27,6 @@ from dfs.week_style import card, fold, status_tag
 
 POSITIONS = week_plays.POSITIONS
 SKILL = ("RB", "WR", "TE")
-BEST_PER_POS = 3
 MOVE_SPREAD = 1.0  # a spread move this big (points, since the opening snapshot) is listed as a line move
 CASH_FORMATS = ("Double Up", "50/50", "H2H", "Head to Head", "Multiplier")
 CHALK_ID = "chalk-off"
@@ -125,8 +123,7 @@ DIGEST_HOW = (
     "Games ranked by the Vegas total, the implied team totals from the spread; injuries are OUT / D / Q among "
     "each team's likely starters (the top earners by salary at each position, IR left out), with who gains (the "
     "plays model's teammate bump); a line move is 2+ points of total or 1+ point of spread since the "
-    "week's opening snapshot. Best plays: the board's top three per position, shown by CalPts. "
-    "From: EdgeRaw Total / Spread / TotMove / Avail / Salary / CalPts."
+    "week's opening snapshot. From: EdgeRaw Total / Spread / TotMove / Avail / Salary."
 )
 FADES_HOW = (
     "FADE↓ is the signal, with its record from Model Check. The plays model's own calls are on Model vs "
@@ -272,7 +269,7 @@ def early_chalk_html(
 def _game_rows(games: list[week_plays.Game]) -> str:
     out = []
     for g in games:
-        imp = " · ".join(f"{t} {v:.1f}" for t, v in sorted(g.implied.items(), key=lambda kv: -kv[1]))
+        imp = "<br>".join(f"{e(t)} {v:.1f}" for t, v in sorted(g.implied.items(), key=lambda kv: -kv[1]))
         tmove = _signed(g.tot_move)
         spread = f"{g.favorite} {g.spread:+.1f}" if g.spread is not None else "-"
         smove = _signed(g.spread_move)
@@ -284,7 +281,7 @@ def _game_rows(games: list[week_plays.Game]) -> str:
             + (f'<div class="meta">{e(tmove)} since open</div>' if tmove else "")
             + f"</td><td class=n>{e(spread)}"
             + (f'<div class="meta">{e(smove)}</div>' if smove else "")
-            + f'</td><td class="hm">{e(imp)}</td></tr>'
+            + f'</td><td class="hm imp">{imp}</td></tr>'
         )
     return "".join(out)
 
@@ -322,51 +319,18 @@ def news_items(inp: WeekInputs, games: list[week_plays.Game]) -> list[str]:
     return items
 
 
-def best_plays(board: wb.Board) -> dict[str, list[wb.BoardRow]]:
-    """The board's top rows per position (its own order: most roles, then projection), fades left out."""
-    return {
-        pos: sorted(
-            [r for r in board.by_pos.get(pos, []) if not r.fade][:BEST_PER_POS], key=lambda r: -r.calpts
-        )
-        for pos in POSITIONS
-        if board.by_pos.get(pos)
-    }
-
-
-def digest_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
+def digest_html(inp: WeekInputs, *, open_: bool = True) -> str:
     games = week_plays.slate(inp.edge)
     if not games:
         return card(DIGEST_ID, "The slate", '<p class="empty">No slate synced yet.</p>')
     news = news_items(inp, games)
-    best = best_plays(board)
-    proj_chip = chip_html(*TRUST["plays_value"])
-    best_html = "".join(
-        f'<div><div class="grp">{e(pos)}</div>'
-        + "".join(
-            f'<div class="prow" data-id="{e(r.id)}"><span class="nm">{pn(r.name, r.row.get("Team", ""), r.id)}'
-            f'<span class="meta"> {game_meta(r.row)} · '
-            f"{_money(r.row.get('Salary'))}</span></span><span class=r>{r.calpts:.1f}</span></div>"
-            for r in rows
-        )
-        + "</div>"
-        for pos, rows in best.items()
-    )
-    pending = (
-        '<p class="meta" style="padding:0 16px">Ownership is not published yet '
-        f"({week_today.own_publishes()}): "
-        "the plays are ranked without it.</p>"
-        if board.cash_pending
-        else ""
-    )
     body = (
         '<div class="digest"><div><h3>Games, by total</h3>'
         '<table class="t"><tr><th>Game</th><th class="n">Total</th><th class="n">Spread</th>'
         f'<th class="hm">Implied</th></tr>{_game_rows(games)}</table></div>'
         "<div><h3>Injuries and line moves</h3>"
         + (f'<ul class="dl">{"".join(news)}</ul>' if news else '<p class="meta">Nothing flagged.</p>')
-        + f'</div></div><div class="sec-h" style="padding-top:4px"><h2>Best plays</h2>'
-        f'<p class="sub">three per position, with CalPts; the rest is in the drawer</p>'
-        f'<span class="end">{proj_chip}</span></div>{pending}<div class="best">{best_html}</div>'
+        + "</div></div>"
     )
     top = games[0]
     line = f"{len(games)} games; the top total {top.away} @ {top.home} {top.total:g}" if top.total else ""
@@ -376,7 +340,7 @@ def digest_html(inp: WeekInputs, board: wb.Board, *, open_: bool = True) -> str:
             "The slate",
             body,
             sub=e(line),
-            foot="Information: the lines and injuries from the last sync; the board's plays (More › Board).",
+            foot="Information: the lines and injuries from the last sync.",
             how=DIGEST_HOW,
         )
     return fold(DIGEST_ID, "The slate", line, body, how=DIGEST_HOW)

@@ -14,7 +14,7 @@ More view and on Everything.
 ## The shell: day views, status lines, the day line, More (`week_shell.py`, `week_style.py`)
 
 - **The header** (sticky): the week, three **day views**, Build `#build`, Lock `#lock` and Close `#close`, each
-  labelled with the slate's own day (`week_shell.day_tabs` over `week_today.slate_days`: Lock is the day of the
+  labelled with the slate's own day, then **Best plays** (`#best`) (`week_shell.day_tabs` over `week_today.slate_days`: Lock is the day of the
   slate's first kickoff, Build the day before, Close Tuesday on the main slate and the day after the last game
   on a secondary one; `Sat · Build`, `Sun · Lock`, `Tue · Close` on a Sunday slate, `Wed · Build`, `Thu · Lock`,
   `Fri · Close` on Thanksgiving; December batch). No line on the page names a hard-coded Saturday, Sunday or
@@ -91,11 +91,20 @@ More view and on Everything.
 
 Build changes with the day (expert review item 4). `early` is the POOL or CLOSE phase with the slate not started yet.
 
-- **Before the build day:** `#pool` (open, short), `#likes` (open), then one line each: `#chalk-off` as "Early chalk guess"
-  (`early_chalk_html`), `#open-spots` as "Open spots and cash core" ("from your build, Tue 9:09 pm, before ownership"); then the other
-  decisions and the slate digest.
-- **On the build day (and after), with a build:** `#chalk-off`, `#open-spots`, `#cash-board` ("Cash core"), `#likes` folded to its count, the
-  other decisions, `#digest`, `#fades`, `#pool` folded. With no build yet the slate digest leads (Sam, 2026-11-17).
+- **Best plays** (`week_best.py`, pure; `#plays`; Sam, 2026-12-30): a grid, a row per position and a column per price (`BANDS`: Pay up,
+  Middle, Value, fixed dollars by position), the top healthy players in each cell by `vs Price`: three, or five at RB and WR in
+  Middle and Value (`DEEP`); **Show more** goes to eight and is
+  kept with the page's state. Each has CalPts, vs Price, CashOwn and one short line (`brief`; the whole of it on hover). Under each
+  column is its record (`RECORD`, from `scripts/price_bands.py`: the same rule on the scored weeks, against the other players at that
+  position and price), and a cell where the order has shown no edge says so (`WEAK`). It is a record, not a registered proof: the Proven
+  label is on vs Price, the measure, not on the list. With a pool filter on it shows every pooled player at his price, not only the ones listed. It replaced the
+  digest's "Best plays", which drew only from $6,000 and under. The header's **Best plays** (`#best`) is a view of
+  its own: the grid with `#pool` beside it.
+- **Before the build day:** `#plays`, the other decisions, then one line each: `#likes`, `#chalk-off` as "Early chalk guess"
+  (`early_chalk_html`), `#open-spots` as "Open spots and cash core" ("from your build, Tue 9:09 pm, before ownership"); then the
+  slate digest. `#pool` is open in the side column, beside the plays.
+- **On the build day (and after), with a build:** `#chalk-off`, `#open-spots`, `#cash-board` ("Cash core"), `#plays`, `#likes`, the
+  other decisions, `#digest`, `#fades`; `#pool` folded in the side column. With no build yet `#plays` leads, then the digest.
 - **The cash card** (`week_cash.py`, `#cash-lineup`; the side column on Build and Lock): the Default's nine and its whole-point total until a
   lineup is marked Cash; then the players who differ side by side, both totals in today's CalPts, "In both: ...", and "Your edits so
   far" (`own_edits`: his entered cash lineups' points over the Default's, per scored week; "Too few to call" under `CALL_AFTER` weeks).
@@ -103,7 +112,7 @@ Build changes with the day (expert review item 4). `early` is the POOL or CLOSE 
   whose day it is, with **Build again**. No verdict, no colour.
 - **Your pool** (`week_top.pool_panel_html`, `#pool`): counts by Cash / GPP, OUT, Questionable, the widest gaps between CalPts and TFFB (a point or
   more, `week_pool.widest`), gaps, his stacks, the starting-pool button; salaries and "worth a look" under a fold.
-- **"The data likes"** (`week_likes.py` pure, `week_top.likes_html`, `#likes`): the one list of who the numbers like that Sam has not
+- **"The data likes"** (always folded to its count; `week_likes.py` pure, `week_top.likes_html`, `#likes`): the one list of who the numbers like that Sam has not
   added: the board's players (a Value, Cash core, Chalk core or Upside role) plus the top 3 by `vs Price` at QB / RB / TE / DST (never
   WR), healthy, not a FADE↓, not in the pool, at most 3 a position; then only `MIN_CALPTS` (8) or more plus every defense, most owned
   first, defenses last. The pool square adds. The sheet Board's "Model likes" is this same list (each sync writes its ids into Edge
