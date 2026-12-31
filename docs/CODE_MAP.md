@@ -155,6 +155,8 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
   from the latest close's scorecard) and `sheet_proof.py` (Player Pool's row 1, found by header; its cells carry a
   `PROOF · ` note, and a typed cell is left alone). `dfs setup polish`, `dfs setup add-pool-control` and every `dfs sync`
   write it; `sheet_column_notes.player_tab_notes` opens each header note with the same line. Tests: `test_proof.py`.
+- **Best plays** (`week_best.py`, pure; `docs/WEEK_PAGE.md`): the top players at every price; its record is `scripts/price_bands.py`.
+  Tests: `test_week_best.py`, `test_week_pool_filter_browser.py`.
 - **The page is the one place** (usability audit, PR B): `week_likes.py` (pure: the one "data likes, not in your pool" list, drawn by
   `week_top.likes_html` and written by each sync into Edge Finder's hidden favourites columns, `edge_finder_tab._likes_ids`, so the
   Board's Model likes reads the same ids), `week_pool.py` (pure: the Board's Pool summary, Your stacks and Pool check on the pool

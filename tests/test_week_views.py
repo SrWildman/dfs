@@ -93,7 +93,13 @@ def test_every_block_names_real_views_and_no_element_id_shadows_a_view_hash(tmp_
     # the three days lead the header; every other view is on the More bar below the day's column
     assert html.index('id="views"') < html.index('id="more"')
     days = html[html.index('id="views"') : html.index("</nav>", html.index('id="views"'))]
-    assert [d for d in week_views.VIEW_NAMES if f'data-view="{d}"' in days] == ["build", "lock", "close"]
+    # and Best plays, one click from any day
+    assert [d for d in week_views.VIEW_NAMES if f'data-view="{d}"' in days] == [
+        "build",
+        "lock",
+        "close",
+        "best",
+    ]
     assert not _ids(html) & set(week_views.VIEW_NAMES)  # #usage must open the view, not jump to an element
     for name in week_views.VIEW_NAMES:
         assert html.count(f'href="#{name}" data-view="{name}"') == 1, name

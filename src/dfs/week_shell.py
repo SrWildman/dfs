@@ -48,6 +48,7 @@ MORE = (
     ),
     (("run", "Run a command"), ("everything", "Everything")),
 )
+MORE_TITLES = ("Players and games", "Lineups, money, past weeks", "Everything else")
 NEWS_WINDOW = timedelta(hours=24)  # Saturday's News item before a build: the last day of the change log
 
 
@@ -178,6 +179,8 @@ def header_html(
         + "</a>"
         for k, label in day_tabs(inp.edge)
     )
+    # who to play, one click from every view on every day
+    tabs += '<a href="#best" data-view="best">Best plays</a>'
     ask = (
         '<button type="button" class="askbtn" id="ask-open" title="Open the chat">Ask Claude</button>'
         if live
@@ -198,11 +201,11 @@ def header_html(
 
 
 def more_html() -> str:
-    groups = '<span class="sep"></span>'.join(
-        '<span class="grp">'
+    groups = "".join(
+        f'<span class="grp"><b>{e(title)}</b>'
         + "".join(f'<a href="#{k}" data-view="{k}">{e(label)}</a>' for k, label in g)
         + "</span>"
-        for g in MORE
+        for title, g in zip(MORE_TITLES, MORE, strict=True)
     )
     return f'<nav id="more" class="morebar" aria-label="More"><h2>More</h2>{groups}</nav>'
 
@@ -249,7 +252,7 @@ def saturday_facts(inp: WeekInputs, lv, by_id: dict[str, str]) -> list[Fact]:  #
     pool = Fact(
         "Pool",
         f"{total} players" if total else "empty",
-        " · ".join(f"{p} {n}" for p, n in counts.items()) if total else "add from the slate below",
+        " · ".join(f"{p} {n}" for p, n in counts.items()) if total else "add from Best plays",
     )
     builds = build_fact(inp)
     at = week_playbook.built_at(inp)

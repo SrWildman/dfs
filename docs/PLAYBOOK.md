@@ -23,8 +23,9 @@ today". Every phrase is in `docs/SHORTCUTS.md`; the week in full is in `docs/WOR
 |---|---|---|
 | 1. Sync | Once Wednesday or Thursday, once Friday after the injury reports | "sync" |
 | 2. Articles | Add the players you liked | the pool square |
-| 3. Your pool | Who is out or Questionable; one or two games to stack | **Build** view |
-| 4. The data likes | Anyone you forgot? Add or pass | the pool square |
+| 3. Best plays | The top three at every price, by position: who belongs in your pool | the pool square |
+| 4. Your pool | Who is out or Questionable; one or two games to stack | beside Best plays |
+| 5. The data likes | Anyone you forgot? Add or pass | the pool square |
 
 *Done when today's sync ran and nobody in your pool is out. Chalk can wait: midweek it is a rough guess.*
 

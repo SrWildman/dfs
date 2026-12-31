@@ -1630,8 +1630,8 @@ def render(
 ) -> str:
     """The whole page as one HTML string. `live` (the served page) adds the controls that write the sheet;
     `sheet` is what the server read from it (`week_writes.LiveSheet`), `answers` the decisions file."""
-    from dfs import week_board as wb
     from dfs import (
+        week_best,
         week_cash,
         week_charts,
         week_explorer,
@@ -1649,6 +1649,7 @@ def render(
         week_ui,
         week_views,
     )
+    from dfs import week_board as wb
 
     token = _LIVE.set(live)
     asof_token = _ASOF.set(sync_stamp(inp))
@@ -1768,19 +1769,20 @@ def render(
             if other_ds
             else ""
         )
-        digest = wrap(week_saturday.digest_html(inp, board, open_=not built_any), "digest")
-        likes = wrap(week_top.likes_html(likes_list, open_=early), "likes")
+        digest = wrap(week_saturday.digest_html(inp, open_=not built_any), "digest")
+        likes = wrap(week_top.likes_html(likes_list, open_=False), "likes")
+        plays_card = wrap(week_best.best_html(inp.edge), "plays")
         pool_card = wrap(week_top.pool_panel_html(panel, live, source, early=early), "pool")
         cash_main = wrap(week_top.cash_main_html(inp, core_ds, board, live, early=early), "decisions")
         fades = wrap(week_saturday.fades_html(inp, board), "fades")
         if early:
             chalk = wrap(week_saturday.early_chalk_html(inp, ds=chalk_ds, live=live, lineup=mine), "chalk")
-            saturday = pool_card + likes + chalk + cash_main + calls + digest + fades
+            saturday = plays_card + calls + likes + chalk + cash_main + digest + fades
         elif built_any:
             chalk = wrap(week_saturday.chalk_html(inp, ds=chalk_ds, live=live, lineup=mine), "chalk")
-            saturday = chalk + cash_main + likes + calls + digest + fades + pool_card
-        else:  # before a build the slate leads (Sam, 2026-11-17)
-            saturday = digest + calls + likes + fades + pool_card
+            saturday = chalk + cash_main + plays_card + likes + calls + digest + fades
+        else:  # before a build: who to play, then the slate
+            saturday = plays_card + digest + calls + likes + fades
         # the day's one line (expert review, item 2): what is left today, or that's everything
         counts = []
         if today.phase in (week_playbook.BUILD, week_playbook.LOCK) and built_any:
@@ -1799,7 +1801,8 @@ def render(
             counts.append((f"the data likes {len(likes_list)}", "likes"))
         day_html = week_playbook.html(today, counts)
         side = (
-            wrap(week_cash.card_html(inp, typed), "side-build")
+            pool_card  # beside the plays, so the counts move as he picks
+            + wrap(week_cash.card_html(inp, typed), "side-build")
             + wrap(LIVE_CONTEST, "side")
             + wrap(week_tuesday.next_html(inp), "close")
         )
@@ -1810,7 +1813,7 @@ def render(
             f"<title>Week {inp.week}{_slate_title()}, {inp.season}</title>"
             f"<style>{CSS}{week_ui.CSS}{week_shade.CSS}{week_views.CSS}"
             f"{week_top.CASH_CSS}{week_cash.CSS}{week_money.LEDGER_CSS}{week_top.STRIP_CSS}{week_learn.CLOSE_CSS}"
-            f"{week_style.CSS}{week_sunday.CSS}{week_tuesday.CSS}</style>"
+            f"{week_style.CSS}{week_sunday.CSS}{week_tuesday.CSS}{week_best.CSS}</style>"
             f'</head><body data-state="{e(st)}"><main>'
             + week_shell.header_html(
                 inp,

@@ -531,6 +531,10 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button.showmore'); if (!b) return;
   if (!U.more.includes(b.dataset.pos)) { U.more.push(b.dataset.pos); store.set(UKEY, U); }
 }, true);
+/* Best plays' Show more: one switch for the whole grid, kept with the rest of the page's state */
+function bestMore() { document.body.classList.toggle('best-more', !!U.best); }
+document.addEventListener('click', (e) => { if (e.target.closest('.bpmore')) { U.best = !U.best; store.set(UKEY, U); bestMore(); } });
+document.addEventListener('DOMContentLoaded', bestMore);
 let scrollT = null;
 function onScroll() { if (UI.restoring) return; clearTimeout(scrollT); scrollT = setTimeout(() => { U.scroll = scrollPos(); store.set(UKEY, U); }, 150); }
 window.addEventListener('scroll', onScroll, {passive: true});
@@ -943,6 +947,8 @@ PF.applyIn = (root) => {
   const scope = root || document;
   const tables = scope.matches && scope.matches('table') ? [scope] : $$(PFTABLES, scope);
   for (const t of tables) pfTable(t);
+  const grid = (root && root.id === 'plays' ? root : document).querySelector('#plays .bgrid');   // Best plays: every pooled player at his price, not only the top 3
+  if (grid) { let n = 0; for (const p of $$('.bp[data-id]', grid)) { const ok = PF.on() && PF.allows(p.dataset.id); if (ok) n++; p.classList.toggle('pf-in', ok); } pfNote(grid, PF.on() && !n ? PF.empty() : '', 'pf-empty'); }
 };
 function pfCharts() {
   const specs = jsonOf('chart-data') || {};

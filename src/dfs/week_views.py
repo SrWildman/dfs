@@ -52,6 +52,7 @@ VIEWS = (
     ("build", "Build"),  # the header labels them with the slate's own days (`week_shell.day_tabs`)
     ("lock", "Lock"),
     ("close", "Close"),
+    ("best", "Best plays"),  # in the header beside the days: who to play, and his pool
     # More (`week_shell.MORE`): every section the page has, one click away
     ("players", "Board"),
     ("explore", "Explorer"),
@@ -78,10 +79,11 @@ PLACES = {
     "day-line": "build lock close everything",  # the day's one line, the same on each day view
     "chalk": "build everything",
     "decisions": "build everything",  # Phase A's cash board, the open spots, the other calls
+    "plays": "build best everything",  # the best play at every price (`week_best`)
     "digest": "build slate everything",
     "fades": "build everything",
     "likes": "build everything",
-    "pool": "build everything",
+    "pool": "build best everything",  # beside the plays
     "side-build": "build lock everything",  # the cash card: yours beside the Default
     "side": "build lock close everything",  # the drop zone
     "board": "players everything",
@@ -937,7 +939,7 @@ def compare_spec() -> list[dict]:
     return out
 
 
-NEWS_AT = "#board, #decisions, #likes, #open-spots, #cash-board, #chalk-off, #digest, #overview-card table.ov, #model-card table.calls, #injury-card"
+NEWS_AT = "#plays, #board, #decisions, #likes, #open-spots, #cash-board, #chalk-off, #digest, #overview-card table.ov, #model-card table.calls, #injury-card"
 NEWS_NOTE = (
     "Team news (facts, not a model): the QB each pass catcher catches from when the starter is out, a pass "
     "catcher or lead back who is out (his share of the team's targets or snaps over his last five games), and "

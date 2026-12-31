@@ -196,8 +196,8 @@ status` means real, incomplete data, not a warning to ignore.
 
 **Where:** the Week page first (Tuesday to Friday). **Tabs:** Player Pool shows the result.
 
-**Build the pool on the Week page** (`dfs week serve`): the Build view's digest, then **More › Board** and
-**Explorer**. Every player has a pool square (Cash / GPP / Both / none), and "Your pool" has a starting-pool
+**Build the pool on the Week page** (`dfs week serve`): **Best plays** on the Build view (the top three at
+every price, by position), then **More › Board** and **Explorer**. Every player has a pool square (Cash / GPP / Both / none), and "Your pool" has a starting-pool
 button that adds a first batch to edit. A click writes the same `Pool` cell the sheet's dropdowns write, so
 Player Pool follows. Lineups are built on Saturday (section 4).
 

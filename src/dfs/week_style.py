@@ -131,14 +131,14 @@ border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:0 0 16p
 .ready.all{background:var(--good-soft);border-color:transparent}.ready.all :is(.rh,.re b){color:var(--good)}
 .ready.all :is(.ri small,.re){color:var(--ink-2)}
 @media(max-width:700px){.ready{flex-direction:column;align-items:flex-start;gap:5px}.ready .re{margin-left:0}}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start;margin-top:16px}
 .side{position:sticky;top:64px;display:flex;flex-direction:column;gap:0}
 .side>.vw>section,.side>section{margin-bottom:16px}
 @media(max-width:1100px){.layout{display:flex;flex-direction:column;gap:0;align-items:stretch}.mainc,.side{display:contents}
 /* one column: the cash card comes first on the build day, after the pool midweek and after Lock's own cards */
 .layout .vw:has(>#cash-lineup){order:-1}
 .layout .vw:has(>#your-lineups),.layout .vw:has(>#pool>.sec-h){order:-2}}
-@media(max-width:700px){.sline{display:grid;grid-template-columns:1fr 1fr}.sfact{min-width:0;border-right:0;border-bottom:1px solid var(--line)}
+@media(max-width:700px){.daytabs a{padding:5px 8px;font-size:13px}.sline{display:grid;grid-template-columns:1fr 1fr}.sfact{min-width:0;border-right:0;border-bottom:1px solid var(--line)}
 .sfact:nth-child(odd){border-right:1px solid var(--line)}.sfact .v,.sfact .n{white-space:normal;overflow-wrap:anywhere}}
 .sec,.card.fold{padding:0;overflow:hidden}
 .sec-h{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;padding:12px 16px 8px}
@@ -173,26 +173,25 @@ white-space:nowrap;background:var(--surface)}
 @media(max-width:700px){.t .hm{display:none}.t td.who{min-width:0}.t td.who .meta.nw{display:block}.t th .chip{display:none}
 .t td.acts .opts{flex-direction:column;gap:4px}.sec-h .sub{flex-basis:100%}}
 .pw{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.digest{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0}
-.digest>div{padding:0 16px 12px;min-width:0}
+.digest{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);gap:0}
+.digest>div{padding:0 16px 12px;min-width:0}.digest .imp{white-space:nowrap}.digest .t :is(td,th){padding-left:4px;padding-right:4px}
+@media(max-width:900px){.digest{display:block}}
 .digest h3{font-size:12px;font-weight:600;color:var(--ink-3);margin:4px 0 6px}
 .dl{list-style:none;margin:0;padding:0}
 .dl li{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);font-size:13px}
 .dl li:first-child{border-top:0}.dl li .r{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dl li .r b{font-weight:600}
-.best{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 16px;padding:0 16px 12px}
-.best .grp{font-size:12px;font-weight:600;color:var(--ink-3);margin:6px 0 2px}
 .prow{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--line);min-width:0}
 .prow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prow .r{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
 .prow .meta{display:block}
-.morebar{margin:24px 0 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
-.morebar h2{font-size:16px;margin-right:4px}
+.morebar{margin:24px 0 12px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end}
+.morebar h2{font-size:16px;flex-basis:100%}
+.morebar .grp b{flex-basis:100%;font-size:12px;font-weight:500;color:var(--ink-3)}
 .morebar .grp{display:flex;gap:4px;flex-wrap:wrap}
 .morebar a{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 11px;
 color:var(--ink-2);font-size:13px;text-decoration:none;white-space:nowrap}
 .morebar a.on{background:var(--ink);border-color:var(--ink);color:var(--surface)}
-.morebar .sep{width:1px;align-self:stretch;background:var(--line-2);margin:2px 2px}
 .empty{color:var(--ink-2);margin:0;padding:0 16px 12px}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-fill);font-weight:600}
 .pairflag{margin:6px 0 10px;padding:6px 10px;border-radius:8px;background:var(--warn-soft);color:var(--ink)}

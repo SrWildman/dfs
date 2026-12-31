@@ -173,7 +173,7 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str, *, early: bool
     parts = (
         [f'<table class="counts"><tr><th></th>{head}</tr>{body}</table>']
         if panel.total
-        else ["<p>Nothing picked yet: add from the players below, or the suggested starting pool.</p>"]
+        else ["<p>Nothing picked yet: add from Best plays, or the suggested starting pool.</p>"]
     )
     if panel.out:
         names = ", ".join(f"<b>{_nw(pl(r))}</b>" for r in panel.out)
@@ -246,7 +246,7 @@ def pool_panel_html(panel: wb.PoolPanel, live: bool, source: str, *, early: bool
         + (f"; {len(panel.questionable)} questionable" if panel.questionable else "")
         + (f"; {out}" if panel.out else "")
         if panel.total
-        else "empty: add from the slate, or the suggested starting pool"
+        else "empty: add from Best plays, or the suggested starting pool"
     )
     return fold(
         "pool", "Your pool", line, inner, open_=not panel.total, end=f'<span class="meta">{e(source)}</span>'
