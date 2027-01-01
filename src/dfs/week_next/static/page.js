@@ -1,5 +1,3 @@
-(() => {
-'use strict';
 const meta = (name) => document.querySelector(`meta[name="${name}"]`).content;
 const TOKEN = meta('dfs-token');
 const $ = (id) => document.getElementById(id);
@@ -9,7 +7,7 @@ const KIND = { Cash: 'In your cash pool', GPP: 'In your GPP pool', Both: 'In bot
 const STATUS = { OUT: 'Out', IR: 'Injured reserve', D: 'Doubtful', Q: 'Questionable' };
 
 // what the page is showing; `week` is the last /api/week answer
-const S = { week: null, view: '', panel: null, hit: 0, opener: null, lost: false, job: null };
+const S = { week: null, view: '', panel: null, hit: 0, opener: null, lost: false, claude: null };
 window.dfsNext = S;
 
 // -- small helpers: every string from the server goes in as text, never as HTML
@@ -32,11 +30,13 @@ const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 't=' + enc
 const current = (view) => withToken('/') + '#' + view;
 const byId = (id) => S.week.players.find((p) => p.id === id);
 
-async function get(path) {
-  const r = await fetch(withToken(path));
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'the page could not be read');
-  return r.json();
+async function call(path, options) {
+  const r = await fetch(withToken(path), options), body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.error || 'the server answered ' + r.status), { status: r.status, body });
+  return body;
 }
+const get = (path) => call(path);
+const post = (path, data) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) });
 
 // -- the header
 function drawDays() {
@@ -49,7 +49,6 @@ function drawHealth() {
   let tone = 'ok', text;
   if (S.lost) { tone = 'bad'; text = 'The page lost its server. Run dfs week serve again.'; }
   else if (!w) return;
-  else if (S.job) { tone = 'busy'; text = 'Running: ' + S.job; }
   else {
     if (w.sheet.closed) tone = 'bad';
     else if (w.sheet.error || w.stale.some((n) => n.fix) || w.sources.some((s) => s.state === 'failed')) tone = 'warn';
@@ -127,8 +126,8 @@ const PANELS = {
         mine.length ? mine.map(playerRow) : h('p', null, 'Nobody in your pool is out, doubtful or questionable.')),
       o.teams.map((t) => h('section', null, h('h3', null, t.team), bullets(t.lines))),
       o.teams.length ? null : h('p', null, o.known ? 'No team on this slate is missing a key player.'
-        : 'Team news needs a sync first. Run it from the current page.'),
-      o.known ? null : h('a', { cls: 'go', href: current('run') }, 'Open Run on the current page'));
+        : 'Team news needs a sync first.'),
+      o.known ? null : h('button', { type: 'button', cls: 'go', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync'));
   },
   health() {
     const w = S.week, bad = w.sources.filter((s) => s.state !== 'ok'), good = w.sources.length - bad.length;
@@ -138,12 +137,12 @@ const PANELS = {
     return h('div', { cls: 'sheet' }, h('h2', null, 'Is the data fresh?'),
       h('section', null, h('h3', null, 'Your sheet'), h('p', null, sheet)),
       h('section', null, h('h3', null, 'Needs a look'), w.stale.length
-        ? bullets(w.stale.map((n) => ({ text: n.text, tone: n.fix ? 'warn' : '', small: n.fix && `On the current page, say \u201c${n.fix}\u201d to Claude.` })))
+        ? bullets(w.stale.map((n) => ({ text: n.text, tone: n.fix ? 'warn' : '', small: n.fix && `Say \u201c${n.fix}\u201d to Claude.` })))
         : h('p', null, 'Nothing is out of date.')),
       h('section', null, h('h3', null, 'Sources'), h('p', null, `${good} of ${w.sources.length} read.`),
         bullets(bad.map((s) => ({ text: s.name, tone: s.state === 'failed' ? 'down' : 'warn',
           small: s.state === 'failed' ? s.error : 'Not published yet. The next sync tries again.' })))),
-      h('a', { cls: 'go', href: current('run') }, 'Sync from the current page'));
+      h('button', { type: 'button', cls: 'go', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync'));
   },
 };
 
@@ -154,8 +153,10 @@ function drawPanel() {
   document.body.classList.toggle('teamed', !!color);
   if (color) document.documentElement.style.setProperty('--team', color);
   $('panel').inert = !at;
-  for (const [id, kind] of [['out', 'out'], ['health', 'health']]) $(id).setAttribute('aria-expanded', String(!!at && at.kind === kind));
-  if (at) $('body').replaceChildren(PANELS[at.kind](at));
+  for (const [id, kind] of [['out', 'out'], ['health', 'health'], ['ask-open', 'chat'], ['job-see', 'job']]) $(id).setAttribute('aria-expanded', String(!!at && at.kind === kind));
+  if (!at) return;
+  const sheet = PANELS[at.kind](at);
+  if ($('body').firstChild !== sheet) $('body').replaceChildren(sheet); // the chat keeps its one element, so typing survives a refresh
 }
 
 function open(at, from) {
@@ -204,6 +205,7 @@ function pick(p) {
 $('q').addEventListener('input', () => { S.hit = 0; drawHits(); });
 $('q').addEventListener('blur', () => { $('hits').hidden = true; $('q').setAttribute('aria-expanded', 'false'); });
 $('q').addEventListener('focus', drawHits);
+$('run-open').addEventListener('click', () => toggle('run'));
 $('q').addEventListener('keydown', (e) => {
   const list = found() || [];
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.hit += e.key === 'ArrowDown' ? 1 : -1; drawHits(); }
@@ -240,7 +242,8 @@ async function poll() {
   try {
     const now = await get('/api/status');
     const back = S.lost;
-    S.lost = false; S.job = now.job || (now.lock && now.lock.command) || null;
+    S.lost = false; S.claude = now.claude;
+    noticeRun(now);
     if (!S.week || back || now.page_stamp !== S.week.stamp) await load();
     say('');
   } catch (e) {
@@ -252,6 +255,3 @@ async function poll() {
   timer = setTimeout(poll, POLL_MS);
 }
 window.addEventListener('focus', poll); // coming back to the page asks at once, not in five seconds
-drawDays();
-poll();
-})();

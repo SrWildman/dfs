@@ -162,11 +162,19 @@ def status(ctx: Context) -> dict[str, Any]:
     job = ctx.jobs.current
     return {
         "page_stamp": page_stamp(ctx),
-        "lock": {"text": holder.describe() + ".", "command": holder.command, "origin": holder.origin}
+        "lock": {
+            "text": holder.describe() + ".",
+            "command": holder.command,
+            "origin": holder.origin,
+            "since": holder.since.isoformat(timespec="seconds"),
+        }
         if holder
         else None,
         "job": job.command if job is not None and not job.done else None,
+        # the new page picks the run and the chat turn up again after a reload from these
+        "run": ctx.jobs.summary(job) if job is not None else None,
         "chat_busy": ctx.chat.busy,
+        "chat_turn": ctx.chat.turn.id if ctx.chat.busy else None,
         "claude": ctx.claude_available(),
         "week": ctx.week,
         "read_only": ctx.read_only,

@@ -15,6 +15,9 @@ FONTS = (
     ("Instrument Sans", "instrument-sans-latin.woff2", "400 700", "75% 100%"),
 )
 
+# one script, in this order: the page and its panel, what opens in the panel, then the start
+SCRIPTS = ("page.js", "chat.js", "run.js", "boot.js")
+
 
 @cache
 def _font_css() -> str:
@@ -38,7 +41,7 @@ def policy(nonce: str) -> str:
 
 def render(*, week: int, token: str, nonce: str, read_only: bool) -> str:
     css = (STATIC / "page.css").read_text()
-    script = (STATIC / "page.js").read_text()
+    script = "\n".join((STATIC / name).read_text() for name in SCRIPTS)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -58,16 +61,24 @@ def render(*, week: int, token: str, nonce: str, read_only: bool) -> str:
 <nav id="days" aria-label="Week"></nav>
 <button type="button" id="health" class="quiet" aria-controls="panel"><i></i><span>Loading</span></button>
 <button type="button" id="out" class="quiet" aria-controls="panel">Who is out</button>
+<button type="button" id="run-open" class="quiet" aria-controls="panel">Run</button>
 <div id="find"><input type="text" id="q" placeholder="Find a player" aria-label="Find a player" autocomplete="off"
  role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd>
 <div id="hits" role="listbox" aria-label="Players" hidden></div></div>
+<button type="button" id="ask-open" class="quiet" aria-controls="panel">Ask Claude</button>
 <a id="old" class="quiet" href="#">Current page</a>
-</header></div>
+</header>
+<div id="job" role="status" hidden><b id="job-what"></b><span id="job-more"></span>
+<button type="button" id="job-see" class="chip" aria-controls="panel">See output</button>
+<button type="button" id="job-stop" class="chip">Stop</button>
+<button type="button" id="job-shut" class="chip">Dismiss</button></div></div>
 <main id="main" class="lane"></main>
 <aside id="panel" aria-label="Details" inert><button type="button" id="shut" aria-label="Close details">×</button>
 <div id="body"></div></aside>
 <div id="say" role="status" aria-live="polite"></div>
-<script nonce="{nonce}">{script}</script>
+<script nonce="{nonce}">(() => {{
+'use strict';
+{script}}})();</script>
 </body>
 </html>
 """
