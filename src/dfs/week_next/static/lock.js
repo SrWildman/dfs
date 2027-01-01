@@ -201,7 +201,9 @@ function stackOf(l) {
   const xs = l.k.map(at), q = xs[0];
   if (l.cash || !q || q.e || q.lost) return '';
   const n = xs.filter((x) => x !== q && x.t === q.t && ['WR', 'TE'].includes(x.p)).length, back = xs.filter((x) => x.t === q.o && FX.includes(x.p));
-  return n ? `${short(q)} with ${n} ${n > 1 ? 'catchers' : 'catcher'}${back.length ? `, ${back.map(short).join(' and ')} coming back` : ''}` : `${short(q)} has no teammate here`;
+  const run = xs.filter((x) => x !== q && x.t === q.t && x.p === 'RB'), from = back.length ? `, ${back.map(short).join(' and ')} coming back` : '';
+  if (n) return `${short(q)} with ${n} ${n > 1 ? 'catchers' : 'catcher'}${from}`;
+  return (run.length ? `${short(q)} with ${run.map(short).join(' and ')}, no receiver of his` : `${short(q)} has no teammate here`) + from;
 }
 
 // before the night the list counts from, it is what the last sync moved by a point or so, and anyone with a status
@@ -339,7 +341,7 @@ function lockValues() {
   // props come once a week, on the first sync on Saturday: before that, last week's are not late
   const propsDue = clockNow() > Math.min(...live.map((k) => (game9(at(k)) || {}).at).filter(has)) - 864e5;
   const behind = shell.week.sources.filter((s) => s.state === 'failed' || (s.state === 'old' && (s.name !== 'odds_props' || propsDue)));
-  if (behind.length && L.state !== 'close') add(behind.length > 1 ? `${behind.length} sources did not update` : `${sourceName(behind[0].name)} did not update`, (behind.length === 1 && behind[0].at ? `What you see from it is from ${behind[0].at}.` : 'The numbers from them may be old.'), 'See the data', () => open({ kind: 'health' }));
+  if (behind.length && L.state !== 'close') add(behind.length > 1 ? `${behind.length} sources did not update` : `${sourceName(behind[0].name)} did not update`, (behind.every((s) => s.at) && behind.length < 4 ? behind.map((s) => `${sourceName(s.name)}: last read ${s.at}.`).join(' ') : 'The numbers from them may be old.'), 'See the data', () => open({ kind: 'health' }));
   const left = todo.length;
   for (const k of live.filter((z) => swaps.keep[z] && (at(z).q || sat(at(z))))) add(`You left ${at(k).n} in`, `${STATUS[at(k).q] || 'Missed practice'}. ${wordBy(at(k))}`, 'Show options', lookAt(k), 'var(--dim)');
 

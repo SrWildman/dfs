@@ -55,7 +55,7 @@ NUMBERS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("FantasyProsPts", "FantasyPros", "1"),
         ("EspnPts", "ESPN", "1"),
         ("PropPts", "Props", "1"),
-        ("AggPts", "Average of sources", "1", "AggPts%ile"),
+        ("AggPts", "Average without ESPN", "1", "AggPts%ile"),
         ("vs Price", "Value", "+"),
         ("Val", "TFFB points per $1K", "2", "Val%ile"),
         ("ValAdj", "Points and value together, rank at position", "r"),
@@ -575,6 +575,7 @@ ROLE = {
 def _plain_facts(why: str) -> str:
     """The board's facts line in the page's words: no matchup codes, "1 carry"."""
     out = re.sub(r" \(\d+ of 32 vs \w+\)", "", why).replace(" · ", ", ").replace("DK pts", "points")
+    out = out.replace("a regular teammate is out", "a regular teammate is out or doubtful")
     out = re.sub(r"^(\w+) implied ([\d.]+)", r"\1 is expected to score \2", out)
     return re.sub(
         r"(?<![\d.])1 (carrie|target)s\b", lambda m: "1 carry" if m[1] == "carrie" else "1 target", out
