@@ -18,7 +18,7 @@ const line1 = (v, signed) => (!has(v) ? 'no line' : (signed && v > 0 ? '+' : '')
 // where a crowded dot on the Map may go instead, nearest first: [sideways, up or down], in pixels
 const steps = (from, to, by) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by);
 const nearest = (xs, ys) => xs.flatMap((dx) => ys.map((dy) => [dx, dy])).sort((a, b) => Math.hypot(a[0], a[1] * 1.6) - Math.hypot(b[0], b[1] * 1.6));
-const AROUND = nearest(steps(-20, 20, 4), steps(-28, 28, 4)), ASIDE = nearest(steps(0, 240, 4), steps(-28, 28, 4));
+const AROUND = nearest(steps(-20, 20, 4), steps(-36, 36, 4)), ASIDE = nearest(steps(0, 240, 4), steps(-36, 36, 4));
 class Board {
   state = {
     view: 'Value', pos: 'All', f: 'everyone', tier: 0, by: 'ownership', ord: 'best first', field: 'cash', menu: '', sel: '', an: 0, all: {}, sort: 3,
@@ -303,21 +303,26 @@ class Board {
       yh = Math.max(flex ? 6 : 12, ...gaps), yl = Math.min(-5, ...gaps), my = (v) => (1 - cl((v - yl) / (yh - yl))) * (MPH - 30) + 8;
     if (isMap) {
       const l = ALL.filter((x) => x.k && keep(x) && has(V(x)) && (x.c >= 5 || mark(x))), box = [[0, my(0) - 2, MPW, my(0) + 2]], put = [];
-      l.sort((a, b) => V(b) - V(a)).forEach((x) => {
+      l.sort((a, b) => V(b) - V(a));
+      // those nearest the line find their places first, so a crowd grows away from it
+      l.map((x, i) => [x, i]).sort((a, b) => Math.abs(V(a[0])) - Math.abs(V(b[0]))).forEach(([x, i]) => {
         // the free spot nearest to where he belongs: never further off than a point or so of ownership or of value
         const Y0 = my(V(x)), b0 = mx(own(x));
         let X = b0, Y = Y0, far = -1;
         for (const [dx, dy] of own(x) > 0 ? AROUND : ASIDE) {
           const px = b0 + dx, py = Y0 + dy;
-          if (own(x) > 0 ? px < MZ + 14 : px > MZ) continue;
+          // never into the other ownership group, nor over the line to the other side of what his salary buys
+          if ((own(x) > 0 ? px < MZ + 14 : px > MZ) || (dy && (Y0 - my(0)) * (py - my(0)) <= 0)) continue;
           const d = Math.min(99, ...put.map((z) => Math.hypot(z[0] - px, z[1] - py)));
           if (d > far) { X = px; Y = py; far = d; }
           if (d >= 13) break;
         }
         put.push([X, Y]);
-        PL[key(x)] = { x: X - 6, y: Y - 6, h: 12, r: 9, sec: 'Map', o: ord++ };
+        PL[key(x)] = { x: X - 6, y: Y - 6, h: 12, r: 9, sec: 'Map', o: i };
       });
       const hit = (b) => b[0] < 0 || b[2] > MPW || b[1] < 0 || box.some((z) => b[0] < z[2] && b[2] > z[0] && b[1] < z[3] && b[3] > z[1]);
+      // a name as near to another dot as to its own reads as that one's: it goes elsewhere, or is left to the press
+      const astray = (b, p) => l.some((z) => { const q = PL[key(z)]; return q !== p && q.x + 6 > b[0] - 15 && q.x + 6 < b[2] + 15 && q.y + 6 > b[1] - 3 && q.y + 6 < b[3] + 3; });
       l.forEach((x) => {
         const p = PL[key(x)];
         box.push([p.x, p.y, p.x + 12, p.y + 12]);
@@ -329,7 +334,7 @@ class Board {
         if (n > 44) return;
         for (const [dx, dy, al] of [[16, -4], [-w - 4, -4], [6 - w / 2, -20], [6 - w / 2, 13]]) {
           const b = [p.x + dx, p.y + dy, p.x + dx + w, p.y + dy + 19];
-          if (!hit(b)) {
+          if (!hit(b) && !astray(b, p)) {
             box.push(b);
             p.lb = [dx, dy];
             p.lw = w;
@@ -481,6 +486,7 @@ class Board {
           return { ab: on ? 'Take out of GPP' : 'Add to GPP', ag: () => {
             const was = stacked.read();
             if (!on) {
+              for (const o of D.stacks) if (was[id(o)] && !of(o).every((x) => inP(x, 'G'))) delete was[id(o)]; // he broke that one up by hand since
               was[id(z)] = Object.fromEntries(P.map((x) => [key(x), inP(x, 'G')]));
               setPool(P.map((x) => [x, inP(x, 'C') ? 'B' : 'G']));
             } else {

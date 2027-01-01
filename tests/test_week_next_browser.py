@@ -454,6 +454,17 @@ def test_a_stack_taken_out_after_a_reload_leaves_what_another_one_needs(next_pag
     now(mate, third)  # he stays: the other stack still needs him
     stack(third).click()
     now()
+    stack(qb).click()
+    now(qb, mate)
+    pg.keyboard.press("/")  # he breaks it up by hand, from the panel
+    pg.keyboard.type(mate)
+    pg.keyboard.press("Enter")
+    pg.locator('#panel button[aria-pressed]:text-is("GPP")').click()
+    now(qb)
+    stack(third).click()
+    now(qb, mate, third)
+    stack(third).click()
+    now(qb)  # the broken one no longer holds him
 
 
 @valued
@@ -472,6 +483,15 @@ def test_on_the_map_a_crowd_of_unowned_players_never_reads_as_a_few_percent(next
         at[p.own.cash ? 1 : 0].push(d.getBoundingClientRect().left); }
       return at; }""")
     assert len(zero) > 5 and len(one) > 1 and max(zero) < min(one)
+    wrong = pg.evaluate("""() => {
+      const said = [...document.querySelectorAll('#build span')]
+        .find((e) => e.textContent === 'What his salary buys');
+      const line = said.getBoundingClientRect().top - 6; // the words sit 6 px under it
+      return [...document.querySelectorAll('.rw.dot[id^=r-]')].filter((d) => {
+        const v = window.dfsNext.week.players.find((z) => 'r-p' + z.id === d.id).value;
+        const y = d.getBoundingClientRect().top + 6;
+        return Math.abs(v) >= 0.1 && (v > 0 ? y > line + 2 : y < line - 2); }).length; }""")
+    assert wrong == 0  # nobody worth more than his salary is drawn under the line, nor the other way
 
 
 def read_again(pg):
