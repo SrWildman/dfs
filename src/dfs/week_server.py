@@ -68,6 +68,8 @@ from dfs import (
     week_tools,
     week_writes,
 )
+from dfs.week_next import data as next_data
+from dfs.week_next import page as next_page
 
 LOOPBACK = "127.0.0.1"
 MAX_JSON_BYTES = 1_000_000
@@ -135,6 +137,15 @@ def render_page(ctx: Context, nonce: str) -> str:
         answers=week_actions.answers(inp),
     )
     return week_live.augment(page, token=ctx.token, nonce=nonce, read_only=ctx.read_only)
+
+
+def week_data(ctx: Context) -> dict[str, Any]:
+    """The new page's payload, from the same files and sheet read the current page is drawn from. The stamp is
+    taken first: a command that finishes while this is read makes the page ask again."""
+    stamp = page_stamp(ctx)
+    inp = week_inputs.gather(ctx.season, ctx.week, ctx.now(), ctx.data_dir)
+    sheet = ctx.edits.read() if ctx.edits is not None else None
+    return next_data.payload(inp, sheet, stamp=stamp)
 
 
 def page_stamp(ctx: Context) -> float:
@@ -419,6 +430,16 @@ class Handler(BaseHTTPRequestHandler):
         )
         self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
 
+    def next_page(self) -> None:
+        """The redesigned page, beside the current one until it is complete (`dfs.week_next`)."""
+        ctx, nonce = self.ctx, secrets.token_urlsafe(16)
+        body = next_page.render(week=ctx.week, token=ctx.token, nonce=nonce, read_only=ctx.read_only).encode()
+        policy = {"Content-Security-Policy": next_page.policy(nonce)}
+        self._send(200, body, "text/html; charset=utf-8", policy)
+
+    def get_week(self) -> None:
+        self._json(200, week_data(self.ctx))
+
     def get_status(self) -> None:
         self._json(200, status(self.ctx))
 
@@ -623,6 +644,8 @@ Handler.post_reason = _post_reason  # type: ignore[attr-defined]
 
 GET_ROUTES: dict[str, Callable[[Handler], None]] = {
     "/": Handler.page,
+    "/next": Handler.next_page,
+    "/api/week": Handler.get_week,
     "/api/status": Handler.get_status,
     "/api/commands": Handler.get_commands,
     "/api/chat/stream": Handler.get_chat_stream,

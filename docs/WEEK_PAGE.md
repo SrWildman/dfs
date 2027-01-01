@@ -226,6 +226,25 @@ view). **The page's own writes** (`week_actions.py`
   (a read failure falls back to the last sync, read only). `--sheet-id` points it at a test copy. No DK access; the log
   (`data/week/serve.log`) never holds prompts. Ctrl-C stops it.
 
+## The redesign, beside the current page: `/next` (`src/dfs/week_next/`)
+
+The redesign Sam approved on 2026-12-31 is being built one piece at a time at its own address; the page at `/` stays the
+default until the last piece. **Try the new page**, on the line under the current page's header, opens it, **Current page** goes back. Dark and
+desktop only (Sam's calls). Built so far: the shell (header, Build / Lock / Close / More, the data's health, Find a player,
+Who is out) and the one details panel. Each view not moved yet shows that day's status facts and a link to the current
+page's view, so nothing is a dead end.
+
+- `data.payload` (pure) is everything the page draws, one JSON answer from the files and sheet read the current page uses.
+  Facts, stale notes and teammate news come from the modules that own them (`week_shell`, `week_today`, `news_context`).
+  Ownership is in percent here, and None (not published) is kept apart from 0.
+- `page.render` writes `static/page.css`, `static/page.js` and the two fonts (Archivo, Instrument Sans; SIL Open Font
+  License, the licences beside them) into one HTML file. Its policy is the current page's plus `font-src data:`.
+- Routes: `GET /next` and `GET /api/week`, under the same token and `Host` checks as every other. Both only read.
+- `page.js`: server text goes in with `h()` as text, never as HTML. Every detail opens in `#panel` (`PANELS`): focus moves
+  into it and back to where it was. It asks `/api/status` every five seconds, and at once when he comes back to the tab, and reads the week again when
+  `page_stamp` changes, keeping the panel open.
+- `teams.COLORS` is used only where a thing is a team. Tests: `tests/test_week_next.py`, `tests/test_week_next_browser.py`.
+
 ## The client: one script on both pages
 
 - **Plan N on the Week page** (client side in `week_ui.py`: CSS and one script on the static and the served page; no

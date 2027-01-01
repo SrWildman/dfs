@@ -1,0 +1,145 @@
+"""The redesigned page's shell (`dfs.week_next`): its payload, its two routes and their locks. The browser
+half is `tests/test_week_next_browser.py`."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import re
+import threading
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from test_week_plays import row
+
+from dfs import week_inputs, week_server, week_writes
+from dfs.news_context import Fact
+from dfs.week_next import data, page, teams
+
+NOW = datetime(2026, 11, 7, 15, 0, tzinfo=UTC)
+TOKEN = "tok-" + "x" * 20
+
+
+def rows():
+    back = row("Lead Back", "RB", "SF", "PHI", 8000, 10.9, CashOwn="0.12", GppOwn="0.041", Avail="OUT")
+    next_up = row("Next Up", "RB", "SF", "PHI", 5000, 15.3, CashOwn="", GppOwn="0")
+    next_up["vs Price"], back["vs Price"] = "8.04", "-7.9"
+    return [back, next_up, row("Big Arm", "QB", "DET", "CHI", 6300, 19.6)]
+
+
+def inputs(tmp_path, **kw):
+    base = {"season": 2026, "week": 9, "now": NOW, "data_dir": tmp_path, "edge": rows()}
+    return week_inputs.WeekInputs(**{**base, **kw})
+
+
+def find(payload, name):
+    return next(p for p in payload["players"] if p["name"] == name)
+
+
+def test_a_player_carries_his_numbers_as_the_page_shows_them(tmp_path):
+    out = data.payload(inputs(tmp_path))
+    p = find(out, "Next Up")
+    assert (p["salary"], p["points"], p["value"]) == (5000, 15.3, 8.0)
+    assert p["own"]["cash"] is None and p["own"]["gpp"] == 0  # not published is not the same as nobody
+    own = find(out, "Lead Back")["own"]
+    assert (own["cash"], own["gpp"]) == (12.0, 4.1)
+    assert [x["name"] for x in out["players"]] == ["Big Arm", "Next Up", "Lead Back"]  # best projection first
+    json.dumps(out, allow_nan=False)  # plain JSON: no NaN reaches the page
+
+
+def test_the_pool_comes_from_the_sheet_when_it_was_read_and_says_so(tmp_path):
+    inp = inputs(tmp_path, pool={"Next Up": "Cash"})
+    pid = find(data.payload(inp), "Next Up")["id"]
+    saved = data.payload(inp)
+    assert find(saved, "Next Up")["pool"] == "Cash" and saved["sheet"]["read"] is False
+    live = data.payload(inp, week_writes.LiveSheet(pool={pid: "Both"}, title="Week 9"))
+    assert find(live, "Next Up")["pool"] == "Both" and live["sheet"]["read"] is True
+    broken = data.payload(inp, week_writes.LiveSheet(title="Week 9", error="timed out"))
+    assert find(broken, "Next Up")["pool"] == "Cash" and broken["sheet"]["error"] == "timed out"
+
+
+def test_who_is_out_leads_with_his_own_players_and_colours_each_line(tmp_path):
+    lines = ["Lead Back out (78% of snaps)", "Arm may miss", "Next Up: Lead target: 24% of SF's targets"]
+    inp = inputs(
+        tmp_path, pool={"Lead Back": "Cash", "Next Up": "GPP"}, team_news={"SF": lines, "KC": ["x out"]}
+    )
+    out = data.payload(inp)
+    assert out["out"]["mine"] == [find(out, "Lead Back")["id"]]
+    assert [t["team"] for t in out["out"]["teams"]] == ["SF"]  # KC is not on this slate
+    assert [x["tone"] for x in out["out"]["teams"][0]["lines"]] == ["down", "warn", "up"]
+
+
+def test_the_reasons_are_the_teammate_news_the_current_page_shows(tmp_path):
+    pid = find(data.payload(inputs(tmp_path)), "Next Up")["id"]
+    inp = inputs(tmp_path, news={pid: [Fact("rb_out", "Lead back Lead Back out (78% of snaps)", "up")]})
+    assert find(data.payload(inp), "Next Up")["why"] == [
+        {"text": "Lead back Lead Back out (78% of snaps)", "tone": "up"}
+    ]
+
+
+def test_a_failed_source_is_first_with_its_error_and_an_empty_week_still_answers(tmp_path):
+    at = (NOW - timedelta(hours=1)).isoformat()
+    manifest = {"edge": {"synced_at": at}, "weather": {"synced_at": at, "error": "timed out"}}
+    out = data.payload(inputs(tmp_path, manifest=manifest))
+    assert [(s["name"], s["state"]) for s in out["sources"]] == [("weather", "failed"), ("edge", "ok")]
+    empty = data.payload(inputs(tmp_path, edge=None))
+    assert empty["players"] == [] and empty["locks"] == "" and empty["out"]["known"] is False
+    assert set(empty["facts"]) == {"build", "lock", "close"}
+
+
+def test_every_nfl_team_has_a_colour():
+    from dfs.sheet_names import __dict__ as names
+
+    abbreviations = next(
+        set(v) for v in names.values() if isinstance(v, dict) and "ARI" in v and len(v) >= 32
+    )
+    assert abbreviations <= set(teams.COLORS) | {"LA", "JAC", "WSH"}
+    assert all(re.fullmatch(r"#[0-9a-f]{6}", c) for c in teams.COLORS.values())
+
+
+@pytest.fixture
+def server(tmp_path):
+    s = week_server.make_server(
+        season=2026, week=9, token=TOKEN, data_dir=tmp_path / "data", log_path=tmp_path / "serve.log"
+    )
+    threading.Thread(target=lambda: s.serve_forever(poll_interval=0.02), daemon=True).start()
+    yield s
+    s.shutdown()
+    s.server_close()
+
+
+def ask(server, path, host=None):
+    conn = http.client.HTTPConnection("127.0.0.1", server.ctx.port, timeout=5)
+    conn.request("GET", path, headers={"Host": host or f"127.0.0.1:{server.ctx.port}"})
+    r = conn.getresponse()
+    return r.status, dict(r.getheaders()), r.read().decode()
+
+
+@pytest.mark.parametrize("path", ["/next", "/api/week"])
+def test_both_routes_need_the_token_and_a_local_host(server, path):
+    assert ask(server, path)[0] == 403
+    assert ask(server, f"{path}?t=wrong")[0] == 403
+    assert ask(server, f"{path}?t={TOKEN}", host="evil.example")[0] == 403
+    assert ask(server, f"{path}?t={TOKEN}")[0] == 200
+
+
+def test_the_page_loads_nothing_from_outside_and_runs_one_script_by_nonce(server):
+    _, headers, body = ask(server, f"/next?t={TOKEN}")
+    policy = headers["Content-Security-Policy"]
+    nonce = re.search(r"script-src 'nonce-([^']+)'", policy).group(1)
+    assert body.count("<script") == 1 and f'<script nonce="{nonce}">' in body
+    assert policy.startswith("default-src 'none'") and "font-src data:" in policy and "http" not in policy
+    assert not re.search(r"(?:src|href)=\"https?:|url\(\s*['\"]?https?:|@import", body)
+    assert body.count("url(data:font/woff2;base64,") == len(page.FONTS)
+    assert headers["Cache-Control"] == "no-store"
+
+
+def test_a_token_is_escaped_into_the_page():
+    html = page.render(week=9, token='a"><script>', nonce="n", read_only=True)
+    assert 'content="a&quot;&gt;&lt;script&gt;"' in html and 'name="dfs-readonly" content="1"' in html
+
+
+def test_the_current_page_links_to_the_new_one(server):
+    body = ask(server, f"/?t={TOKEN}")[2]
+    assert body.count(f'<a href="/next?t={TOKEN}">Try the new page</a>') == 1
+    assert "/next?" not in body[body.index('<header class="wk-top"') : body.index("</header>")]
