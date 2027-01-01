@@ -1144,6 +1144,17 @@ def test_the_old_typed_column_vlookups_are_named_with_their_fix():
     assert "Pts" in issue.detail and "OppPosRank" in issue.detail and "template first" in issue.detail
 
 
+def test_a_matchup_rank_that_reads_the_wrong_team_is_named_with_its_fix():
+    rng, row = _row2("formula")
+    header = _ALL_GOOD_TABS[PLAYER_POOL_RAW_TAB]
+    lookup = next(lu for lu in sll.PLAYER_POOL_RAW_LOOKUPS if lu.header == "OppPosRank")
+    for form in lookup.wrong_at(2):
+        row[header.index("OppPosRank")] = form
+        client = FakeDoctorClient(dict(_ALL_GOOD_TABS), formulas={(PLAYER_POOL_RAW_TAB, rng): [row]})
+        (issue,) = doctor._check_literal_lookups(client, set(_ALL_GOOD_TABS), dict(_ALL_GOOD_TABS))
+        assert "wrong team's row" in issue.detail and "dfs setup header-lookups" in issue.detail
+
+
 def test_soscomb_is_read_from_its_own_first_formula_row():
     tabs = {**_ALL_GOOD_TABS, sll.SOS_COMB: ["", "", *sll.SOS_TABS]}
     healthy = FakeDoctorClient(tabs)

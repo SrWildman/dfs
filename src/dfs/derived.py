@@ -1089,13 +1089,18 @@ def _attach_weather(merged: pd.DataFrame, weather: pd.DataFrame | None) -> pd.Da
 def _attach_opp_pos_rank(
     merged: pd.DataFrame, sos_by_position: dict[str, pd.DataFrame] | None
 ) -> pd.DataFrame:
-    """This player's OPPONENT's strength-of-schedule rank at THIS
-    player's own position -- the same value `PlayerPoolRaw`'s own
-    `OppPosRank` computes (via a `SoSComb` VLOOKUP, keyed by `Opp.`, not
-    `Team` -- see `sheet_pool_raw_sos.py`'s docstring for the bug that
-    inverted that one for months), computed here natively from each
-    position's own already-synced `sos_<position>` frame instead
-    (`Team.1`/`Rank` columns -- see `sources/tffb_sos.py`).
+    """How easy this player's matchup is at his position (1 = easiest): the
+    rank TFFB lists on his OWN team's row of `sos_<position>` (`Team.1` /
+    `Rank`, see `sources/tffb_sos.py`).
+
+    TFFB's row for a team is that team's SCHEDULE: `Rank` and `FPA`
+    describe the defense it faces that week (the row's `Opp`), not its own
+    defense. So the key is `Team`. From 2026-09-16 to 2026-12-31 this was
+    keyed on `Opp`, which read the schedule of the other team. The check:
+    over Weeks 14-17 a row's `FPA` tracks the points its `Opp` allows
+    (QB .52-.74, WR .37-.61) and not the points the team itself allows.
+    `PlayerPoolRaw`'s `OppPosRank` reads the same row
+    (`sheet_literal_lookups`).
 
     `sos_by_position` is a dict of ONLY the positions that synced
     successfully this run (`sources/edge.py` builds it the same
@@ -1112,7 +1117,7 @@ def _attach_opp_pos_rank(
         lookup = rank_by_team.get(row["Position"])
         if lookup is None:
             return pd.NA
-        return lookup.get(row["Opp"], pd.NA)
+        return lookup.get(row["Team"], pd.NA)
 
     merged["OppPosRank"] = merged.apply(_rank_for_row, axis=1)
     return merged
