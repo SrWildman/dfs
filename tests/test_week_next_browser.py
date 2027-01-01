@@ -49,11 +49,18 @@ def test_slash_finds_a_player_and_enter_opens_him_in_the_panel(next_page):
     assert pg.evaluate("document.activeElement.id") == "q"  # and back to where he was
 
 
+def press(pg, selector):
+    """A click where the button is, as a mouse does it: Playwright's own click scrolls its target into view
+    first, and in Firefox that moves the page by itself."""
+    box = pg.locator(selector).bounding_box()
+    pg.mouse.click(box["x"] + 12, box["y"] + box["height"] / 2)
+
+
 def test_everything_opens_in_the_same_panel_and_the_page_never_scrolls(next_page):
     pg, _ = next_page
-    pg.click("#out")
+    press(pg, "#out")
     assert pg.locator("#panel h2").inner_text() == "Who is out"
-    pg.click("#health")
+    press(pg, "#health")
     assert pg.locator("#panel h2").inner_text() == "Is the data fresh?"
     assert pg.locator("#body > *").count() == 1 and pg.evaluate("scrollY") == 0
     pg.click("#health")  # the same button closes it
