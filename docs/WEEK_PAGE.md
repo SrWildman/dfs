@@ -294,7 +294,8 @@ file `dfs week page` writes, except where it names `week_next`.
   of its last good read and what to do (`data.plain_error`). *"Soft" or "Tough matchup"* needs the defense's part of the
   matchup score and `OppPosRank` (12 or under, 21 or over) to agree, else it is a "Good" or "Poor scoring spot". On Close,
   a cash line in "What won" is from his contests over $1.
-- **What Lock says first**: a sync older than the newest inactives (90 minutes before a kickoff), then anyone doubtful or out,
+- **What Lock says first**: a sync older than the newest inactives of his players still to play (90 minutes before their kickoff) or,
+  within six hours of their next kickoff, one more than six hours old; then anyone doubtful or out,
   then anyone questionable or who missed practice with no status. Who fits is worked out per kind of spot, and per
   lineup where one shared answer would cost a point or more (`bySpot`).
 - `teams.COLORS` is used only where a thing is a team. Tests: `tests/test_week_next.py`, `test_week_next_board.py`, and in

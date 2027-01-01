@@ -482,6 +482,12 @@ def test_after_inactives_an_older_sync_is_the_first_thing_to_do(lock_page):
     todo.locator('.dv >> button:text-is("Sync")').first.click()
     assert "sync" in pg.locator("#panel").inner_text().lower()
     pg.keyboard.press("Escape")
+    # the late games' inactives are not out yet, but this morning's sync is still old
+    pg.evaluate(
+        "{ const l = window.dfsNext.week.lock; for (const g of Object.values(l.games)) g.at = l.now + 9e6; }"
+    )
+    look_again(pg)
+    assert "injuries and projections here are from then" in todo.locator(".dv").first.inner_text()
     pg.evaluate(when % "1000")  # one since then: nothing to say
     look_again(pg)
     assert said not in pg.locator("#lock").inner_text()

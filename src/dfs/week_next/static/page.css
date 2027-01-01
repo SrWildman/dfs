@@ -177,6 +177,7 @@ text-decoration-color:#5a6270;text-underline-offset:4px;transition:color .2s}.te
 .mini[aria-pressed=true]{background:var(--chip);color:var(--ink)}
 .who-row{display:block;width:calc(100% + 16px);margin:0 -8px 2px;padding:7px 8px;text-align:left;line-height:19px}
 .who-row>span{display:block}.who-row b{font-size:16px;font-weight:600;font-family:var(--head)}
+#build .empty{margin:0 -16px}
 .empty{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:22px 24px;font-size:15px}
 .stale{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;margin-bottom:16px;color:var(--mb)}
 .stale[hidden]{display:none}

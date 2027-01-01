@@ -490,7 +490,7 @@ class Board {
         const q = named(z.qb);
         return { q: z.qb, m: 'with ' + z.m.join(' and '), br: (() => {
           const o = ALL.filter((x) => x.t === q.o && FX.includes(x.p) && !x.q && x.c >= 8).sort((u, v) => v.c - u.c)[0];
-          return o ? 'Bring back ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') + ', their top projection' : '';
+          return o ? 'Opponent: ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') : '';
         })(), g: q.t + ' v ' + q.o, s: money(z.s), v: has(z.top) ? z.top.toFixed(2) + '%' : '\u2013', e: sg(z.lev), z: X(1).toFixed(1), l: Math.min(X(z.lift), X(1)).toFixed(1), w: Math.max(0.6, Math.abs(X(z.lift) - X(1))).toFixed(1), tw: tint(q.t, 0.3), c: hue(q), al: 'Open ' + z.qb, go: openAt('', q), big: z.lift >= 1.2 ? 21 : 16.5, ...(() => {
           const of = (o) => [o.qb, ...o.m].map(named).filter(Boolean), id = (o) => [o.qb, ...o.m].join(), P = of(z), on = P.every((x) => inP(x, 'G'));
           if (P.some(started)) return { ab: 'Started', ag: () => toast(`${sn(q)}'s game has started, so this stack is locked.`), af: 'var(--dim)', abg: 'transparent', abs: 'none' };
