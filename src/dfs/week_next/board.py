@@ -550,6 +550,10 @@ def _day(at: datetime | None) -> str:
     return f"{at.astimezone(ET):%a}" if at else ""
 
 
+def _at(at: datetime | None) -> str:
+    return f"{at.astimezone(ET):%a %-I:%M %p} ET".replace("AM", "am").replace("PM", "pm") if at else ""
+
+
 def missed(inp: WeekInputs) -> set[str]:
     """Everyone whose newest practice report this week says he did not practice."""
     trends = practice_reports.by_edge_id(inp.practice, inp.edge or [])
@@ -560,7 +564,9 @@ def practice(inp: WeekInputs) -> dict[str, str]:
     """EdgeRaw Id -> his practice reports this week in words, for everyone a report named."""
     trends = practice_reports.by_edge_id(inp.practice, inp.edge or [])
     return {
-        pid: text for pid, t in trends.items() if (text := reasons.practice_text(t.steps, _day(t.last_seen)))
+        pid: text
+        for pid, t in trends.items()
+        if (text := reasons.practice_text(t.steps, _day(t.last_seen), _at(t.last_seen)))
     }
 
 
@@ -623,6 +629,7 @@ def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -
             changes=f.changes,
             depth=f.depth,
             practice=practice(inp),
+            missed=missed(inp),
         ),
         "news": reasons.teams(inp.team_news or {}, edge),
         "columns": [[g, [[c[0], c[1], c[2]] for c in cols]] for g, cols in NUMBERS.items()],

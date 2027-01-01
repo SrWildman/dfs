@@ -67,7 +67,7 @@ def practice_note(inp: WeekInputs) -> str:
     """What the practice days mean, and the practice days no sync ran on. "" when no report was seen."""
     if inp.practice is None:
         return ""
-    text = "A practice day is the day a sync first saw the report."
+    text = "The day is when a sync first read that report. Teams post one the afternoon they practice."
     if inp.practice.gaps:
         text += f" No sync ran on {' or '.join(inp.practice.gaps)}, so a change then shows a day later."
     return text

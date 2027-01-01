@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from dfs import news_context
@@ -110,23 +110,29 @@ def _favored(spread: float) -> str:
     return "a pick" if spread == 0 else f"favored by {-spread:g}" if spread < 0 else f"underdog by {spread:g}"
 
 
-def practice_text(steps: list[tuple[str, str]], last: str = "") -> str:
-    """The week's practice reports in words, each with the day a sync first SAW it (`practice.Trend.steps`):
-    "did not practice as of Wed, limited in practice by Thu". `last` is the day of the
-    newest report: one that has not changed since says so. "" when no sync saw one."""
+def practice_text(steps: list[tuple[str, str]], last_day: str = "", last: str = "") -> str:
+    """The week's practice reports in words, each with the day a sync first READ it (`practice.Trend.steps`):
+    "did not practice in the report read Wed, limited in the one read Thu". A report read again a day later is
+    still one report, so an older one says when the page `last` looked, never that he missed again."""
     said = [(PRACTICE.get(word[:3], "") or "did not practice", day) for day, word in steps]
-    return ", ".join(f"{word} {'by' if i else 'as of'} {day}" for i, (word, day) in enumerate(said)) + (
-        f", the same on {last}" if said and last and last != said[-1][1] else ""
+    text = ", ".join(
+        f"{word} in the {'one' if i else 'report'} read {day}" for i, (word, day) in enumerate(said)
     )
+    return f"{text}. Last checked {last}" if text and last and last_day != said[-1][1] else text
 
 
-def _status(row: Mapping, report: Mapping, seen: str) -> list[list[str]]:
+def _status(
+    row: Mapping, report: Mapping, seen: str, missed: bool = False, read: bool = False
+) -> list[list[str]]:
     word = STATUS.get(str(row.get("Avail") or ""))
     injury = str(report.get("report_primary_injury") or "").lower()
     practice = seen or PRACTICE.get(str(report.get("practice_status") or "")[:3], "")
     if not word:
         on = "On the injury report" + (f" ({injury})" if injury else "")
-        return [["n", f"{on} with no game status: {seen}", ""]] if seen else []
+        kind = "q" if missed else "n"
+        return [[kind, f"{on} with no game status: {seen}", ""]] if seen else []
+    if not practice and read and row["Avail"] in ("Q", "D"):
+        practice = "no practice report read yet"
     text = word + (f" ({injury})" if injury else "") + (f", {practice}" if practice else "")
     return [["q" if row["Avail"] == "Q" else "d", text, ""]]
 
@@ -201,6 +207,7 @@ def players(
     changes: list[dict],
     depth: Mapping[Key, int],
     practice: Mapping[str, str] | None = None,
+    missed: Collection[str] = (),
 ) -> dict[str, dict[str, Any]]:
     """EdgeRaw Id -> `w` (his reasons, each `[tone, sentence, short label or ""]`, most telling first), `h`
     (his projection sync by sync), `s` (the sources) and `k` (kickoff)."""
@@ -222,7 +229,9 @@ def players(
         if not pid:
             continue
         team = str(row.get("Team") or "")
-        said = _status(row, reports.get(key, {}), (practice or {}).get(pid, ""))
+        said = _status(
+            row, reports.get(key, {}), (practice or {}).get(pid, ""), pid in missed, bool(practice)
+        )
         snaps = num(row.get("Snap% L5"))
         low = row.get("Position") != "DST" and points >= 8 and snaps is not None and snaps * 100 < SNAPS_LOW
         if low and depth.get((*key, str(row["Position"]))) == 1:

@@ -279,12 +279,13 @@ file `dfs week page` writes, except where it names `week_next`.
   swap has started it is too late to make: the card goes back to what he entered, a hurt player is on the list again, and
   the plan asks him to choose his new entries file (if he made it) or pick someone else.
 - **There, but not in front** (Sam, 2027-01-01; `extras.js`). *Practice*: `reasons.practice_text` puts the week's trend
-  (`practice.py`, our own syncs) in the same sentence as his status, each step with the day a sync first saw it; also in
-  Who is out and Everyone with a status. *Team usage* (`usage.py`, pure; panel `team`): each player's share of the team's
+  (`practice.py`, our own syncs) in the same sentence as his status, each step with the day a sync first read it and, when
+  that is not today's report, when the page last looked; also in Who is out (where a pooled player who missed practice is
+  listed with no game status) and Everyone with a status. *Team usage* (`usage.py`, pure; panel `team`): each player's share of the team's
   targets and carries over its last three or five games or the season, from a game, a player's Weeks tab or More's Usage
-  tab, which has every team on one line. *The suggested starting pool* (panel `start`): `week_board.starting_pool`, the old
+  tab, which has targets over carries for every team, grey for anyone out. *The suggested starting pool* (panel `start`): `week_board.starting_pool`, the old
   page's list, behind a grey link beside the pool counts; Add all goes through `setPool` like any other press, and Take
-  those back out removes only what it added. Still only at `/old`: comparing players, prop lines by market, adding several
+  those back out removes only what the sheet confirmed it added. Still only at `/old`: comparing players, prop lines by market, adding several
   at once, salary watch and the entry plan.
 - `teams.COLORS` is used only where a thing is a team. Tests: `tests/test_week_next.py`, `test_week_next_board.py`, and in
   both browsers `test_week_next_browser.py`, `_run_browser`, `_lock_browser`, `_season_browser` and

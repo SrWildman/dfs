@@ -74,13 +74,18 @@ def test_no_weekly_file_is_no_team():
 
 def test_the_practice_sentence_gives_each_day_a_sync_saw():
     steps = [("Wed", "DNP"), ("Thu", "Limited"), ("Fri", "Full")]
-    said = "did not practice as of Wed, limited in practice by Thu, practiced in full by Fri"
-    assert reasons.practice_text(steps) == said and reasons.practice_text([], "Fri") == ""
-    assert reasons.practice_text(steps[:1], "Fri") == "did not practice as of Wed, the same on Fri"
-    assert reasons.practice_text(steps[:1], "Wed") == "did not practice as of Wed"
+    said = "did not practice in the report read Wed, limited in practice in the one read Thu, "
+    said += "practiced in full in the one read Fri"
+    assert reasons.practice_text(steps) == said and reasons.practice_text([], "Fri", "Fri 9:00 am ET") == ""
+    once = "did not practice in the report read Wed"
+    assert reasons.practice_text(steps[:1], "Wed", "Wed 9:00 pm ET") == once
+    # the same report read again after midnight is not a second missed practice
+    assert (
+        reasons.practice_text(steps[:1], "Fri", "Fri 12:28 am ET") == once + ". Last checked Fri 12:28 am ET"
+    )
 
 
-def why(avail, seen):
+def why(avail, seen, said="Full Participation", missed=()):
     row = {**EDGE[0], "Avail": avail, "CalPts": "12"}
     found = reasons.players(
         [row],
@@ -89,7 +94,7 @@ def why(avail, seen):
             {
                 "Name": "Ann Back",
                 "Team": "SF",
-                "practice_status": "Full Participation",
+                "practice_status": said,
                 "report_primary_injury": "Ankle",
             }
         ],
@@ -97,7 +102,8 @@ def why(avail, seen):
         matchups=[],
         changes=[],
         depth={},
-        practice={"1": seen} if seen else {},
+        practice={"1": seen} if seen else {"2": "limited in practice in the report read Thu"},
+        missed=missed,
     )
     return found["1"]["w"]
 
@@ -107,8 +113,14 @@ def test_the_trend_replaces_the_last_status_and_someone_with_no_status_is_told_t
         ["q", "Questionable (ankle), limited in practice as of Thu", ""]
     ]
     assert why("Q", "") == [["q", "Questionable (ankle), practiced in full", ""]]
+    assert why("Q", "", said="") == [["q", "Questionable (ankle), no practice report read yet", ""]]
+    assert why("", "did not practice", missed={"1"})[0][0] == "q"  # the amber of Who is out
     assert why("", "practiced in full as of Thu") == [
-        ["n", "On the injury report (ankle) with no game status: practiced in full as of Thu", ""]
+        [
+            "n",
+            "On the injury report (ankle) with no game status: practiced in full as of Thu",
+            "",
+        ]
     ]
     assert why("", "") == []
 

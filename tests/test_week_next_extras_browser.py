@@ -94,7 +94,7 @@ def find(pg, name):
 
 def test_practice_shows_on_the_player_and_in_everyone_with_a_status(extras):
     pg, _, hurt = extras
-    trend = "did not practice as of Wed, limited in practice by Thu"
+    trend = "did not practice in the report read Wed, limited in practice in the one read Thu"
     find(pg, hurt["Name"])
     assert trend in said(pg)
     pg.click("#out")
@@ -195,7 +195,7 @@ def test_someone_in_his_pool_who_missed_practice_is_in_who_is_out(extras):
         p.missed = true; b.board.players.find((x) => x.id === p.id).m = 'C'; return p.name; }""")
     pg.click("#out")
     assert f"{name} Missed practice" in " ".join(said(pg).split())
-    pg.click("#panel button:has-text('Everyone with a status')")
+    pg.click("#panel button:has-text('or a missed practice')")
     assert "Missed practice, no status yet, 1" in said(pg)
 
 
@@ -235,6 +235,45 @@ def test_a_save_that_fails_leaves_the_suggestions_as_they_were(extras):
     assert pg.locator(f"#panel button:text-is('Add all {count}')").count() == 1
     assert pg.locator("#panel .mini[aria-pressed=true]").count() == 0
     assert pg.locator("#panel button:has-text('back out')").count() == 0
+
+
+def test_an_undo_that_fails_can_be_pressed_again(extras):
+    pg, served, _ = extras
+    ids, names = start_ids(pg), {r["Id"]: r["Name"] for r in served.rows}
+    pg.click("#sub button:has-text('suggested')")
+    pg.click(f"#panel button:text-is('Add all {len(ids)}')")
+    saved(pg)
+    busy = lambda r: r.fulfill(status=409, json={"error": "dfs sync is writing the sheet"})  # noqa: E731
+    pg.route("**/api/pool?*", busy)
+    back = pg.locator(f"#panel button:text-is('Take those {len(ids)} back out')")
+    back.click()
+    until(pg, "document.getElementById('toast').textContent.includes('Not saved')")
+    pg.unroute("**/api/pool?*", busy)
+    back.click()
+    saved(pg)
+    assert all(served.pool(names[i]) == "" for i in ids)
+
+
+def test_a_reload_while_add_all_saves_never_claims_his_own_pick(extras):
+    pg, served, _ = extras
+    first = pg.evaluate(f"{OPEN}[0]")
+    name = next(r["Name"] for r in served.rows if r["Id"] == first["id"])
+    his = {"C": "Cash", "G": "GPP", "B": "Both"}[first["m"]]
+    served.sheet.put(EDGE, served.row_of(name), 0, his)
+    count = len(start_ids(pg))
+    pg.click("#sub button:has-text('suggested')")
+    pg.click(f"#panel button:text-is('Add all {count}')")
+    pg.reload()
+    until(pg, "!!document.querySelector('.rw[id^=r-]')")
+    saved(pg)
+    link = pg.locator("#sub button:has-text('suggested')")
+    if link.count():
+        link.click()
+    undo = pg.locator("#panel button:has-text('back out')")
+    if undo.count():
+        undo.click()
+        saved(pg)
+    assert served.pool(name) == his
 
 
 def test_someone_ruled_out_while_the_suggestions_are_open_leaves_them(extras):

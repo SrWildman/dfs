@@ -626,7 +626,7 @@ class Board {
     ],
     saving: !!pool.sending, avgs: !NO && !tight,
     // beside the panel there is no room for it, except on a wide screen
-    sug: (() => { const n = suggested().length, all = addedAll().length; return { has: LW >= 1040 && n + all > 0, t: n ? `${n} suggested for your pool` : `${all} suggested, all added`, go: () => toggle('start') }; })(),
+    sug: (() => { const n = suggested().length, all = addedAll().length; return { has: n + all > 0 && (LW >= 1040 || (!open && !tight)), t: n ? `${n} suggested${LW >= 1040 ? ' for your pool' : ''}` : `${all} suggested, all added`, go: () => toggle('start') }; })(),
     pools: [['Cash pool', 'C', 'my cash pool', 'own'], ['GPP pool', 'G', 'my GPP pool', 'g']].map(([t, k, f, o]) => {
       const l = ALL.filter((x) => inP(x, k));
       return {
@@ -729,21 +729,23 @@ function teamOut(t) {
   return [...said.map((s) => ({ t: s, c: newsTone(s) })), ...also];
 }
 function whoIsOut(openG) {
-  const all = shell.week.players.filter((p) => ALSO[p.status]), worst = (p) => ['OUT', 'IR', 'D', 'Q'].indexOf(p.status);
+  const all = shell.week.players.filter((p) => ALSO[p.status]), worst = (p) => ['OUT', 'IR', 'D', 'Q', ''].indexOf(STATUS[p.status] ? p.status : '');
   const sat = shell.week.players.filter((p) => p.missed && !ALSO[p.status]);
   const mine = [...all, ...sat].filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
+  const gone = (p) => ['OUT', 'IR', 'D'].includes(p.status);
   const row = (p) => {
     const x = BY['p' + p.id], m = markOf({ id: p.id }), w = x && (D.why[x.id] || { w: [] }).w;
-    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: p.status === 'Q' ? 'var(--mb)' : 'var(--dn)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
+    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: gone(p) ? 'var(--dn)' : 'var(--mb)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
   };
   const teams = [...new Set([...Object.keys(D.news), ...all.map((p) => p.team)])].sort().map((t) => ({ t, tw: tint(t, 0.3), go: gid(t) ? openG(gid(t)) : () => {}, l: teamOut(t) })).filter((z) => z.l.length);
   const known = shell.week.out.known;
-  return { mine: mine.map(row), noMine: !mine.length, teams, noTeams: !teams.length, teamT: known ? 'No team on this slate is missing anyone who matters.' : 'Team news needs a sync first.', pnote: shell.week.out.practice, outAll: () => open({ kind: 'hurt' }), outN: `Everyone with a status, ${all.length}` };
+  return { mine: mine.map(row), noMine: !mine.length, teams, noTeams: !teams.length, teamT: known ? 'No team on this slate is missing anyone who matters.' : 'Team news needs a sync first.', pnote: shell.week.out.practice, outAll: () => open({ kind: 'hurt' }), outN: sat.length ? `Everyone with a status or a missed practice, ${all.length + sat.length}` : `Everyone with a status, ${all.length}` };
 }
 
 // -- his pool. A press shows at once, then goes to the sheet; the sheet's answer always wins
-// `all`: who Add all put there, so Take those back out can never touch a choice of his own
-const pool = { want: {}, way: {}, sending: null, no: 0, all: {} };
+// `all`: who Add all put there, once the sheet has said so: Take those back out can never touch a choice of his own.
+// `adding`, `undo`: the same players on their way in and out
+const pool = { want: {}, way: {}, sending: null, no: 0, all: {}, adding: {}, undo: {} };
 const markOf = (x) => { const k = 'p' + x.id; return k in pool.want ? pool.want[k] : ((BY[k] || {}).m || ''); };
 
 // the stacks he added whole, each with who was in his GPP pool before it: kept in this browser, so a reload does not change
@@ -783,7 +785,12 @@ addEventListener('beforeunload', () => { savePresses(); leaving = true; setTimeo
 function drawPool() { if (shell.panel && shell.panel.kind === 'start') drawPanel(); else board.setState({}); }
 
 function setPool(pairs, whole = false) {
-  for (const [x, m] of pairs) { pool.want[key(x)] = m; if (whole) pool.all[key(x)] = m; else delete pool.all[key(x)]; }
+  for (const [x, m] of pairs) {
+    const k = key(x), had = pool.all[k];
+    pool.want[k] = m; delete pool.all[k]; delete pool.adding[k]; delete pool.undo[k];
+    if (whole && m) pool.adding[k] = m;
+    else if (whole && had) pool.undo[k] = had;
+  }
   savePresses();
   sendPool();
   drawPool(); // after: it says Saving
@@ -802,7 +809,9 @@ async function sendPool() {
     for (const [k, m] of sent) {
       const x = BY[k], said = (r.results || {})[x.id] || { status: 'missing', value: '' };
       delete pool.way[k];
-      if (said.status !== 'ok') delete pool.all[k]; // the sheet already had him, or would not take him
+      // not `ok`: the sheet already had him, or would not take him
+      if (said.status === 'ok' && pool.adding[k] === m) pool.all[k] = m;
+      if (pool.want[k] === m || said.status !== 'ok') { delete pool.adding[k]; delete pool.undo[k]; }
       keepPool(x, MARK[said.value] || '');
       if (pool.want[k] === m || said.status !== 'ok') delete pool.want[k];
       if (said.status === 'conflict' && MARK[said.value] !== m) other.push(`${x.n} is ${said.value ? POOLED[MARK[said.value]] : 'out of your pool'} on your sheet, changed there since this page read it. Press again to change it`);
@@ -811,7 +820,10 @@ async function sendPool() {
     if (other.length) toast(other.join('. ') + '.');
   } catch (e) {
     if (leaving) { pool.cut = true; return; }
-    for (const [k] of sent) { delete pool.way[k]; delete pool.all[k]; }
+    for (const [k] of sent) {
+      delete pool.way[k]; delete pool.adding[k];
+      if (pool.undo[k]) { pool.all[k] = pool.undo[k]; delete pool.undo[k]; } // still there, so still his to take back
+    }
     for (const [k, m] of sent) if (pool.want[k] === m) delete pool.want[k];
     toast(e.lost ? 'Not saved: the page lost its server. Run dfs week serve again.' : 'Not saved. ' + e.message.replace(/\.?$/, '.'));
   }
