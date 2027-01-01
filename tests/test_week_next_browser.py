@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 
 import pytest
@@ -384,3 +385,88 @@ def test_a_stack_goes_to_the_gpp_pool_and_its_button_says_what_a_press_does(next
     assert [served.pool(n) for n in served.pair] == ["GPP", "GPP"]
     pg.locator('#build button:text-is("Take out of GPP")').first.click()
     until(pg, "window.dfsNext.week.players.filter((p) => p.pool).length === 0")
+
+
+def read_again(pg):
+    pg.evaluate(
+        "const now = Date.now; Date.now = () => now() + 60000; window.dispatchEvent(new Event('focus'))"
+    )
+
+
+def open_game(pg):
+    """Opens the first game on the Games view, and says which two teams play it."""
+    button = pg.locator("#build button", has_text=re.compile(r"^\s*[A-Z]+ at [A-Z]+")).first
+    teams = re.findall(r"[A-Z]{2,3}", button.inner_text())[:2]
+    button.click()
+    return teams
+
+
+def drop_game(served, teams):
+    left = [r for r in served.rows if r["Team"] not in teams]
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", left)
+
+
+@pytest.mark.parametrize("shut_first", [False, True])
+@valued
+def test_a_game_the_sync_dropped_leaves_the_page_working(next_page, shut_first):
+    pg, served = next_page
+    pg.click('#sub button:text-is("Games")')
+    teams = open_game(pg)
+    if shut_first:
+        pg.keyboard.press("Escape")
+    drop_game(served, teams)
+    read_again(pg)
+    until(pg, f"!window.dfsNext.week.players.some((p) => p.team === '{teams[0]}')")
+    if not shut_first:
+        assert "Not on this slate" in pg.locator("#panel").inner_text()
+    for view in ("Map", "Table", "Games"):
+        pg.click(f'#sub button:text-is("{view}")')
+        assert pg.locator(f'#sub button[aria-pressed=true]:text-is("{view}")').count() == 1
+
+
+@valued
+def test_a_read_that_raced_his_press_is_thrown_away(next_page):
+    pg, _ = next_page
+    pg.evaluate("""() => { const real = window.fetch; window.reads = 0;
+      window.fetch = async (u, o) => { const r = await real(u, o);
+        if (!String(u).includes('/api/week') || window.reads++) return r;
+        await new Promise((ok) => { window.letGo = ok; });
+        return r; }; }""")
+    read_again(pg)
+    until(pg, "!!window.letGo")  # the week was read, and has not reached the page
+    button = c_button(pg)
+    pid = his_id(button)
+    button.click()
+    until(pg, f"!!window.dfsNext.week.players.find((p) => p.id === '{pid}').pool")
+    pg.evaluate("window.letGo()")
+    until(pg, "window.reads > 1")
+    assert button.get_attribute("aria-pressed") == "true"
+
+
+def _roofs(served):
+    """No sync log and no team news yet, a line that has moved since the first odds, and a roof that opens."""
+    _valued(served.rows)
+    for r in served.rows:
+        r["TotMove"] = "-2.5"
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+
+
+@pytest.mark.parametrize("next_page", [_roofs], indirect=True)
+def test_before_the_first_log_a_game_still_says_how_its_line_moved_and_what_is_not_known(next_page):
+    pg, served = next_page
+    pg.evaluate("window.dfsNext.week.out.known = false")
+    pg.evaluate(
+        "for (const g of Object.values(window.dfsNext.week.board.games)) "
+        "{ g.rf = 'retractable roof'; g.wx = null; }"
+    )
+    pg.click('#sub button:text-is("Games")')
+    open_game(pg)
+    said = pg.locator("#panel").inner_text()
+    assert "First odds" in said and "Total" in said
+    assert "The roof can open. No forecast here." in said
+    said = ""
+    for r in served.rows[:12]:
+        pg.fill("#q", r["Name"])
+        pg.keyboard.press("Enter")
+        said += pg.locator("#panel").inner_text()
+    assert "Team news needs a sync first." in said and "No news on" not in said

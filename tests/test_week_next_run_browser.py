@@ -125,6 +125,8 @@ def test_a_reload_while_claude_waits_for_his_ok_still_asks_him(opened):
     pg.reload()
     until(pg, "document.getElementById('ask-open').textContent === 'Claude needs your OK'")
     pg.click("#ask-open")
+    log = pg.locator("#log").inner_text()
+    assert log.startswith("sync") and log.index("sync") < log.index("I can sync")  # his question comes first
     pg.click('.approve button:has-text("Deny")')
     until(pg, "document.getElementById('log').innerText.includes('Answer: deny')")
     until(pg, "document.getElementById('ask-open').textContent === 'Ask Claude'")

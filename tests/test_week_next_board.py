@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from dfs import derived
+from dfs.news_context import Fact
 from dfs.week_next import board, reasons
 
 
@@ -177,6 +178,19 @@ def test_a_stop_that_covers_several_syncs_says_each_player_once():
     assert board._caption(board._netted(rows), {"Ann": 20.3, "Bo": 14}) == "Bo 9.0 to 14.0."
 
 
+def test_the_replay_tells_a_skipped_sync_at_the_next_stop_and_what_came_back_not_at_all(monkeypatch):
+    monkeypatch.setattr(board, "MAX_STEPS", 1)
+    rows = [
+        change(FRI, "Ann", "calpts", "20", "12"),
+        change(SAT, "Ann", "calpts", "12", "20"),
+        change(FRI, "Bo", "calpts", "9", "11"),
+        change(SAT, "Bo", "calpts", "11", "14"),
+        change(FRI, "Ann", "status", "Q", "D"),
+        change(SAT, "Ann", "status", "D", "Q"),
+    ]
+    assert [c[1] for c in board.replay([], rows)["cap"]][1:] == ["Bo 9.0 to 14.0."]
+
+
 def _game(**weather):
     away = edge_row("A", team="SF", OverUnder="45", Spread="3", Implied="21", Home="0")
     home = edge_row("B", team="PHI", OverUnder="45", Spread="-3", Implied="24", TotMove="1.5", SpdMove="-1")
@@ -200,3 +214,19 @@ def test_a_game_gives_each_team_its_own_points_and_its_line_from_the_weeks_first
 def test_weather_that_was_not_read_is_never_a_calm_dry_day():
     g = next(iter(_game(Temp="30", Wind="", Gust="", Precip="").values()))
     assert g["wx"] == [30, None, None, None]
+
+
+def test_a_players_news_calls_his_own_teams_doubtful_man_doubtful_and_no_other():
+    edge = [edge_row("Al Smith", team="KC", Avail="D"), edge_row("Bo Smith", Avail="OUT"), edge_row()]
+    fact = [Fact("mate_out", "Smith out (WR1)", "up", short="Smith out")]
+    got = reasons.players(
+        edge,
+        news={"Ann Back": fact, "Al Smith": fact},
+        report=[],
+        beneficiaries=[],
+        matchups=[],
+        changes=[],
+        depth={},
+    )
+    texts = {r["Name"]: str(got[r["Id"]]["w"]) for r in edge}
+    assert "Smith out (WR1)" in texts["Ann Back"] and "Smith doubtful (WR1)" in texts["Al Smith"]

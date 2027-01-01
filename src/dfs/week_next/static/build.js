@@ -514,7 +514,7 @@ class Board {
           fa: A.sos[p] ? sg(A.sos[p][1]) : '\u2013', fb: B.sos[p] ? sg(B.sos[p][1]) : '\u2013'
         })
       ),
-      mv: mvs.map((m) => ({ w: D.replay.cap[Math.min(m[0], NOW)][0], t: m[1].replace(/-/g, '\u2212') })),
+      mv: mvs.map((m) => ({ w: m[0] ? D.replay.cap[Math.min(m[0], NOW)][0] : 'First odds', t: m[1].replace(/-/g, '\u2212') })),
       noMv: !mvs.length, nw: [g.a, g.h].flatMap((t) => (D.news[t] || []).map((s) => ({ t: t, s, c: newsTone(s) }))),
       hasN: [g.a, g.h].some((t) => D.news[t]),
       st: D.stacks.filter((s) => named(s.qb) && [g.a, g.h].includes(named(s.qb).t)).map(
@@ -524,7 +524,7 @@ class Board {
     };
     const RWN = cards.some((h) => h.rt && h.rt.length);
     const OWNIN = live ? !NO : ALL.some((x) => has(x.own)),
-      gb = HEAT[S.by], dw = panel(), GP = SL.startsWith('g:') ? SL.slice(2) : '', isOut = SL === 'news';
+      gb = HEAT[S.by], dw = panel(), GP = SL.startsWith('g:') && G[SL.slice(2)] ? SL.slice(2) : '', isOut = SL === 'news';
     const TW = {
       Value: 39, Map: 31, Ownership: 75, Workload: 67, Games: 49, Stacks: 46, Table: 38, All: 19, QB: 22, RB: 19, WR: 26, TE: 19, FLEX: 37, DST: 30,
       Why: 33, Numbers: 63, Weeks: 47, Model: 43

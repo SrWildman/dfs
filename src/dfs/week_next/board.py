@@ -355,7 +355,7 @@ def _netted(rows: list[dict]) -> list[dict]:
     for r in sorted(rows, key=lambda r: r["at"]):
         key = (r["player_id"], r.get("team") if not r["player_id"] else "", r["field"])
         out[key] = {**r, "before": out[key]["before"] if key in out else r["before"]}
-    return list(out.values())
+    return [r for r in out.values() if r["before"] != r["after"]]
 
 
 def _caption(rows: list[dict], best: dict[str, float]) -> str:

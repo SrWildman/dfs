@@ -318,6 +318,7 @@ class Turn:
     id: str
     settings: Settings
     chat_id: str | None = None  # Claude Code's session id, known from the first event
+    ask: str = ""  # what he typed: a page that reloads mid-turn shows it above the answer. Never logged
     events: list[dict] = field(default_factory=list)
     done: bool = False
     pending: dict[str, dict] = field(default_factory=dict)  # request id -> the approval asked for
@@ -437,7 +438,7 @@ class ChatManager:
         with self._lock:
             if self.busy:
                 raise Busy("a chat turn is already running; wait for it or press Stop")
-            turn = Turn(id=uuid.uuid4().hex[:12], settings=settings, chat_id=chat_id)
+            turn = Turn(id=uuid.uuid4().hex[:12], settings=settings, chat_id=chat_id, ask=text)
             self.turn = turn
         args = StartArgs(settings, chat_id, self.cwd, chat_env())
         try:

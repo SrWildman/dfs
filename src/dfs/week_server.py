@@ -175,6 +175,8 @@ def status(ctx: Context) -> dict[str, Any]:
         "run": ctx.jobs.summary(job) if job is not None else None,
         "chat_busy": ctx.chat.busy,
         "chat_turn": ctx.chat.turn.id if ctx.chat.busy else None,
+        "chat_id": ctx.chat.turn.chat_id if ctx.chat.busy else None,
+        "chat_ask": ctx.chat.turn.ask if ctx.chat.busy else None,
         "claude": ctx.claude_available(),
         "week": ctx.week,
         "read_only": ctx.read_only,

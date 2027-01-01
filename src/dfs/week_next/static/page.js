@@ -131,7 +131,7 @@ const PANELS = {
     const said = has(p.value) ? 'points ' + (p.value < 0 ? 'below' : 'above') + ' his price' : has(p.points) ? 'This sync has no value for him' : 'No projection, so no value yet';
     return h('div', { cls: 'sheet who' },
       h('div', null, h('h2', null, p.name), h('span', { cls: 'sub' }, where)),
-      h('div', null, has(p.value) ? h('b', { cls: 'big' }, sg(p.value)) : null, h('span', { cls: 'sub' }, said)),
+      h('div', null, has(p.value) ? h('b', { cls: 'big' }, Math.abs(p.value).toFixed(1)) : null, h('span', { cls: 'sub' }, said)),
       h('section', null, h('h3', null, 'Why'), reasons(p)),
       p.pool ? h('p', null, KIND[p.pool] + '.') : null);
   },

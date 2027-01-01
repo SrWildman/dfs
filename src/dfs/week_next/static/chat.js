@@ -129,9 +129,19 @@ function askApproval(ev, live) {
   waitingOnYou();
 }
 
-// a turn still going when the page was reloaded: pick it up, with whatever it is waiting for him to approve
-function noticeChat(now) {
-  if (now.chat_turn && !chat.busy && !chat.live && now.chat_turn !== chat.turn) followChat(now.chat_turn, -1);
+// a turn still going when the page was reloaded: pick it up, with whatever it is waiting for him to
+// approve. What was in the log is another chat, or nothing: this one's own past and his question come first
+async function noticeChat(now) {
+  if (!now.chat_turn || chat.busy || chat.live || now.chat_turn === chat.turn) return;
+  chat.live = true; chatBusy(true);
+  chat.turn = now.chat_turn; chat.id = now.chat_id; chat.tools = {}; chat.bubble = null;
+  let before = [];
+  if (chat.id) try { before = (await get('/api/chat/transcript?id=' + encodeURIComponent(chat.id))).events; } catch (e) { before = []; } // its first turn has none yet
+  ui.log.replaceChildren();
+  before.forEach((ev) => drawEvent(ev, false));
+  chat.bubble = null;
+  line('mine', now.chat_ask);
+  followChat(now.chat_turn, -1);
 }
 function followChat(turn, after) {
   chat.turn = turn; chat.last = after; chat.live = true; chatBusy(true);
