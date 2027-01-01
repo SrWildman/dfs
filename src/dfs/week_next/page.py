@@ -18,8 +18,19 @@ FONTS = (
 )
 
 # one script, in this order: how things are drawn, the page and its panel, what opens in it, then the start
-SCRIPTS = ("render.js", "slate.js", "page.js", "chat.js", "run.js", "build.js", "boot.js")
-TEMPLATES = ("top", "build", "panel")  # static/view/*.html, drawn by render.js
+SCRIPTS = (
+    "render.js",
+    "slate.js",
+    "page.js",
+    "chat.js",
+    "run.js",
+    "build.js",
+    "plan.js",
+    "lock.js",
+    "season.js",
+    "boot.js",
+)
+TEMPLATES = ("top", "build", "panel", "lock", "close", "more")  # static/view/*.html, drawn by render.js
 
 
 @cache
@@ -75,7 +86,7 @@ def render(*, week: int, token: str, nonce: str, read_only: bool) -> str:
  role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd>
 <div id="hits" role="listbox" aria-label="Players" hidden></div></div>
 <button type="button" id="ask-open" class="quiet" aria-controls="panel">Ask Claude</button>
-<a id="old" class="quiet" href="#">Current page</a>
+<a id="old" class="quiet" href="#">Old page</a>
 </header>
 <div id="job" role="status" hidden><b id="job-what"></b><span id="job-more"></span>
 <button type="button" id="job-see" class="chip" aria-controls="panel">See output</button>

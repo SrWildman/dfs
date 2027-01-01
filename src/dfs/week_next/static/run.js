@@ -179,10 +179,39 @@ function runForm(c, at) {
   h('div', { cls: 'will' }, h('span', { cls: 'sub' }, 'Runs'), shown), closed ? h('p', null, S.week && S.week.sheet.closed ? 'This week is closed, so nothing that writes can run on it. Start the new week first.' : 'This page is read only, so nothing that writes can run from it. Use a terminal, or open the page with dfs week serve.') : null, wrong,
   h('div', { cls: 'acts' }, go, h('button', { type: 'button', cls: 'chip', on: { click: () => open({ kind: 'run' }) } }, 'All commands')));
   preview();
-  return [h('div', null, h('h2', null, weekly ? weekly.label : path.replace(/^dfs /, '')), h('p', null, spec.label || spec.help)), form];
+  // what More calls it, in the words he pressed; else the command's own
+  const errand = ERRANDS.flatMap((g) => g[1]).filter((e) => e[2] === path), his = errand.find((e) => Object.keys(e[3] || {}).some((k) => (at.values || {})[k])) || errand.find((e) => !e[3]) || errand[0];
+  return [h('div', null, h('h2', null, his ? his[0] : weekly ? weekly.label : path.replace(/^dfs (.)/, (_, c1) => c1.toUpperCase())), h('p', null, his ? his[1] : spec.label || spec.help)), form];
 }
 
 $('job-see').addEventListener('click', () => toggle('job'));
 $('job-stop').addEventListener('click', stopJob);
 $('job-shut').addEventListener('click', () => { job.state = ''; drawJob(); });
 commands().then(drawJob, () => {});
+
+// -- the files he downloads from DraftKings, chosen or dropped anywhere on the page. The server says what each one is and
+// files it where its command looks; an entries file is recorded at once, anything else opens its command
+const files = h('input', { type: 'file', id: 'files', accept: '.csv,.zip', multiple: true, hidden: true });
+async function takeFiles(list, wanted = '') {
+  const said = [];
+  let next = null;
+  for (const file of list) {
+    try {
+      const r = await call('/api/drop?name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }), run = (r.runs || []).find((q) => q.command === wanted) || (r.runs || [])[0];
+      said.push(...r.summary, ...(r.warnings || []));
+      if (r.kind === 'entries' && run) await startJob(run.command, run.values || {}); else next = run || next;
+    } catch (e) { said.push(`${file.name}: ${e.message}`); }
+  }
+  if (said.length) toast(said.map((z) => z.replace(/\.$/, '')).join('. ') + '.');
+  if (next) open({ kind: 'run', command: next.command, values: next.values });
+}
+// `run` is the command the place he pressed is about, when the file could go to more than one
+let wanted = '';
+const pickFiles = (run = '') => { wanted = run; files.click(); };
+files.addEventListener('change', () => { const list = [...files.files], run = wanted; files.value = wanted = ''; takeFiles(list, run); });
+files.addEventListener('cancel', () => { wanted = ''; });
+const carries = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files'), held1 = (on) => document.body.classList.toggle('dropping', on);
+addEventListener('dragover', (e) => { if (carries(e)) { e.preventDefault(); held1(true); } });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) held1(false); });
+addEventListener('drop', (e) => { held1(false); if (carries(e)) { e.preventDefault(); takeFiles([...e.dataTransfer.files]); } });
+document.body.append(files, h('div', { id: 'drophere', 'aria-hidden': 'true' }, h('b', null, 'Drop your DraftKings file'), h('span', null, 'Entries, contest history or standings')));

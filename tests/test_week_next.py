@@ -122,7 +122,6 @@ def test_a_failed_source_is_first_with_its_error_and_an_empty_week_still_answers
     assert [(s["name"], s["state"]) for s in out["sources"]] == [("weather", "failed"), ("edge", "ok")]
     empty = data.payload(inputs(tmp_path, edge=None))
     assert empty["players"] == [] and empty["locks"] == "" and empty["out"]["known"] is False
-    assert set(empty["facts"]) == {"build", "lock", "close"}
 
 
 def test_every_nfl_team_has_a_colour():
@@ -153,7 +152,7 @@ def ask(server, path, host=None):
     return r.status, dict(r.getheaders()), r.read().decode()
 
 
-@pytest.mark.parametrize("path", ["/next", "/api/week"])
+@pytest.mark.parametrize("path", ["/", "/next", "/api/week"])
 def test_both_routes_need_the_token_and_a_local_host(server, path):
     assert ask(server, path)[0] == 403
     assert ask(server, f"{path}?t=wrong")[0] == 403
@@ -162,7 +161,7 @@ def test_both_routes_need_the_token_and_a_local_host(server, path):
 
 
 def test_the_page_loads_nothing_from_outside_and_runs_one_script_by_nonce(server):
-    _, headers, body = ask(server, f"/next?t={TOKEN}")
+    _, headers, body = ask(server, f"/?t={TOKEN}")
     policy = headers["Content-Security-Policy"]
     nonce = re.search(r"script-src 'nonce-([^']+)'", policy).group(1)
     assert body.count("<script") == 1 and f'<script nonce="{nonce}">' in body
@@ -177,10 +176,11 @@ def test_a_token_is_escaped_into_the_page():
     assert 'content="a&quot;&gt;&lt;script&gt;"' in html and 'name="dfs-readonly" content="1"' in html
 
 
-def test_the_current_page_links_to_the_new_one(server):
-    body = ask(server, f"/?t={TOKEN}")[2]
-    assert body.count(f'<a href="/next?t={TOKEN}">Try the new page</a>') == 1
-    assert "/next?" not in body[body.index('<header class="wk-top"') : body.index("</header>")]
+def test_the_old_page_is_one_link_away_and_links_back(server):
+    assert '<a id="old"' in ask(server, f"/?t={TOKEN}")[2]
+    body = ask(server, f"/old?t={TOKEN}")[2]
+    assert body.count(f'<a href="/?t={TOKEN}">New page</a>') == 1
+    assert "New page" not in body[body.index('<header class="wk-top"') : body.index("</header>")]
 
 
 def test_the_first_runs_ever_logged_have_no_time_and_break_nothing(tmp_path):

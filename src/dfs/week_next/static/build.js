@@ -19,13 +19,19 @@ const line1 = (v, signed) => (!has(v) ? 'no line' : (signed && v > 0 ? '+' : '')
 const steps = (from, to, by) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by);
 const nearest = (xs, ys) => xs.flatMap((dx) => ys.map((dy) => [dx, dy])).sort((a, b) => Math.hypot(a[0], a[1] * 1.6) - Math.hypot(b[0], b[1] * 1.6));
 const AROUND = nearest(steps(-20, 20, 4), steps(-36, 36, 4)), WIDE = nearest(steps(-60, 60, 4), steps(-36, 36, 4)), ASIDE = nearest(steps(0, 240, 4), steps(-36, 36, 4));
+
+// how wide the page's content is: the window less its margins, and less the panel while it is open
+const lane = () => Math.max(760, board.state.iw - 88 - (shell.panel ? 418 : 0));
+
 class Board {
   state = {
     view: 'Value', pos: 'All', f: 'everyone', tier: 0, by: 'ownership', ord: 'best first', field: 'cash', menu: '', sel: '', an: 0, all: {}, sort: 3,
     desc: true, rows: 50, ti: 0, go: 'game total', play: false, ro: false, tab: 'Why', wkc: 0, cs: 'the main', quick: false, iw: document.documentElement.clientWidth
   };
   setState(o) {
+    const from = this.state.view;
     this.state = { ...this.state, ...o };
+    if (from !== this.state.view && shell.view === 'build') markPlace();
     if (this.due) return;
     this.due = true;
     queueMicrotask(() => { this.due = false; draw(); });
@@ -44,6 +50,12 @@ class Board {
     open({ kind: 'player', id: to.slice(1) }, null, true);
     requestAnimationFrame(() => { const row = $('r-' + to); if (row) row.scrollIntoView({ block: 'nearest' }); });
     return true;
+  }
+  // another way to see the slate. Stacks are for GPPs, so they borrow that ownership and give his back
+  see(t) {
+    const S = this.state;
+    if (S.view === t) return;
+    this.setState({ view: t, menu: '', ...(t === 'Stacks' ? { field: 'GPP', pf: S.field, pos: 'All', tier: 0, f: 'everyone' } : S.view === 'Stacks' ? { field: S.pf || S.field } : {}) });
   }
   step(i) {
     clearInterval(this.tm);
@@ -70,7 +82,7 @@ class Board {
     const NO = !D.owned, top = () => {
       if (window.scrollY > 60) window.scrollTo(0, 0);
     };
-  const pad = 44, open = !!shell.panel, DW = 404, LW = Math.max(760, S.iw - 2 * pad - (open ? DW + 14 : 0)), tight = LW < 860;
+    const open = !!shell.panel, LW = lane(), tight = LW < 860;
     const pos = view === 'Workload' && (S.pos === 'QB' || S.pos === 'DST') ? 'All' : S.pos, flex = pos === 'FLEX';
     const mark = markOf, inP = (x, k) => {
       const v = mark(x);
@@ -180,8 +192,8 @@ class Board {
         })
       ),
       pj: (x.c / top * 62).toFixed(0), hasT: hT, hasL: x.l.length > 0,
-      hasK: false,
-      lks: [], nearT: near1.length ? (same ? 'Flex options' : 'Same position') + ' within $500' : 'Closest in price, nobody within $500',
+      hasK: shell.view === 'lock' && !!ofLock(), lks: shell.view === 'lock' && ofLock() ? hisLineups(x) : [],
+      nearT: near1.length ? (same ? 'Flex options' : 'Same position') + ' within $500' : 'Closest in price, nobody within $500',
       none: !near.length, near: near.map((z) => {
         const v = nv(V(z)) * 100;
         return {
@@ -585,10 +597,7 @@ class Board {
     return {
     LW, sp: ' ',
     vi: thumb(VIEWNAMES, view, tight ? 18 : 32), pi: thumb(['All', ...PZ], pos, tight ? 14 : 26), views: sized(tabs(VIEWNAMES, view, (t) => {
-      set({
-        view: t, menu: '',
-        ...(t === 'Stacks' ? { field: 'GPP', pf: isS ? S.pf : S.field, pos: 'All', tier: 0, f: 'everyone' } : isS ? { field: S.pf || S.field } : {})
-      });
+      this.see(t);
       top();
     }), tight ? 18 : 32), posb: sized(tabs(['All', ...PZ], pos, (t) => {
       set({ pos: t, menu: '', view: view === 'Workload' && (t === 'QB' || t === 'DST') ? 'Value' : view });
@@ -721,7 +730,7 @@ function whoIsOut(openG) {
   const mine = all.filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
   const row = (p) => {
     const x = BY['p' + p.id], m = markOf({ id: p.id }), w = x && (D.why[x.id] || { w: [] }).w;
-    return { n: p.name, s: STATUS[p.status], col: p.status === 'Q' ? 'var(--mb)' : 'var(--dn)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: ((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(STATUS[p.status] + ', ', ''), go: () => open({ kind: 'player', id: p.id }) };
+    return { n: p.name, s: STATUS[p.status], col: p.status === 'Q' ? 'var(--mb)' : 'var(--dn)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
   };
   const teams = [...new Set([...Object.keys(D.news), ...all.map((p) => p.team)])].sort().map((t) => ({ t, tw: tint(t, 0.3), go: gid(t) ? openG(gid(t)) : () => {}, l: teamOut(t) })).filter((z) => z.l.length);
   const known = shell.week.out.known;
@@ -821,7 +830,10 @@ function draw() {
   const at = shell.panel;
   board.state.sel = !at ? '' : at.kind === 'player' ? 'p' + at.id : at.kind === 'game' ? 'g:' + at.id : at.kind === 'out' ? 'news' : '';
   const shown = shell.view === 'build', inside = drawable(at);
+  const onLock = shell.view === 'lock' && !!ofLock();
   $('sub').hidden = !shown;
+  if (onLock) fill('lock', lockBox, lockValues());
+  if (shell.view === 'close' || shell.view === 'more') drawSeason();
   if (!shown && !inside) return;
   const v = board.values();
   if (shown) { fill('top', $('sub'), v); fill('build', buildBox, v); }

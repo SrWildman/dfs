@@ -370,7 +370,9 @@ def stale_notes(
         if newest and not played and now - newest > timedelta(hours=launcher.STALE_HOURS):
             age = ago(now, newest).replace(" ago", "")
             notes.append(
-                Stale(f"Data {age} old", "sync", f"Data is {age} old (last sync {when(now, newest)}).")
+                Stale(
+                    f"Data {age} old", "sync", f"Data is {age} old: last synced {kickoff.format_et(newest)}."
+                )
             )
         late = late_swap_at and newest and day == SUN and late_swap_at < newest - timedelta(minutes=5)
         if late:

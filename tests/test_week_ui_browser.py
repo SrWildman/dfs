@@ -148,7 +148,7 @@ class Served:
             ),
         )
         threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.02), daemon=True).start()
-        self.url = f"http://127.0.0.1:{self.server.ctx.port}/?t=tok-{'x' * 20}"
+        self.url = f"http://127.0.0.1:{self.server.ctx.port}/old?t=tok-{'x' * 20}"
 
     def row_of(self, name: str) -> int:
         return next(i for i, r in enumerate(self.rows, start=2) if r["Name"] == name)

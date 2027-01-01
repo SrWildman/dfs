@@ -77,6 +77,7 @@ class LiveSheet:
     rules: dict[str, str] = field(default_factory=dict)  # rules label -> typed text
     rules_found: bool = False  # the Suggested tab has a rules box
     title: str = ""
+    url: str = ""  # the sheet's own address, for a link to it
     error: str = ""  # the sheet could not be read: the page falls back to the last sync's pool
     # the Lineups tab's built lineups (`{"label", "marker", "names"}`), read fresh for the Lock state
     # (blueprint C2; Sam, 2026-11-17); None when no Lineups tab was asked for or it could not be read
@@ -109,6 +110,7 @@ class SheetEdits:
         title: str = "",
         lineups_tab: str | None = None,
         upload_tab: str | None = None,
+        url: str = "",
     ):
         self.client = client
         self.edge_tab = edge_tab
@@ -116,6 +118,7 @@ class SheetEdits:
         self.log_path = log_path
         self.lock = lock or (lambda: run_lock.hold(EDIT_COMMAND, origin_name="button"))
         self.title = title
+        self.url = url
         self.lineups_tab = lineups_tab
         self.upload_tab = upload_tab
         self._mutex = threading.Lock()  # one write at a time inside this server, too
@@ -198,12 +201,13 @@ class SheetEdits:
             value, _, _, _ = self._pool_rows()
             rules, rows, _ = self._rules_rows()
         except Exception as exc:  # noqa: BLE001 - the page falls back to the last sync's pool
-            return LiveSheet(error=f"{type(exc).__name__}: {exc}"[:300], title=self.title)
+            return LiveSheet(error=f"{type(exc).__name__}: {exc}"[:300], title=self.title, url=self.url)
         return LiveSheet(
             pool={pid: v for pid, v in value.items() if v},
             rules=rules,
             rules_found=bool(rows),
             title=self.title,
+            url=self.url,
             lineups=self._lineups(),
             upload=self._upload(),
         )

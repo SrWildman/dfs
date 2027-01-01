@@ -681,7 +681,19 @@ rate); the close report shows one line per slate size, and nothing is fitted on 
 
 ## The Week page as an app: `dfs week serve`
 
-`dfs week serve` opens the Week page on this Mac only, with Claude Code beside it, folded until you press **Ask Claude**. Ask in the chat instead of
+`dfs week serve` opens the Week page on this Mac only. Four words across the top are the week:
+
+- **Build**: the slate seven ways (Value, Map, Ownership, Workload, Games, Stacks, Table), sharing one pool and one set of
+  filters. **C** and **G** beside a name put him in your cash or GPP pool on the sheet, in one press. Press any player or game and
+  his details open on the right; **Who is out** is the news team by team.
+- **Lock**: your lineups from the Lineups tab, what needs you first, and who fits a spot. A swap here is a plan: make it on your
+  sheet, press **Check the sheet**, and the page checks it off.
+- **Close**: the season by week; press one for what happened and why. Color Wars has its own section, out of your real results.
+- **More**: Builds (your rules, and the nine most of the field will play), Contests, Bankroll, Leagues, Sources, Glossary and Run.
+
+**Old page**, at the top right, is the page before this one, with every view it had; the rest of this section describes it.
+
+**Ask Claude** opens Claude Code beside either page. Ask in the chat instead of
 switching to a terminal (the **Ask** buttons put a step's phrase in the box); a call that needs approval appears in the
 chat as Approve / Deny with exactly what will run. The **Run** card has a button for every command, with live output, a
 Stop button and a history; `week new`, `week close`, `lineups clear`, `pool clear` and every `setup ...` need the command

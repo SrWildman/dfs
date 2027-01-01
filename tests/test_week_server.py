@@ -281,7 +281,7 @@ def test_the_server_binds_to_loopback_only_and_refuses_any_other_host():
 
 def test_a_request_without_the_token_is_refused(make):
     c = make()
-    for path in ("/", "/api/status", "/api/commands"):
+    for path in ("/", "/old", "/api/status", "/api/commands"):
         assert c.get(path, token=False)[0] == 403
         assert c.get(path, token="wrong-token")[0] == 403
     assert c.post("/api/chat/stop", token=False)[0] == 403
@@ -319,7 +319,7 @@ def test_unknown_paths_404_after_the_token_check(make):
 
 def test_the_page_is_never_cached_and_runs_its_script_by_nonce(make):
     c = make()
-    status, raw, headers = c.request("GET", "/")
+    status, raw, headers = c.request("GET", "/old")
     page = raw.decode()
     assert status == 200
     assert headers["Cache-Control"] == "no-store" and headers["Referrer-Policy"] == "no-referrer"
@@ -344,7 +344,7 @@ def test_the_log_has_paths_but_no_token_prompt_or_command_arguments(make, tmp_pa
 
 def test_the_live_page_adds_ask_buttons_the_chat_and_the_run_card(make):
     c = make()
-    _, page = c.get("/")
+    _, page = c.get("/old")
     assert 'id="chat"' in page and "Claude Code</b> on your Mac, in <code>dfs/</code>" in page
     assert 'id="live-run"' in page and 'id="live-drop"' in page and 'id="dropzone"' in page
     # Removal F7: the contest check form, the budget box and the job-output viewer are gone; the drop zone
@@ -1253,7 +1253,7 @@ def test_the_served_page_shows_the_sheet_and_writes_a_pool_cell(make, tmp_path):
     sheet, edits = served_sheet(tmp_path)
     sheet.put("EdgeRaw", 2, 0, "GPP")  # in the sheet, not in the last sync
     client = make(edits=edits)
-    status, page = client.get("/")
+    status, page = client.get("/old")
     assert status == 200 and "sheet: Wk9 copy" in page
     seg = page.split('<span class="seg" data-id="id-Qb Alpha"')[1].split("</span>")[0]
     assert 'data-was="GPP"' in seg and "disabled" not in seg  # the live value, writable
@@ -1392,7 +1392,7 @@ def test_a_lock_answer_is_recorded_names_the_swap_and_writes_no_sheet(make, tmp_
     write_csv(tmp_path / "data" / "current" / "edge.csv", star_out(slate_rows()))  # served_sheet rewrote it
     client = make(edits=edits, week=9)
     client.server.ctx.now = lambda: datetime(2026, 11, 8, 16, 0, tzinfo=UTC)  # 11:00 am ET Sunday
-    status, page = client.get("/")
+    status, page = client.get("/old")
     assert status == 200 and 'data-row="id-Wr Star:status"' in page and 'data-state="lock"' in page
     status, body = client.post("/api/lock", {"row": "id-Wr Star:status", "action": "swap", "lineups": ["L1"]})
     assert status == 200, body
@@ -1401,7 +1401,7 @@ def test_a_lock_answer_is_recorded_names_the_swap_and_writes_no_sheet(make, tmp_
     [rec] = decisions_log.read(SEASON, 9, path=tmp_path / "data" / "week" / "decisions.jsonl")
     assert rec["id"] == body["id"] and rec["kind"] == "swap" and rec["state"] == "lock"
     assert rec["chosen"]["name"] == "Wr Value" and rec["default_at_time"]["name"] == "Wr Star"
-    status, page = client.get("/")
+    status, page = client.get("/old")
     assert 'class="answered" data-row="' in page and '">Swap</span>' in page  # the buttons give way
 
 
@@ -1434,3 +1434,11 @@ def test_a_reason_is_a_new_line_and_an_unknown_decision_or_reason_is_refused(mak
     assert client.post("/api/reason", {"id": first, "reason": "vibes"})[0] == 400
     assert client.post("/api/reason", {"id": "2026-07-0099", "reason": "gut"})[0] == 404
     assert make(read_only=True).post("/api/reason", {"id": first, "reason": "gut"})[0] == 403
+
+
+def test_a_label_made_from_a_commands_help_never_stops_mid_sentence():
+    said = "Only copy the Bankroll tab into Season again, in seconds"
+    label = week_jobs.short_label({"name": "money_only_x", "question": said})
+    assert label == "Only copy the Bankroll tab into Season again"
+    one = week_jobs.short_label({"name": "x", "question": "word " * 20})
+    assert len(one) <= 48 and set(one.split()) == {"word"}

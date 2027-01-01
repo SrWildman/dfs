@@ -2,7 +2,7 @@
 
 Pure: `payload` takes the inputs the current page is drawn from (`week_inputs.WeekInputs`,
 `week_writes.LiveSheet`) and returns plain JSON. Every sentence and count comes from the module that already
-owns it (the status facts, the stale notes, the teammate news), so the two pages can never disagree.
+owns it (the stale notes, the teammate news), so the two pages can never disagree.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 from dfs import closed_week, kickoff, slate, week_page, week_playbook, week_shell, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
-from dfs.week_next import board, teams
+from dfs.week_next import board, builds, lineups, teams
 from dfs.week_plays import num
 
 OUT = ("OUT", "IR", "D")  # will not, or likely will not, play
@@ -71,19 +71,6 @@ def who_is_out(inp: WeekInputs, players: list[dict]) -> dict[str, Any]:
         if team in on_slate
     ]
     return {"mine": [p["id"] for p in mine], "teams": by_team, "known": inp.team_news is not None}
-
-
-def facts(inp: WeekInputs, lock, by_id: dict[str, str]) -> dict[str, list[dict]]:  # noqa: ANN001
-    """The three days' status facts, as the current page's status lines hold them."""
-    days = {
-        "build": week_shell.saturday_facts(inp, lock, by_id),
-        "lock": week_shell.sunday_facts(inp, lock),
-        "close": week_shell.tuesday_facts(inp),
-    }
-    return {
-        day: [{"label": f.label, "value": f.value, "note": f.note, "tone": f.tone} for f in items]
-        for day, items in days.items()
-    }
 
 
 def sources(inp: WeekInputs) -> list[dict]:
@@ -179,12 +166,13 @@ def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any
         "synced": kickoff.format_et(synced) if synced else "",
         "locks": kickoff.format_et(first) if first else "",
         "locked": bool(first and first <= inp.now),
-        "facts": facts(inp, lock, by_id),
         "stale": stale(inp),
         "sources": sources(inp),
         "players": players,
         "out": who_is_out(inp, players),
         "board": board.payload(inp, by_id),
+        "lock": lineups.payload(inp, sheet, lock),
+        "builds": builds.payload(inp, sheet),
         "cities": {t: c for t, c in teams.CITIES.items() if t in shown},
         "colors": {t: c for t, c in teams.COLORS.items() if t in shown},
         "more": [

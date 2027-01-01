@@ -2345,7 +2345,9 @@ with his first cash lineup.
 
 **What each contest has paid you**: the ledger's rows (`ledger.py`), his own paid entries over the seasons shown: ROI = net /
 fees, SE by resampling whole season-weeks, this season's net in dollars. The words: within 2 SE of zero "too close to call",
-else "losing" or "winning". Information only: nothing is reordered or hidden.
+else "losing" or "winning". Information only: nothing is reordered or hidden. The page `dfs week serve` opens says it in more
+steps (`season.js`, `contestsTab`): fewer than 5 weeks or 30 entries "too few to say"; within 2 SE of zero "could be luck"; past it
+"winning" or "losing, probably not just luck"; a loss past 3 SE "losing, more than bad luck".
 
 **The stacking line**: over the standings saved for his 2026 GPPs (52 contests, 165,000 lineups, Weeks 2, 4-9 and 11-13), the
 share of lineups in their contest's top 10%: 12.0% of those with the quarterback and two or more of his WR / TE, 9.1% of the
