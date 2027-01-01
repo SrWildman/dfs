@@ -604,6 +604,14 @@ def _check_literal_lookups(
             kind = sll.kind(lookup, lookup.first_row, found)
             if kind == "legacy":
                 legacy.setdefault(tab, []).append(lookup.header)
+            elif kind == "wrong":
+                issues.append(
+                    DoctorIssue(
+                        "literal-lookups",
+                        f"{tab!r} {lookup.header!r} reads the wrong team's row, so its numbers are wrong -- "
+                        "`dfs setup header-lookups` corrects it (template first, then the live week)",
+                    )
+                )
             elif kind != "header":
                 issues.append(
                     DoctorIssue(

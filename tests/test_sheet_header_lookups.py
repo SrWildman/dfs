@@ -109,7 +109,7 @@ def test_a_value_that_changes_writes_the_tab_back_and_stops():
     sheet = Sheet("legacy")
     c = sheet.headers[sll.SOS_COMB].index("RB")
     sheet.drift.add((sll.SOS_COMB, 3, c))
-    with pytest.raises(shl.HeaderLookupError, match="written back to the VLOOKUPs"):
+    with pytest.raises(shl.HeaderLookupError, match="written back to what they held"):
         shl.rewrite(sheet)
     lu = next(lu for lu in sll.SOS_COMB_LOOKUPS if lu.header == "RB")
     assert sheet.cells[sll.SOS_COMB][(3, c)][0] == lu.legacy_at(3)
@@ -137,3 +137,71 @@ def test_a_tab_without_a_lookup_column_is_named_not_guessed():
     sheet.headers[sll.ODDS_FINAL][sheet.headers[sll.ODDS_FINAL].index("Implied")] = "Implied (typed)"
     results = {r.tab: r for r in shl.rewrite(sheet)}
     assert "no 'Implied' column" in results[sll.ODDS_FINAL].skipped
+
+
+class RankSheet(Sheet):
+    """PlayerPoolRaw and SoSComb with real teams: OppPosRank resolves the way the sheet would."""
+
+    COMB = (
+        ["", "", "QB", "RB", "WR", "TE", "DST"],
+        ["", "", "1", "2", "3", "4", "5"],
+        ["Lions", "DET", "9", "30", "7", "8", "6"],
+        ["Saints", "NO", "5", "4", "3", "2", "1"],
+    )
+    PLAYERS = {2: ("RB", "DET", "NO"), 3: ("WR", "NO", "DET"), 4: ("", "", "")}
+
+    def __init__(self, broken=False):
+        super().__init__("formula")
+        self.broken = broken
+        tab = sll.PLAYER_POOL_RAW
+        lu = next(x for x in sll.PLAYER_POOL_RAW_LOOKUPS if x.header == "OppPosRank")
+        self.headers[tab] = ["Name", "Pos.", "Team", "Opp.", *(x.header for x in sll.PLAYER_POOL_RAW_LOOKUPS)]
+        old, self.cells[tab] = self.cells[tab], {}
+        for (r, c), cell in old.items():
+            self.cells[tab][(r, c + 2)] = cell
+        self.c = self.headers[tab].index("OppPosRank")
+        for r, who in self.PLAYERS.items():
+            for i, v in enumerate(who):
+                self.cells[tab][(r, i + 1)] = (v, v)
+            self.cells[tab][(r, self.c)] = (lu.wrong_at(r)[1], self.rank(r, 2))
+        self.lookup = lu
+
+    def rank(self, r, team_index):
+        position, team = self.PLAYERS[r][0], self.PLAYERS[r][team_index]
+        row = next((x for x in self.COMB if x[1] == team and team), None)
+        return row[self.COMB[0].index(position)] if row else "#N/A"
+
+    def read_range(self, tab, a1):
+        if tab == sll.SOS_COMB and a1.startswith("A1:G"):
+            return [list(r) for r in self.COMB]
+        if tab == sll.PLAYER_POOL_RAW and a1.startswith("A1:C"):
+            return [self.headers[tab][:3], *(["P", *who[:2]] for who in self.PLAYERS.values())]
+        return super().read_range(tab, a1)
+
+    def update_ranges(self, tab, updates):
+        super().update_ranges(tab, updates)
+        for a1 in updates:
+            r = int(re.sub(r"\D", "", a1))
+            formula = self.cells[tab][(r, self.c)][0]
+            right = formula == self.lookup.formula_at(r) and not self.broken
+            self.cells[tab][(r, self.c)] = (formula, self.rank(r, 1 if right else 2))
+
+
+def test_the_rank_that_read_the_other_teams_row_is_corrected_and_checked_against_soscomb():
+    sheet = RankSheet()
+    before = [sheet.cells[sll.PLAYER_POOL_RAW][(r, sheet.c)][1] for r in (2, 3, 4)]
+    result = next(r for r in shl.rewrite(sheet) if r.tab == sll.PLAYER_POOL_RAW)
+    after = [sheet.cells[sll.PLAYER_POOL_RAW][(r, sheet.c)] for r in (2, 3, 4)]
+    assert before == ["4", "7", "#N/A"] and [v for _, v in after] == ["30", "3", "#N/A"]
+    assert [f for f, _ in after] == [sheet.lookup.formula_at(r) for r in (2, 3, 4)]
+    assert "corrected and checked: OppPosRank 3" in result.line()
+    sheet.writes.clear()
+    shl.rewrite(sheet)
+    assert sheet.writes == []
+
+
+def test_a_corrected_rank_that_does_not_match_soscomb_is_put_back():
+    sheet = RankSheet(broken=True)
+    with pytest.raises(shl.HeaderLookupError, match="SoSComb has '30'"):
+        shl.rewrite(sheet)
+    assert sheet.cells[sll.PLAYER_POOL_RAW][(2, sheet.c)][0] == sheet.lookup.wrong_at(2)[1]

@@ -11,8 +11,9 @@ nine players ("copies"). The **contest choice** columns put the same lineup into
 same class in the same week that his standings files cover: in how many it would have cashed.
 
 **The swing** (`biggest_swing`): for each player in each of his lineups, the field's most-owned player at the
-same position within `SWING_BAND` dollars of his salary (the "alternative"); the swing is his player's actual
-points minus the alternative's. The largest swing in either direction is the week's biggest decision.
+same position within `SWING_BAND` dollars of his salary who is not already in that lineup (the
+"alternative"); the swing is his player's actual points minus the alternative's. The largest swing in either
+direction is the week's biggest decision.
 Salaries and positions come from the week's players frame; ownership and points from the contest's own table.
 
 Pure functions over parsed `Standings`; the analysis (`analysis.run`) collects the inputs and writes the CSVs.
@@ -201,6 +202,7 @@ def biggest_swing(inputs: list[ContestInput], me: str) -> pd.DataFrame:
         ]
         best = None
         for slots in mine["slots"]:
+            held = {normalize_name(name) for _, name in slots}
             for slot, name in slots:
                 player, _ = roster.resolve(name, slot, known.get(name))
                 key = normalize_name(name)
@@ -211,14 +213,14 @@ def biggest_swing(inputs: list[ContestInput], me: str) -> pd.DataFrame:
                     for k, pos, sal in candidates
                     if pos == player.position
                     and abs(sal - player.salary) <= SWING_BAND
-                    and k != key
+                    and k not in held  # he already played him: not someone he passed on
                     and k in own
                 ]
                 if not band:
                     continue
                 alt = max(band, key=lambda k: (own[k], k))
                 if own[alt] <= own[key]:
-                    continue  # he IS the field's favourite here: there is no more-owned alternative
+                    continue  # nobody he left out was more popular than him
                 swing = float(pts[key]) - float(pts[alt])
                 if best is None or abs(swing) > abs(best["swing"]):
                     best = {

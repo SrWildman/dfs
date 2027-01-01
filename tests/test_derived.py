@@ -1432,22 +1432,22 @@ def test_opp_pos_rank_blank_when_no_sos_data_synced_at_all():
     assert pd.isna(row["OppPosRank"])
 
 
-def test_opp_pos_rank_reads_the_opponents_rank_not_the_players_own_team():
-    # The exact bug PlayerPoolRaw's own hand-typed formula had (see
-    # sheet_pool_raw_sos.py): this must key on Opp, never Team.
+def test_opp_pos_rank_reads_his_own_teams_row_which_lists_the_defense_he_faces():
+    # TFFB's row for DET is DET's schedule: its Rank describes the defense DET faces (NO), not DET's own.
+    # NO's row describes the defense NO faces, so keying on Opp (2026-09-16 to 2026-12-31) read the wrong one.
     proj = _projections([{"Id": "1", "Name": "P", "Position": "RB", "Team": "DET", "Opp": "NO"}])
     sal = _salaries([{"ID": "1"}])
-    sos_rb = _sos([{"Team.1": "DET", "Rank": 30}, {"Team.1": "NO", "Rank": 4}])
+    sos_rb = _sos([{"Team.1": "DET", "Rank": 30, "Opp": "NO"}, {"Team.1": "NO", "Rank": 4, "Opp": "DET"}])
 
     row = build_edge_frame(proj, sal, sos_by_position={"RB": sos_rb}).frame.iloc[0]
-    assert row["OppPosRank"] == 4  # NO's rank (the opponent), not DET's (30, the player's own team)
+    assert row["OppPosRank"] == 30
 
 
 def test_opp_pos_rank_uses_the_row_own_position_sos_frame():
     proj = _projections(
         [
-            {"Id": "1", "Name": "RB player", "Position": "RB", "Opp": "NO"},
-            {"Id": "2", "Name": "WR player", "Position": "WR", "Opp": "NO"},
+            {"Id": "1", "Name": "RB player", "Position": "RB", "Team": "NO"},
+            {"Id": "2", "Name": "WR player", "Position": "WR", "Team": "NO"},
         ]
     )
     sal = _salaries([{"ID": "1"}, {"ID": "2"}])
@@ -1465,8 +1465,8 @@ def test_opp_pos_rank_blank_for_just_the_positions_missing_their_own_sos_sync():
     # games/weather.
     proj = _projections(
         [
-            {"Id": "1", "Name": "RB player", "Position": "RB", "Opp": "NO"},
-            {"Id": "2", "Name": "WR player", "Position": "WR", "Opp": "NO"},
+            {"Id": "1", "Name": "RB player", "Position": "RB", "Team": "NO"},
+            {"Id": "2", "Name": "WR player", "Position": "WR", "Team": "NO"},
         ]
     )
     sal = _salaries([{"ID": "1"}, {"ID": "2"}])
@@ -1477,8 +1477,8 @@ def test_opp_pos_rank_blank_for_just_the_positions_missing_their_own_sos_sync():
     assert pd.isna(frame.loc[frame["Name"] == "WR player", "OppPosRank"].iloc[0])
 
 
-def test_opp_pos_rank_blank_when_opponent_not_found_in_its_sos_frame():
-    proj = _projections([{"Id": "1", "Name": "P", "Position": "RB", "Opp": "ZZ"}])
+def test_opp_pos_rank_blank_when_his_team_is_not_in_its_sos_frame():
+    proj = _projections([{"Id": "1", "Name": "P", "Position": "RB", "Team": "ZZ"}])
     sal = _salaries([{"ID": "1"}])
     sos_rb = _sos([{"Team.1": "NO", "Rank": 4}])
 

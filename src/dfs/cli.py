@@ -2248,10 +2248,11 @@ def setup_header_lookups(
     Own%, Venue from TFFBOptoRaw and O/U, Spread, Team Implied from oddsFinal; OppPosRank from SoSComb;
     oddsFinal's three from oddsraw; SoSComb's five from the SoS tabs) as INDEX/MATCH lookups that find each
     column by its header (`sheet_literal_lookups`), so a column a writer moves is still found by name. A cell
-    is rewritten only while it still holds the old VLOOKUP; a tab with any other formula there is left alone.
-    It re-reads before writing, writes each tab in one request, and reads back: every value must be what it
-    was, or that tab is written back to the VLOOKUPs. Safe to re-run. Template first, then the live week;
-    `dfs doctor` after (check `literal-lookups`)."""
+    is rewritten only while it still holds the old VLOOKUP, or the OppPosRank that read the wrong team's row;
+    a tab with any other formula there is left alone. It re-reads before writing, writes each tab in one
+    request, and reads back: every value must be what it was (a corrected OppPosRank must be SoSComb's number
+    for his team), or that tab is written back to what it held. Safe to re-run. Template first, then the live
+    week; `dfs doctor` after (check `literal-lookups`)."""
     from dfs.sheet_header_lookups import HeaderLookupError, rewrite
 
     cfg = _load_config_or_exit()

@@ -4,8 +4,9 @@ Sam's stand-in `test_me` has two entries: E6 (170.00, place 6) and E9 (140.00, p
 Double Up paying 4 places, so the cash line is the 4th score, 190.50. Worked by hand:
 
 - E6 misses by 20.5 (170 - 190.5), E9 by 50.5; neither lineup is held by anyone else.
-- The biggest swing is E9's DJ Moore (WR $5,800, 60% owned, 13.6 points) against the field's most-owned
-  receiver within $400, Christian Watson ($5,700, 70%, 27.2 points): -13.6 points.
+- The biggest swing is E6's Packers (DST $3,200, 30% owned, 11.9 points) against the field's most-owned
+  defense within $400, the Jets ($2,800, 50%, 6.8 points): +5.1 points. E9's DJ Moore against Christian
+  Watson (70% owned, 27.2) is bigger but is not a choice he made: E9 holds both.
 """
 
 from dataclasses import replace
@@ -94,9 +95,9 @@ def test_the_biggest_swing_is_the_largest_gap_to_the_fields_favourite_in_the_pri
     swings = D.biggest_swing([_input(parsed)], "test_me")
     assert len(swings) == 1
     s = swings.iloc[0]
-    assert (s.player, s.alt) == ("DJ Moore", "Christian Watson")
-    assert (s.player_own, s.alt_own) == pytest.approx((0.6, 0.7))
-    assert (s.player_pts, s.alt_pts, s.swing) == pytest.approx((13.6, 27.2, -13.6))
+    assert (s.player, s.alt) == ("Packers", "Jets")  # never Moore against Watson: that lineup holds both
+    assert (s.player_own, s.alt_own) == pytest.approx((0.3, 0.5))
+    assert (s.player_pts, s.alt_pts, s.swing) == pytest.approx((11.9, 6.8, 5.1))
 
 
 def test_a_player_who_is_the_fields_favourite_has_no_swing_and_no_frame_means_no_swing(parsed):

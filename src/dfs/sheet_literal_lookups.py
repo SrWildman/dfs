@@ -16,7 +16,9 @@ the sheet; those two tabs are hand-built and no writer moves their columns. A mi
 Each `HeaderLookup` holds both forms per row (`legacy_at`, `formula_at`): `dfs setup header-lookups`
 (`sheet_header_lookups`) rewrites a cell only when it still holds the legacy formula, and checks that every
 resolved value is unchanged afterwards. `dfs doctor` (check `literal-lookups`) checks the first formula row
-of each holds the header form, and names the legacy form as "run `dfs setup header-lookups`".
+of each holds the header form, and names the legacy form as "run `dfs setup header-lookups`". A form that
+read the wrong value (`HeaderLookup.wrong`: OppPosRank keyed on `Opp.`) is rewritten too; its number is meant
+to change, so it is checked against SoSComb's own cells instead.
 
 The width of each looked-up range (`$A:$O` on TFFBOptoRaw) comes from the writer's own column list
 (`TFFB_COLUMNS` is `tffb_projections.SHEET_COLUMNS`, `ODDSRAW_HEADER_1` / `_2` are what
@@ -107,6 +109,13 @@ def _oddsraw(value_header: str) -> str:
     return _keyed(ODDSRAW, ODDSRAW_HEADER_1, "$A{r}", '"Team"', value_header, key_row=2, value_row=1)
 
 
+def _opp_pos_rank(team_cell: str) -> str:
+    return (
+        f"=LET(c,MATCH($B{{r}},{SOS_COMB}!$C$1:$G$1,0),IF(ISERROR(c),c,"
+        f"INDEX({SOS_COMB}!$C:$G,MATCH({team_cell},{SOS_COMB}!$B:$B,0),c)))"
+    )
+
+
 @dataclass(frozen=True)
 class HeaderLookup:
     tab: str  # where the formula lives
@@ -115,12 +124,16 @@ class HeaderLookup:
     formula: str  # the header lookup, `{r}` for the row
     reads: tuple[tuple[str, str], ...]  # (tab, header) each lookup in it reads, for the tests
     first_row: int = FORMULA_ROW
+    wrong: tuple[str, ...] = ()  # earlier forms that read the WRONG value, so a rewrite changes the number
 
     def legacy_at(self, row: int) -> str:
         return self.legacy.replace("{r}", str(row))
 
     def formula_at(self, row: int) -> str:
         return self.formula.replace("{r}", str(row))
+
+    def wrong_at(self, row: int) -> tuple[str, ...]:
+        return tuple(w.replace("{r}", str(row)) for w in self.wrong)
 
 
 PLAYER_POOL_RAW_LOOKUPS = (
@@ -179,9 +192,15 @@ PLAYER_POOL_RAW_LOOKUPS = (
         # The legacy form took the column number for the player's position from SoSComb's typed row 2. The
         # position is matched first and its error returned as is: on a blank row (Pos. blank, Opp. #VALUE!)
         # the VLOOKUP read #N/A, and so does this, so an IFNA reading the column still sees #N/A there.
-        "=VLOOKUP($D{r},SoSComb!$B:$G,HLOOKUP($B{r},SoSComb!$C$1:$G$2,2,false),false)",
-        "=LET(c,MATCH($B{r},SoSComb!$C$1:$G$1,0),IF(ISERROR(c),c,INDEX(SoSComb!$C:$G,MATCH($D{r},SoSComb!$B:$B,0),c)))",
+        # Keyed on `Team` ($C): TFFB's row for a team is the defense THAT TEAM faces this week (2026-12-31).
+        # Both earlier forms keyed on `Opp.` ($D), which reads the schedule of the other team.
+        "=VLOOKUP($C{r},SoSComb!$B:$G,HLOOKUP($B{r},SoSComb!$C$1:$G$2,2,false),false)",
+        _opp_pos_rank("$C{r}"),
         tuple((SOS_COMB, position) for position in SOS_TABS),
+        wrong=(
+            "=VLOOKUP($D{r},SoSComb!$B:$G,HLOOKUP($B{r},SoSComb!$C$1:$G$2,2,false),false)",
+            _opp_pos_rank("$D{r}"),
+        ),
     ),
 )
 
@@ -230,7 +249,8 @@ def lookups_for(tab: str) -> tuple[HeaderLookup, ...]:
 
 
 def kind(lookup: HeaderLookup, row: int, found: object) -> str:
-    """What a cell holds: `header` (the new form), `legacy` (the typed VLOOKUP), `blank` or `other`."""
+    """What a cell holds: `header` (the right form), `legacy` (the typed VLOOKUP), `wrong` (an earlier form
+    that read the wrong value), `blank` or `other`."""
     text = str(found if found is not None else "").strip()
     if not text:
         return "blank"
@@ -238,6 +258,8 @@ def kind(lookup: HeaderLookup, row: int, found: object) -> str:
         return "header"
     if text == lookup.legacy_at(row):
         return "legacy"
+    if text in lookup.wrong_at(row):
+        return "wrong"
     return "other"
 
 
