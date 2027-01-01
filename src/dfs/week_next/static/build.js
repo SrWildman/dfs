@@ -702,21 +702,21 @@ const pool = { want: {}, way: {}, sending: null, no: 0 };
 const markOf = (x) => { const k = 'p' + x.id; return k in pool.want ? pool.want[k] : ((BY[k] || {}).m || ''); };
 
 // presses the sheet has not answered yet, kept in this tab for half a minute so a reload in those seconds loses none:
-// [who, what he wants, what the page had, what was on its way to the sheet]
+// [who, what he wants, what the page had, what was on its way to the sheet, what was on its way a reload before that]
 const pressKey = () => `dfs-pool-${shell.week.season}-${shell.week.week}-${shell.week.slate}`;
 function savePresses() {
-  const way = new Map(pool.sending || []), left = Object.entries(pool.want).filter(([k, m]) => BY[k] && (way.has(k) || m !== BY[k].m)).map(([k, m]) => [k, m, BY[k].m, way.has(k) ? way.get(k) : null]);
+  const way = new Map(pool.sending || []), left = Object.entries(pool.want).filter(([k, m]) => BY[k] && (way.has(k) || m !== BY[k].m)).map(([k, m]) => [k, m, BY[k].m, way.has(k) ? way.get(k) : null, k in pool.way ? pool.way[k] : null]);
   try { if (left.length) sessionStorage.setItem(pressKey(), JSON.stringify({ at: Date.now(), left })); else sessionStorage.removeItem(pressKey()); } catch (e) { /* private window: they live as long as the page */ }
 }
 function resumePresses() {
   let kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(pressKey())); sessionStorage.removeItem(pressKey()); } catch (e) { /* unreadable: nothing to send */ }
   if (!kept || Date.now() - kept.at > 3e4) return;
-  for (const [k, m, had, way] of kept.left) {
-    if (!BY[k] || (BY[k].m !== had && BY[k].m !== way)) continue; // the sheet holds something else: he changed it there
+  for (const [k, m, had, way, first] of kept.left) {
+    if (!BY[k] || ![had, way, first].includes(BY[k].m)) continue; // the sheet holds something else: he changed it there
     pool.want[k] = m;
-    // the one on its way lands before this one is read, whatever the page reads now; if it never did, the cell still holds `had`
-    if (way !== null) pool.way[k] = { first: way, had };
+    // the one on its way lands before this one is read, whatever the page reads now
+    if (way !== null) pool.way[k] = way;
   }
   sendPool();
 }
@@ -739,14 +739,12 @@ async function sendPool() {
   pool.sending = sent;
   savePresses();
   try {
-    const r = await post('/api/pool', { each: true, changes: sent.map(([k, m]) => ({ id: BY[k].id, value: TILE[m], was: TILE[k in pool.way ? pool.way[k].first : BY[k].m] })) });
+    const r = await post('/api/pool', { each: true, changes: sent.map(([k, m]) => ({ id: BY[k].id, value: TILE[m], was: TILE[k in pool.way ? pool.way[k] : BY[k].m] })) });
     const other = [];
     for (const [k, m] of sent) {
       const x = BY[k], said = (r.results || {})[x.id] || { status: 'missing', value: '' };
-      const way = pool.way[k];
       delete pool.way[k];
       keepPool(x, MARK[said.value] || '');
-      if (way && said.status === 'conflict' && x.m === way.had) continue; // the earlier press never reached the sheet: once more, over what it holds
       if (pool.want[k] === m || said.status !== 'ok') delete pool.want[k];
       if (said.status === 'conflict' && MARK[said.value] !== m) other.push(`${x.n} is ${said.value ? POOLED[MARK[said.value]] : 'out of your pool'} on your sheet, changed there since this page read it. Press again to change it`);
       if (said.status === 'missing') other.push(`${x.n} is not on your sheet. Sync, then try again`);

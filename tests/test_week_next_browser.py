@@ -9,7 +9,7 @@ import time
 
 import pytest
 from test_week_plays import write_csv
-from test_week_ui_browser import Served, until
+from test_week_ui_browser import EDGE, Served, until
 
 from dfs import week_page
 
@@ -612,6 +612,44 @@ def test_a_second_press_on_one_player_survives_a_reload(next_page, then, ends, w
     pg.goto(url)
     settled(pg, [who], ends)
     assert pg.locator("#toast").inner_text() == ""
+
+
+@valued
+def test_a_press_that_landed_and_was_undone_on_the_sheet_stays_undone(next_page):
+    pg, served = next_page
+    slow_writes(served)
+    who = his_id(c_button(pg))
+    name = pg.evaluate(f"window.dfsNext.week.players.find((p) => p.id === {json.dumps(who)}).name")
+    c_button(pg).click()
+    url = pg.url
+    pg.goto("about:blank")
+    deadline = time.monotonic() + 10
+    while served.pool(name) != "Cash" and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert served.pool(name) == "Cash"  # the press landed after he left, then he cleared it on the sheet
+    served.sheet.put(EDGE, served.row_of(name), 0, "")
+    pg.goto(url)
+    until(
+        pg, "document.getElementById('toast').textContent.includes('changed there since this page read it')"
+    )
+    settled(pg, [who], "")
+    assert served.pool(name) == ""
+
+
+@valued
+def test_two_reloads_in_a_row_end_on_what_he_pressed(next_page):
+    pg, served = next_page
+    slow_writes(served)
+    first = c_button(pg)
+    who = his_id(first)
+    first.click()
+    pg.wait_for_timeout(100)
+    pg.locator(f'[id="r-{"p" + who}"] button[aria-label$="GPP pool"]').click()
+    for _ in range(2):
+        pg.reload()
+        until(pg, "!!document.querySelector('.rw[id^=r-]')")
+        pg.wait_for_timeout(300)
+    settled(pg, [who], "Both")
 
 
 @valued
