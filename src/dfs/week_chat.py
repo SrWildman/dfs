@@ -401,7 +401,7 @@ class ChatManager:
             if not chat_id:
                 return
             lines = self.transcript(chat_id) or []
-            lines.append({"k": "user", "text": user_text})
+            lines.append({"k": "user", "text": user_text, "turn": turn.id})
             lines.extend(_compact([*turn.events, *([{**last, "seq": 0}] if last else [])]))
             self.store_dir.mkdir(parents=True, exist_ok=True)
             (self.store_dir / f"{chat_id}.json").write_text(json.dumps(lines))

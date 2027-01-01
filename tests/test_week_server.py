@@ -393,7 +393,11 @@ def test_a_chat_streams_text_and_remembers_its_session(make):
     # the chat is listed for this week and can be reopened
     assert c.get("/api/chat/list")[1]["chats"][0]["id"] == "sess-1"
     ts = c.get("/api/chat/transcript?id=sess-1")[1]["events"]
-    assert ts[0] == {"k": "user", "text": "hi"} and ts[1] == {"k": "text", "delta": "Hello"}
+    assert (
+        ts[0].pop("turn")
+        and ts[0] == {"k": "user", "text": "hi"}
+        and ts[1] == {"k": "text", "delta": "Hello"}
+    )
 
 
 def test_the_next_turn_of_a_chat_resumes_its_session(make):

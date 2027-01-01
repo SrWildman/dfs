@@ -138,7 +138,8 @@ async function noticeChat(now) {
   let before = [];
   if (chat.id) try { before = (await get('/api/chat/transcript?id=' + encodeURIComponent(chat.id))).events; } catch (e) { before = []; } // its first turn has none yet
   ui.log.replaceChildren();
-  before.forEach((ev) => drawEvent(ev, false));
+  const mine = before.findIndex((ev) => ev.turn === now.chat_turn); // it ended and was saved while this was read
+  (mine < 0 ? before : before.slice(0, mine)).forEach((ev) => drawEvent(ev, false));
   chat.bubble = null;
   line('mine', now.chat_ask);
   followChat(now.chat_turn, -1);

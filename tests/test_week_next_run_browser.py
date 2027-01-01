@@ -131,3 +131,32 @@ def test_a_reload_while_claude_waits_for_his_ok_still_asks_him(opened):
     until(pg, "document.getElementById('log').innerText.includes('Answer: deny')")
     until(pg, "document.getElementById('ask-open').textContent === 'Ask Claude'")
     assert pg.locator("#log").inner_text().count("I can sync") == 1  # picked up once, not twice
+    # the chat's second turn, picked up after a reload: what was said before it is there too, once
+    until(pg, "!document.getElementById('ask').disabled")
+    pg.fill("#ask", "and again")
+    pg.keyboard.press("Enter")
+    until(pg, "!!document.querySelector('.approve .answer button')")
+    pg.reload()
+    until(pg, "document.getElementById('ask-open').textContent === 'Claude needs your OK'")
+    pg.click("#ask-open")
+    log = pg.locator("#log").inner_text()
+    assert log.count("and again") == 1 and log.index("I can sync") < log.index("and again")
+
+
+@pytest.mark.parametrize("opened", ["echo done"], indirect=True)
+def test_a_turn_that_ends_while_its_chat_is_read_is_drawn_once(opened):
+    pg, served = opened
+    served.server.ctx.claude_available = lambda: True
+    now = {"chat_turn": "t2", "chat_id": "c1", "chat_ask": "second"}
+    past = [{"k": "user", "text": "first", "turn": "t1"}, {"k": "text", "delta": "one"}]
+    past += [{"k": "user", "text": "second", "turn": "t2"}, {"k": "text", "delta": "two"}]
+    pg.route("**/api/status*", lambda r: r.fulfill(json={**r.fetch().json(), **now}))
+    pg.route("**/api/chat/transcript*", lambda r: r.fulfill(json={"events": past}))
+    stream = 'data: {"k": "text", "delta": "two", "seq": 1}\n\ndata: {"k": "done", "seq": 2}\n\n'
+    pg.route("**/api/chat/stream*", lambda r: r.fulfill(body=stream, content_type="text/event-stream"))
+    pg.reload()
+    until(pg, "window.dfsNext && window.dfsNext.claude === true")
+    pg.click("#ask-open")
+    until(pg, "(document.getElementById('log') || {textContent: ''}).textContent.includes('two')")
+    log = pg.evaluate("document.getElementById('log').textContent")
+    assert [log.count(w) for w in ("first", "one", "second", "two")] == [1, 1, 1, 1]

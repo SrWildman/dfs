@@ -334,6 +334,7 @@ def _no_line(rows):
     for r in rows:
         r.update({"OverUnder": "", "Spread": "", "Implied": ""})
     rows[0]["CalPts"] = rows[0]["vs Price"] = ""  # searchable, but on no chart
+    rows[1].update({"CalPts": "", "vs Price": "-2.5"})
 
 
 @pytest.mark.parametrize("next_page", [edit_rows(_no_line)], indirect=True)
@@ -348,6 +349,10 @@ def test_a_missing_line_or_projection_is_said_never_guessed(next_page):
     pg.keyboard.press("Enter")
     assert pg.locator("#panel h2").inner_text() == served.rows[0]["Name"]
     assert "No projection" in pg.locator("#panel").inner_text()
+    pg.fill("#q", served.rows[1]["Name"])
+    pg.keyboard.press("Enter")
+    said = pg.locator("#panel").inner_text()
+    assert "2.5\npoints below his price" in said and "\u22122.5" not in said  # never "minus 2.5 below"
 
 
 @valued
