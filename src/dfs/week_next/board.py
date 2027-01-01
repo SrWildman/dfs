@@ -348,6 +348,16 @@ def _steps(changes: list[dict]) -> list[str]:
     return sorted([*kept, every[-1]])
 
 
+def _netted(rows: list[dict]) -> list[dict]:
+    """One row per player and field, from the first `before` to the last `after`: a stop can cover several
+    syncs, and what moved and moved back did not move."""
+    out: dict[tuple, dict] = {}
+    for r in sorted(rows, key=lambda r: r["at"]):
+        key = (r["player_id"], r.get("team") if not r["player_id"] else "", r["field"])
+        out[key] = {**r, "before": out[key]["before"] if key in out else r["before"]}
+    return list(out.values())
+
+
 def _caption(rows: list[dict], best: dict[str, float]) -> str:
     """One sync in a sentence: who was ruled out or is in doubt, whether ownership came, who moved most."""
     words = {"Q": "questionable", "D": "doubtful", "OUT": "out"}
@@ -392,7 +402,7 @@ def replay(edge: list[dict], changes: list[dict]) -> dict[str, Any]:
     for r in changes:  # a sync the replay skips is told at the next stop
         caption_rows[next(a for a in steps if a >= r["at"])].append(r)
     cap = [["Start of the week", "Where the week started, before the first sync in the log."]]
-    cap += [[_label(a), _caption(caption_rows[a], best)] for a in steps]
+    cap += [[_label(a), _caption(_netted(caption_rows[a]), best)] for a in steps]
 
     def chain(pid: str, name: str, now: float | None, scale: int) -> list:
         rows = mine.get((pid, name))
@@ -455,6 +465,12 @@ def _averages(rows: list[dict]) -> list:
 PER_PLAY = ("Pace", "PROE", "Expl%", "OffEPA/Pass", "OffEPA/Rush", "DefEPA/Pass", "DefEPA/Rush", "DefSucc%")
 
 
+def _open(row: dict, now: str, moved: str) -> float | None:
+    """Where a line stood at the week's first odds, from where it is and how far it has moved."""
+    line, by = num(row.get(now)), num(row.get(moved))
+    return None if line is None or by is None else round(line - by, 1)
+
+
 def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]:
     """Every game on the slate, highest total first: the line, where it is played, and each team's side."""
     from dfs import week_plays
@@ -475,6 +491,7 @@ def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]
         ends = f"_{_nflverse(g.away)}_{_nflverse(g.home)}"
         gid = next((i for i in f.games if i.endswith(ends)), "")
         place, sky = f.games.get(gid, {}), f.weather.get(gid)
+        home = next((r for r in edge if r.get("Team") == g.home), {})
         sides = {}
         for team in (g.away, g.home):
             odds, per_play = f.odds.get(team, {}), f.teams.get(team, {})
@@ -495,6 +512,8 @@ def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]
             "a": g.away,
             "h": g.home,
             "ou": g.total,
+            "sp": num(home.get("Spread")),
+            "op": [_open(home, "OverUnder", "TotMove"), _open(home, "Spread", "SpdMove")],
             "ia": _round(g.implied.get(g.away)),
             "ih": _round(g.implied.get(g.home)),
             "ko": g.kickoff or "",
@@ -503,7 +522,7 @@ def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]
             "sf": str(place.get("Surface") or ""),
             "rest": [_whole(place.get("AwayRest")), _whole(place.get("HomeRest"))],
             "div": str(place.get("DivGame")) in ("1", "1.0", "True"),
-            "wx": [_whole(sky.get(c)) or 0 for c in ("Temp", "Wind", "Gust")] + [num(sky.get("Precip")) or 0]
+            "wx": [_whole(sky.get(c)) for c in ("Temp", "Wind", "Gust")] + [num(sky.get("Precip"))]
             if sky and num(sky.get("Temp")) is not None
             else None,
             "t": sides,

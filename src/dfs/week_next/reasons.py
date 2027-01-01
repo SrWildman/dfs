@@ -62,6 +62,15 @@ def _plain_news(text: str, doubtful: Iterable[str]) -> str:
     return text
 
 
+def _doubtful(edge: list[dict]) -> dict[str, set[str]]:
+    """Team -> the last names of its doubtful players. By team: another team can have an out Smith."""
+    out: dict[str, set[str]] = defaultdict(set)
+    for r in edge:
+        if r.get("Avail") == "D":
+            out[str(r.get("Team") or "")].add(last_name(str(r["Name"])))
+    return out
+
+
 def _plain_matchup(text: str) -> str:
     """The first matchup reason as a sentence; what the defense allows leads when it is there."""
     out = []
@@ -194,12 +203,13 @@ def players(
         mine[str(c["player_id"])].append(c)
     last = max((c["at"] for c in changes), default="")
     status = {str(r["Name"]): str(r.get("Avail") or "") for r in edge}
-    doubtful = {last_name(n) for n, s in status.items() if s == "D"}
+    doubtful = _doubtful(edge)
     out = {}
     for row in edge:
         pid, key, points = str(row.get("Id") or ""), _key(row), num(row.get("CalPts")) or 0
         if not pid:
             continue
+        team = str(row.get("Team") or "")
         said = _status(row, reports.get(key, {}))
         snaps = num(row.get("Snap% L5"))
         low = row.get("Position") != "DST" and points >= 8 and snaps is not None and snaps * 100 < SNAPS_LOW
@@ -209,7 +219,7 @@ def players(
                     ["u", f"{row['Team']} lists him first on its depth chart", "First on the depth chart"]
                 )
         said += [
-            [TONE[f.tone], _plain_news(f.text, doubtful), _plain_news(f.short, doubtful)]
+            [TONE[f.tone], _plain_news(f.text, doubtful[team]), _plain_news(f.short, doubtful[team])]
             for f in news.get(pid, [])
         ]
         said += _gains(gains.get(key, []), status)
@@ -256,10 +266,10 @@ def players(
 def teams(lines: Mapping[str, list[str]], edge: list[dict]) -> dict[str, list[str]]:
     """Team -> its news, one line each, in the same words. A lead back's line says everything his plain "out"
     line does, so only the first is kept."""
-    doubtful = {last_name(str(r["Name"])) for r in edge if r.get("Avail") == "D"}
+    doubtful = _doubtful(edge)
     out = {}
     for team, items in lines.items():
-        said = [_plain_news(t, doubtful) for t in items]
+        said = [_plain_news(t, doubtful[team]) for t in items]
         lead = {m[1] for t in said if (m := re.match(r"Lead back (\S+)", t))}
         out[team] = [
             t for t in said if not any(re.match(rf"{re.escape(n)} (out|doubtful) \(", t) for n in lead)

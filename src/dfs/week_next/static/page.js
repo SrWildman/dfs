@@ -187,7 +187,7 @@ const BACK = { out: 'who is out', hurt: 'everyone with a status', chat: 'the cha
 function open(at, from = S.from) {
   if (!S.week) return;
   const was = S.panel, inside = was && from && $('panel').contains(from);
-  if (!inside) { S.back = null; if (from) S.opener = from; } else if (BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
+  if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
   else if (S.back && S.back.kind === at.kind) S.back = null;
   board.state = { ...board.state, quick: !!was, an: board.state.an + 1, menu: '' };
   S.panel = at;
@@ -299,6 +299,7 @@ async function poll(back) {
     const again = S.lost || (back === true && Date.now() - readAt > 20000); // his sheet may have changed while he was away
     S.lost = false; S.claude = now.claude;
     noticeRun(now);
+    noticeChat(now);
     if (!S.week || again || now.page_stamp !== S.week.stamp) await load();
     say('');
   } catch (e) {

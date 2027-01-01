@@ -129,6 +129,10 @@ function askApproval(ev, live) {
   waitingOnYou();
 }
 
+// a turn still going when the page was reloaded: pick it up, with whatever it is waiting for him to approve
+function noticeChat(now) {
+  if (now.chat_turn && !chat.busy && !chat.live && now.chat_turn !== chat.turn) followChat(now.chat_turn, -1);
+}
 function followChat(turn, after) {
   chat.turn = turn; chat.last = after; chat.live = true; chatBusy(true);
   const es = new EventSource(withToken('/api/chat/stream?turn=' + encodeURIComponent(turn) + '&after=' + after));

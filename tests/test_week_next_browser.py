@@ -314,3 +314,73 @@ def test_search_takes_any_order_and_a_city(next_page, typed, found):
     pg, _ = next_page
     pg.fill("#q", typed)
     assert found in pg.locator("#hits").inner_text()
+
+
+def test_the_page_fits_the_window_it_opens_in(browser, tmp_path):
+    served = Served(tmp_path)
+    for width in (1280, 1728):
+        pg = browser.new_context(viewport={"width": width, "height": 900}).new_page()
+        pg.goto(served.url.replace("/?t=", "/next?t=") + "#build")
+        until(pg, "!!document.querySelector('.rw[id^=r-]')")
+        assert pg.evaluate("document.documentElement.scrollWidth") <= width
+        assert pg.evaluate("document.getElementById('build').firstElementChild.offsetWidth") == width - 88
+        pg.context.close()
+    served.close()
+
+
+def _no_line(rows):
+    _valued(rows)
+    for r in rows:
+        r.update({"OverUnder": "", "Spread": "", "Implied": ""})
+    rows[0]["CalPts"] = rows[0]["vs Price"] = ""  # searchable, but on no chart
+
+
+@pytest.mark.parametrize("next_page", [edit_rows(_no_line)], indirect=True)
+def test_a_missing_line_or_projection_is_said_never_guessed(next_page):
+    pg, served = next_page
+    pg.click('#sub button:text-is("Table")')
+    assert "Team pts" in pg.locator("#build").inner_text()
+    pg.click('#sub button:text-is("Games")')
+    board = pg.locator("#build").inner_text()
+    assert "Even" not in board and "0.0 of 5" not in board and "null" not in board
+    pg.fill("#q", served.rows[0]["Name"])
+    pg.keyboard.press("Enter")
+    assert pg.locator("#panel h2").inner_text() == served.rows[0]["Name"]
+    assert "No projection" in pg.locator("#panel").inner_text()
+
+
+@valued
+def test_the_numbers_tab_has_his_numbers_and_back_never_loops(next_page):
+    pg, _ = next_page
+    pg.locator(".rw[id^=r-] button[aria-expanded]").first.click()
+    pg.click('#panel button:text-is("Numbers")')
+    assert pg.locator("#panel").inner_text().count("\n") > 30
+    pg.evaluate("window.dfsNext.panel = null")
+    pg.click("#out")
+    pg.locator("#panel button:has-text('Everyone with a status')").click()
+    pg.click("#back")
+    assert pg.locator("#back").is_hidden()
+
+
+def _stacked(served):
+    edit_rows(_valued)(served)
+    import json
+
+    qb = next(r for r in served.rows if r["Position"] == "QB")
+    mate = next(r for r in served.rows if r["Team"] == qb["Team"] and r["Position"] in ("WR", "TE"))
+    folder = served.tmp_path / "data" / "week" / "inputs"
+    folder.mkdir(parents=True, exist_ok=True)
+    row = {"qb": qb["Name"], "mates": mate["Name"], "salary": 12000, "top1": 0.01, "lift": 1.3, "lev": 0.002}
+    (folder / "2026-wk09-stacks.json").write_text(json.dumps({"rows": [row], "stacks": [row]}))
+    served.pair = (qb["Name"], mate["Name"])
+
+
+@pytest.mark.parametrize("next_page", [_stacked], indirect=True)
+def test_a_stack_goes_to_the_gpp_pool_and_its_button_says_what_a_press_does(next_page):
+    pg, served = next_page
+    pg.click('#sub button:text-is("Stacks")')
+    pg.locator('#build button:text-is("Add to GPP")').first.click()
+    until(pg, "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').length === 2")
+    assert [served.pool(n) for n in served.pair] == ["GPP", "GPP"]
+    pg.locator('#build button:text-is("Take out of GPP")').first.click()
+    until(pg, "window.dfsNext.week.players.filter((p) => p.pool).length === 0")

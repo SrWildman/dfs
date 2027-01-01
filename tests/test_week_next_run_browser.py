@@ -110,3 +110,22 @@ def test_the_chat_waits_for_his_ok_and_keeps_what_he_is_typing(opened):
     until(pg, "document.getElementById('log').innerText.includes('Answer: deny')")
     until(pg, "document.getElementById('ask-open').textContent === 'Ask Claude'")
     assert "You said no" in pg.locator("#log").inner_text()
+
+
+def test_a_reload_while_claude_waits_for_his_ok_still_asks_him(opened):
+    pg, served = opened
+    served.server.ctx.claude_available = lambda: True
+    served.server.ctx.chat.runner = FakeRunner(asks_first)
+    pg.evaluate("window.dispatchEvent(new Event('focus'))")
+    until(pg, "window.dfsNext.claude === true")
+    pg.click("#ask-open")
+    pg.fill("#ask", "sync")
+    pg.keyboard.press("Enter")
+    until(pg, "!!document.querySelector('.approve .answer button')")
+    pg.reload()
+    until(pg, "document.getElementById('ask-open').textContent === 'Claude needs your OK'")
+    pg.click("#ask-open")
+    pg.click('.approve button:has-text("Deny")')
+    until(pg, "document.getElementById('log').innerText.includes('Answer: deny')")
+    until(pg, "document.getElementById('ask-open').textContent === 'Ask Claude'")
+    assert pg.locator("#log").inner_text().count("I can sync") == 1  # picked up once, not twice

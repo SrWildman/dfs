@@ -521,8 +521,10 @@ class JobRunner:
 
     def usual_seconds(self, command: str) -> float | None:
         times = [
-            r["seconds"] for r in self.history(USUAL_FROM) if r.get("command") == command and r.get("rc") == 0
-        ]
+            r["seconds"]
+            for r in self.history(USUAL_FROM)
+            if r.get("command") == command and r.get("rc") == 0 and r.get("seconds") is not None
+        ]  # the first runs ever logged have no time
         return statistics.median(times[:USUAL_RUNS]) if times else None
 
     # -- watching and stopping

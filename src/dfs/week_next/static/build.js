@@ -8,10 +8,17 @@ const newsTone = (t) => (/may miss/.test(t) ? 'var(--mb)' : /Backup|\bout\b|doub
 const named = (n) => ALLG.find((x) => x.n === n);
 const showPanel = (at) => open(at);
 
+// a line's moves from where the week opened: the sync log can start later than the first odds did
+const sinceOpen = (from, moves, now) => {
+  const to = moves.length ? moves[0][1] : now;
+  return has(from) && has(to) && from !== to ? [[0, from, to], ...moves] : moves;
+};
+const line1 = (v, signed) => (!has(v) ? 'no line' : (signed && v > 0 ? '+' : '') + minus(v));
+
 class Board {
   state = {
     view: 'Value', pos: 'All', f: 'everyone', tier: 0, by: 'ownership', ord: 'best first', field: 'cash', menu: '', sel: '', an: 0, all: {}, sort: 3,
-    desc: true, rows: 50, ti: 0, go: 'game total', play: false, ro: false, tab: 'Why', wkc: 0, cs: 'the main', quick: false, iw: 1440
+    desc: true, rows: 50, ti: 0, go: 'game total', play: false, ro: false, tab: 'Why', wkc: 0, cs: 'the main', quick: false, iw: document.documentElement.clientWidth
   };
   setState(o) {
     this.state = { ...this.state, ...o };
@@ -152,7 +159,7 @@ class Board {
         ['Cash own', NO ? 'Not out' : pc(x.own)], ['GPP own', NO ? 'Not out' : pc(x.g)]
       ].map(([t, v]) => ({ t, v })),
       why: W.w.map((z) => ({ c: TN[z[0]][0], t: z[1] })).concat(theirs.map((t) => ({ c: newsTone(t), t }))),
-      noWhy: !W.w.length, noWhyT: theirs.length ? `Nothing on ${him}. On ${his} team:` : `No news on ${him} or ${x.t}.`,
+      noWhy: !W.w.length, noWhyT: theirs.length ? `Nothing on ${him}. On ${his} team:` : shell.week.out.known ? `No news on ${him} or ${x.t}.` : 'Team news needs a sync first.',
       hasH: hh.length > 1,
       hist: hh.map(
         (v, j) => ({
@@ -192,11 +199,11 @@ class Board {
       jump('s' + G[z].a);
     };
     // the board: one line down the page, one solid bar a player, measured from it
-    const gpsOf = (z) => G[z].t[G[z].a].gps || 0,
+    const gpsOf = (z) => G[z].t[G[z].a].gps,
       line = (z) => (has(G[z].ih) && has(G[z].ia) ? G[z].ih - G[z].ia : 0),
       GO = GK.slice().sort(
         (u, v) => (
-          S.go === 'pace score' ? gpsOf(v) - gpsOf(u) : S.go === 'closest spread' ? Math.abs(line(u)) - Math.abs(line(v)) : 0
+          S.go === 'pace score' ? (gpsOf(v) || 0) - (gpsOf(u) || 0) : S.go === 'closest spread' ? Math.abs(line(u)) - Math.abs(line(v)) : 0
         ) || G[v].ou - G[u].ou
       );
     const secs = !isB ? [] : view === 'Games' ? GO.flatMap((z) => {
@@ -253,7 +260,7 @@ class Board {
       if (!list.length) return;
       let y = cy[c];
       let cx = MX + MW + (RW ? RW + 56 : 0);
-      const hd = { bgi: gm ? 'radial-gradient(' + Math.round(CW * 0.72) + 'px ' + (52 + nh) + 'px at 12% 0, ' + tint(id, 0.4) + ', transparent)' : 'none', id: 's' + id, sl: id, gz: null, hasG: gm && c === 0, gt: gm ? gz.a + ' at ' + gz.h : '', gk: gm ? openG(gid(id)) : null, gl: gm ? [['Total', gz.ou], ['Spread', gz.ih === gz.ia ? 'Even' : (gz.ih > gz.ia ? gz.h : gz.a) + ' by ' + Math.abs(gz.ih - gz.ia).toFixed(1)]].map(([t, v]) => ({ t, v })) : [], gp: gm ? (has(gpsOf(gid(id))) ? gpsOf(gid(id)).toFixed(2).replace(/0$/, '') + ' of 5' : '\u2013') : '', gw: gm ? (gpsOf(gid(id)) || 0) * 20 : 0, lw: LW, t, wk: view === 'Workload', sub: sub || list.length, x: x0, y, w: CW, lx: (MX + X0).toFixed(1), lt: view === 'Value' && !(tight && two) ? (flex ? 'What the salary buys at flex' : 'What his salary buys') : '', cols: COL.map(([t, , w]) => {
+      const hd = { bgi: gm ? 'radial-gradient(' + Math.round(CW * 0.72) + 'px ' + (52 + nh) + 'px at 12% 0, ' + tint(id, 0.4) + ', transparent)' : 'none', id: 's' + id, sl: id, gz: null, hasG: gm && c === 0, gt: gm ? gz.a + ' at ' + gz.h : '', gk: gm ? openG(gid(id)) : null, gl: gm ? [['Total', has(gz.ou) ? gz.ou : '\u2013'], ['Spread', !has(gz.ih) || !has(gz.ia) ? '\u2013' : gz.ih === gz.ia ? 'Even' : (gz.ih > gz.ia ? gz.h : gz.a) + ' by ' + Math.abs(gz.ih - gz.ia).toFixed(1)]].map(([t, v]) => ({ t, v })) : [], gp: gm ? (has(gpsOf(gid(id))) ? gpsOf(gid(id)).toFixed(2).replace(/0$/, '') + ' of 5' : '\u2013') : '', gw: gm ? (gpsOf(gid(id)) || 0) * 20 : 0, lw: LW, t, wk: view === 'Workload', sub: sub || list.length, x: x0, y, w: CW, lx: (MX + X0).toFixed(1), lt: view === 'Value' && !(tight && two) ? (flex ? 'What the salary buys at flex' : 'What his salary buys') : '', cols: COL.map(([t, , w]) => {
         const o = { t, x: cx, w };
         cx += w;
         return o;
@@ -409,7 +416,7 @@ class Board {
         return z ? z[0] : null;
       };
       return [c.t, f, (x) => fmt(f(x), c.f)];
-    })] : [['Player', (x) => x.n, (x) => x.n], ['Salary', (x) => x.s, (x) => money(x.s)], ['Points', (x) => x.c, (x) => x.c.toFixed(1)], [flex ? 'Flex value' : 'Value', V, (x) => sg(V(x))], ['Cash own', (x) => x.own, (x) => pc(x.own)], ['GPP own', (x) => x.g, (x) => pc(x.g)], ['Floor', (x) => x.f, (x) => fx(x.f)], ['Ceiling', (x) => x.ce, (x) => fx(x.ce)], ['Boom', (x) => x.i[0], (x) => pcf(x.i[0])], ['Bust', (x) => x.i[1], (x) => pcf(x.i[1])], ['Snaps', (x) => x.i[2], (x) => pcf(x.i[2])], ['Targets', (x) => x.i[3], (x) => fx(x.i[3])], ['Carries', (x) => x.i[4], (x) => fx(x.i[4])], ['Team pts', tot, (x) => tot(x).toFixed(1)]]).slice(0, open ? 9 : 14);
+    })] : [['Player', (x) => x.n, (x) => x.n], ['Salary', (x) => x.s, (x) => money(x.s)], ['Points', (x) => x.c, (x) => x.c.toFixed(1)], [flex ? 'Flex value' : 'Value', V, (x) => sg(V(x))], ['Cash own', (x) => x.own, (x) => pc(x.own)], ['GPP own', (x) => x.g, (x) => pc(x.g)], ['Floor', (x) => x.f, (x) => fx(x.f)], ['Ceiling', (x) => x.ce, (x) => fx(x.ce)], ['Boom', (x) => x.i[0], (x) => pcf(x.i[0])], ['Bust', (x) => x.i[1], (x) => pcf(x.i[1])], ['Snaps', (x) => x.i[2], (x) => pcf(x.i[2])], ['Targets', (x) => x.i[3], (x) => fx(x.i[3])], ['Carries', (x) => x.i[4], (x) => fx(x.i[4])], ['Team pts', tot, (x) => one(tot(x))]]).slice(0, open ? 9 : 14);
     const sc = Math.min(S.sort, COLS.length - 1), tl = !isT ? [] : ALL.filter(keep).sort((a, b) => {
       const f = COLS[sc][1], u = f(a), v = f(b);
       if (!has(u) || !has(v)) return has(v) - has(u);
@@ -459,7 +466,7 @@ class Board {
           return o ? 'Bring back ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') : '';
         })(), g: q.t + ' v ' + q.o, s: money(z.s), v: has(z.top) ? z.top.toFixed(2) + '%' : '\u2013', e: sg(z.lev), z: X(1).toFixed(1), l: Math.min(X(z.lift), X(1)).toFixed(1), w: Math.max(0.6, Math.abs(X(z.lift) - X(1))).toFixed(1), tw: tint(q.t, 0.3), c: hue(q), al: 'Open ' + z.qb, go: openAt('', q), big: z.lift >= 1.2 ? 21 : 16.5, ...(() => {
           const P = [z.qb, ...z.m].map(named).filter(Boolean), on = P.every((x) => inP(x, 'G'));
-          return { ab: on ? 'In your pool' : 'Add to GPP', ag: () => {
+          return { ab: on ? 'Take out of GPP' : 'Add to GPP', ag: () => {
             setPool(P.map((x) => [x, on ? (inP(x, 'C') ? 'C' : '') : inP(x, 'C') ? 'B' : 'G']));
           }, af: on ? 'var(--ink)' : 'var(--dim)', abg: on ? 'var(--chip)' : 'transparent', abs: on ? 'none' : 'inset 0 0 0 1px rgba(255,255,255,.14)' };
         })() };
@@ -484,13 +491,13 @@ class Board {
         p1 = (v) => v.toFixed(1), e3 = (v) => (v >= 0 ? '+' : '\u2212') + Math.abs(v).toFixed(2),
         P = (i, t, f, low, sgn) => pr(t, A.pb[i], B.pb[i], f, low, sgn), mc = (r) => (r && r[0] <= 5 ? 'var(--up)' : 'var(--ink)'),
         mvs = [
-          ...A.to.map((m) => [m[0], 'Total ' + m[1] + ' to ' + m[2]]),
-          ...B.sp.map((m) => [m[0], g.h + ' ' + (m[1] > 0 ? '+' : '') + (m[1] === null ? 'no line' : m[1]) + ' to ' + (m[2] > 0 ? '+' : '') + m[2]])
+          ...sinceOpen(g.op[0], A.to, g.ou).map((m) => [m[0], 'Total ' + line1(m[1]) + ' to ' + line1(m[2])]),
+          ...sinceOpen(g.op[1], B.sp, g.sp).map((m) => [m[0], g.h + ' ' + line1(m[1], true) + ' to ' + line1(m[2], true)])
         ].sort((u, v) => u[0] - v[0]);
       return { n: g.a + ' at ' + g.h, sub: [g.ko.replace(' ET', ''), g.st].filter(Boolean).join(', '), sb2: [g.rf, g.sf, g.div ? 'division game' : ''].filter(Boolean).join(', '), ou: has(g.ou) ? g.ou : '\u2013', sp: !has(g.ia) ? '\u2013' : d === 0 ? 'Pick' : (d > 0 ? g.h : g.a) + ' by ' + Math.abs(d).toFixed(1), a: g.a, h: g.h, glow: glow(g.a, '12%') + ',' + glow(g.h, '88%'),
-      wx: g.wx ? g.wx[0] + '\u00b0, wind ' + g.wx[1] + ' mph, gusts ' + g.wx[2] + (
-        g.wx[3] ? ', rain ' + g.wx[3] : ', dry'
-      ) : /dome|closed|retractable/.test(g.rf) ? 'Under a roof, so weather does not matter.' : 'No forecast yet.',
+      wx: g.wx ? [
+        g.wx[0] + '\u00b0', has(g.wx[1]) && `wind ${g.wx[1]} mph`, has(g.wx[2]) && `gusts ${g.wx[2]}`, has(g.wx[3]) && (g.wx[3] ? `rain ${g.wx[3]}` : 'dry')
+      ].filter(Boolean).join(', ') : /retractable/.test(g.rf) ? 'The roof can open. No forecast here.' : /dome|closed/.test(g.rf) ? 'Under a roof, so weather does not matter.' : 'No forecast yet.',
       cmp: [
         pr('Expected points', g.ia, g.ih, p1), pr('Moneyline', 1, 1, (v) => v), pr('Game pace score, 1 to 5', A.gps, B.gps, (v) => v + ''),
         pr('Days of rest', g.rest[0], g.rest[1], (v) => v + ''), pr('Plays a game, last five', A.wk[0], B.wk[0], p1),
@@ -737,7 +744,7 @@ function draw() {
   if (!D || !shell.week) return;
   const at = shell.panel;
   board.state.sel = !at ? '' : at.kind === 'player' ? 'p' + at.id : at.kind === 'game' ? 'g:' + at.id : at.kind === 'out' ? 'news' : '';
-  const shown = shell.view === 'build', inside = ['player', 'game', 'out'].includes(at && at.kind);
+  const shown = shell.view === 'build', inside = drawable(at);
   $('sub').hidden = !shown;
   if (!shown && !inside) return;
   const v = board.values();
@@ -745,7 +752,11 @@ function draw() {
   if (inside) fill('panel', panelBox, v);
 }
 const buildBox = h('div', { id: 'build' });
-for (const kind of ['player', 'game', 'out']) PANELS[kind] = () => panelBox;
+const plainPlayer = PANELS.player; // anyone the charts do not have: no projection, or gone since the last sync
+const drawable = (at) => !!at && (at.kind === 'out' || (at.kind === 'player' ? !!BY['p' + at.id] : at.kind === 'game' && !!G[at.id]));
+PANELS.out = () => panelBox;
+PANELS.player = (at) => (drawable(at) ? panelBox : plainPlayer(at));
+PANELS.game = (at) => (drawable(at) ? panelBox : h('div', { cls: 'sheet' }, h('h2', null, 'Not on this slate'), h('p', null, 'The last sync no longer has this game. The Games view lists the ones it does.')));
 window.addEventListener('resize', () => board.setState({ iw: document.documentElement.clientWidth }));
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && board.state.menu) { e.stopImmediatePropagation(); board.setState({ menu: '' }); return; }

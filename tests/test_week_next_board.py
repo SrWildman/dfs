@@ -97,18 +97,50 @@ def said(row, **more):
 
 
 def test_low_snaps_are_said_even_when_his_sources_agree():
-    row = edge_row(**{"Snap% L5": "0.2", "TFFB Pts": "12", "SleeperPts": "12.1"})
+    row = edge_row(**{"Snap% L5": "0.2", "ProjPts": "12", "SleeperPts": "12.1"})
     assert said(row) == ["Played 20% of snaps over his last five games"]
 
 
-def test_a_regular_with_split_sources_is_not_called_a_part_timer():
+def test_split_sources_are_said_with_who_is_low_and_who_is_high():
     row = edge_row(**{"Snap% L5": "0.9"})
-    for column, value in zip(
-        ("ProjPts", "SleeperPts", "FPPts", "EspnPts"), ("8", "15", "12", "12"), strict=True
+    for column, value in (
+        ("ProjPts", "8"),
+        ("SleeperPts", "15"),
+        ("FantasyProsPts", "12"),
+        ("EspnPts", "12"),
     ):
         row[column] = value
-    lines = said(row)
-    assert not any("of snaps" in t for t in lines)
+    assert said(row) == ["Sources disagree: TFFB 8.0, Sleeper 15.0"]
+
+
+def test_only_the_last_syncs_moves_are_called_the_last_sync():
+    old = change(FRI, "Ann Back", "calpts", "5", "12")
+    assert said(edge_row(), changes=[old, change(SAT, "Else", "calpts", "3", "4")]) == []
+    assert said(edge_row(), changes=[old]) == ["Projection 5.0 to 12.0 in the last sync"]
+
+
+def test_the_work_he_gains_says_who_is_out_and_how_sure_it_is():
+    gain = {"Name": "Ann Back", "Team": "SF", "OutPlayers": "Bo Lead", "car_gain": "6.2", "xfp_gain": "5"}
+    gain |= {"n": "3", "Method": "with-or-without"}
+    edge = [edge_row(), edge_row("Bo Lead", Avail="D")]
+    empty = {"news": {}, "report": [], "matchups": [], "changes": [], "depth": {}}
+    told = lambda status: reasons.players(edge, beneficiaries=[gain | {"OutStatus": status}], **empty)  # noqa: E731
+    assert told("out")["Ann Back"]["w"] == [
+        ["u", "About 6 more carries a game, from 3 games without Lead", "Lead doubtful"]
+    ]
+    assert told("q")["Ann Back"]["w"][0][:2] == [
+        "q",
+        "If Lead sits: about 6 more carries a game, from 3 games without Lead",
+    ]
+
+
+def test_matchups_and_lines_keep_their_direction():
+    row = edge_row(OverUnder="41.5", TotMove="-3", Spread="-3", SpdMove="-6.5")
+    assert said(row) == ["Game total 44.5 to 41.5 this week", "SF favored by 3, was underdog by 3.5"]
+    match = {"Position": "RB", "Team": "SF", "Reasons": "PHI allow +4.1 pts/g to RB above average"}
+    soft, tough = (said(edge_row(), matchups=[match | {"Group": g}]) for g in ("top", "bottom"))
+    assert soft == ["Soft matchup: PHI allows 4.1 more points a game to RBs than most"]
+    assert tough[0].startswith("Tough matchup")
 
 
 def test_a_doubtful_back_is_never_called_out():
@@ -125,3 +157,46 @@ def test_a_stack_with_no_simulation_yet_is_still_valid_json():
     )
     assert out == [{"qb": "A", "m": ["B", "C"], "s": 0, "top": None, "lift": None, "lev": None}]
     json.dumps(out, allow_nan=False)
+
+
+def test_doubtful_is_a_players_own_not_every_namesakes():
+    edge = [edge_row("Al Smith", team="KC", Avail="D"), edge_row("Bo Smith", Avail="OUT"), edge_row()]
+    lines = reasons.teams({"SF": ["Smith out (WR1, 30% of SF's targets)"], "KC": ["Smith out (RB1)"]}, edge)
+    assert lines == {"SF": ["Smith out (WR1, 30% of SF's targets)"], "KC": ["Smith doubtful (RB1)"]}
+
+
+def test_a_stop_that_covers_several_syncs_says_each_player_once():
+    rows = [
+        change(FRI, "Ann", "calpts", "20.3", "18.6"),
+        change(SAT, "Ann", "calpts", "18.6", "20.2"),
+        change(FRI, "Bo", "calpts", "9", "11"),
+        change(SAT, "Bo", "calpts", "11", "14"),
+    ]
+    netted = [(r["name"], r["before"], r["after"]) for r in board._netted(rows)]
+    assert netted == [("Ann", "20.3", "20.2"), ("Bo", "9", "14")]
+    assert board._caption(board._netted(rows), {"Ann": 20.3, "Bo": 14}) == "Bo 9.0 to 14.0."
+
+
+def _game(**weather):
+    away = edge_row("A", team="SF", OverUnder="45", Spread="3", Implied="21", Home="0")
+    home = edge_row("B", team="PHI", OverUnder="45", Spread="-3", Implied="24", TotMove="1.5", SpdMove="-1")
+    home["Opp"] = "SF"
+    log = [
+        change(FRI, "", "total", "44", "44.5") | {"team": "SF"},
+        change(SAT, "", "total", "44.5", "45") | {"team": "SF"},
+    ]
+    files = board.Files(changes=log, games={"2026_17_SF_PHI": {}}, weather={"2026_17_SF_PHI": weather})
+    return board.games([away, home], files, [])
+
+
+def test_a_game_gives_each_team_its_own_points_and_its_line_from_the_weeks_first_odds():
+    g = next(iter(_game(Temp="30").values()))
+    points = {g["a"]: g["ia"], g["h"]: g["ih"]}
+    assert points == {"SF": 21.0, "PHI": 24.0}
+    assert g["op"] == ([43.5, -2.0] if g["h"] == "PHI" else [None, None])
+    assert g["t"]["SF"]["to"] == [[1, 44.0, 44.5], [2, 44.5, 45.0]]
+
+
+def test_weather_that_was_not_read_is_never_a_calm_dry_day():
+    g = next(iter(_game(Temp="30", Wind="", Gust="", Precip="").values()))
+    assert g["wx"] == [30, None, None, None]

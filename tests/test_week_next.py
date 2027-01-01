@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from test_week_plays import row
 
-from dfs import week_inputs, week_server, week_writes
+from dfs import week_inputs, week_jobs, week_server, week_writes
 from dfs.news_context import Fact
 from dfs.week_next import data, page, teams
 
@@ -181,3 +181,15 @@ def test_the_current_page_links_to_the_new_one(server):
     body = ask(server, f"/?t={TOKEN}")[2]
     assert body.count(f'<a href="/next?t={TOKEN}">Try the new page</a>') == 1
     assert "/next?" not in body[body.index('<header class="wk-top"') : body.index("</header>")]
+
+
+def test_the_first_runs_ever_logged_have_no_time_and_break_nothing(tmp_path):
+    log = tmp_path / "jobs.jsonl"
+    run = {"command": "dfs sync", "rc": 0}
+    log.write_text(
+        "".join(json.dumps(r) + "\n" for r in (run, run | {"seconds": 200}, run | {"seconds": 260}))
+    )
+    runner = week_jobs.JobRunner(history_path=log, cwd=tmp_path)
+    assert runner.usual_seconds("dfs sync") == 230
+    log.write_text(json.dumps(run) + "\n")
+    assert runner.usual_seconds("dfs sync") is None
