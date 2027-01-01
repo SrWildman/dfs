@@ -3,6 +3,7 @@
 --pad:44px;--dock:404px;--ease:cubic-bezier(.22,.8,.2,1);
 --body:Archivo,"Helvetica Neue",sans-serif;--head:'Instrument Sans',Archivo,'Helvetica Neue',sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
+html{overflow-x:clip}
 body{margin:0;min-height:100vh;color:var(--ink);font:14px/1.4 Archivo,'Helvetica Neue',Arial,sans-serif;
 font-variant-numeric:tabular-nums;overflow-x:clip;
 background:radial-gradient(1100px 520px at 18% -160px,#222b3a 0%,rgba(20,25,34,.55) 45%,transparent 75%) no-repeat,var(--bg)}
@@ -193,7 +194,7 @@ background:#323a47;font-size:15px;line-height:21px;box-shadow:inset 0 1px 0 rgba
 .open #top header{gap:14px}
 @media(max-width:1600px){.open #old{display:none}.open #q{width:140px}}
 @media(max-width:1350px){.open #q{width:110px;padding-right:8px}.open #find kbd{display:none}.open #top header{gap:10px}}
-@media(max-width:1180px){body{overflow-x:auto}}
+@media(max-width:1180px){html{overflow-x:visible}body{overflow-x:auto}}
 /* Lock: a player who fits, and one line of a lineup */
 .opt{border-radius:12px;background:rgba(10,13,18,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 0 0 1px rgba(255,255,255,.05);
 transition:transform .2s var(--e),background-color .2s}.opt:hover{background:#2a313d;transform:translateY(-2px)}.opt:active{transform:scale(.98)}
