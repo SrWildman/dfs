@@ -51,6 +51,15 @@ def usage_files(folder, rows):
     )
 
 
+def _before_kickoff(route):
+    """The week's games were played long ago by the test machine's clock: put them a year ahead of it."""
+    got = route.fetch()
+    week = got.json()
+    for game in ((week.get("lock") or {}).get("games") or {}).values():
+        game["at"] = week["lock"]["now"] + 365 * 864e5
+    route.fulfill(response=got, json=week)
+
+
 @pytest.fixture
 def extras(browser, tmp_path):
     served = Served(tmp_path)
@@ -70,6 +79,7 @@ def extras(browser, tmp_path):
             ],
         )
     pg = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    pg.route("**/api/week*", _before_kickoff)
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto(served.url.replace("/old?t=", "/?t=") + "#build")
@@ -302,3 +312,19 @@ def test_a_player_opens_as_he_is_this_week_from_a_list_in_the_panel(extras):
     pg.click("#back")
     pg.click("#back")
     assert "Week 8" in pg.locator("#panel").inner_text()  # and the way back is the week he was looking at
+
+
+def test_a_player_whose_game_has_started_is_never_suggested(extras):
+    pg, *_ = extras
+    link = pg.locator("#sub button:has-text('suggested')")
+    before = int(link.inner_text().split()[0])
+    gone = pg.evaluate(
+        f"""() => {{ const w = window.dfsNext.week, p = w.players.find((z) => z.id === {OPEN}[0].id);
+        w.lock.games[p.team].at = w.lock.now - 1; return p.name; }}"""
+    )
+    pg.click('#sub button:text-is("Table")')
+    left = link.inner_text() if link.count() else "0"
+    assert int(left.split()[0]) < before
+    if link.count():
+        link.click()
+        assert gone not in pg.locator("#panel").inner_text()

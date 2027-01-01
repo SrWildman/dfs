@@ -53,10 +53,10 @@ function drawHealth() {
   else {
     const failed = w.sources.filter((s) => s.state === 'failed'), due = w.stale.find((n) => n.fix && n.fix !== 'season sync'), fresh = w.synced ? 'Synced ' + w.synced : 'Nothing synced yet';
     const wrong = w.sheet.closed ? `${w.sheet.title} is closed` : w.sheet.error ? 'Your sheet could not be read'
-      : failed.length ? (failed.length === 1 ? sourceName(failed[0].name) + ' failed to sync' : failed.length + ' sources failed to sync') : due ? due.short : '';
+      : failed.length ? (failed.length === 1 ? (S.panel ? sourceName(failed[0].name).replace(/ (projections|salaries)$/, '') : sourceName(failed[0].name)) + ' did not load' : failed.length + ' sources did not load') : due ? due.short : '';
     if (wrong) tone = w.sheet.closed ? 'bad' : 'warn';
     // beside the panel there is room for one thing: what is wrong, else how fresh it is
-    text = S.panel ? wrong || fresh : [wrong, fresh, !w.sheet.closed && w.locks && (w.locked ? 'Locked' : 'Locks ' + w.locks)].filter(Boolean).join('. ');
+    text = S.panel ? wrong || fresh : [wrong, !(wrong && innerWidth < 1400) && fresh, !w.sheet.closed && w.locks && (w.locked ? 'Locked' : 'Locks ' + w.locks)].filter(Boolean).join('. ');
   }
   box.className = 'quiet ' + tone;
   box.title = text;
@@ -114,7 +114,7 @@ function bullets(items) {
 function playerRow(p) {
   return h('button', { type: 'button', cls: 'row', 'data-player': p.id, on: { click: () => open({ kind: 'player', id: p.id }) } },
     h('b', null, p.name), h('span', null, `${p.pos} ${p.team}, ${money(p.salary)}`),
-    h('em', null, p.pool ? 'In your pool' : p.points >= 1 ? p.points.toFixed(1) + ' points' : ''), p.practice ? h('small', null, upper(p.practice)) : null);
+    h('em', null, p.pool ? 'In your pool' : p.points >= 1 ? p.points.toFixed(1) + ' points' : ''), p.practice ? h('small', null, upper(p.practice.split('. Last checked')[0])) : null);
 }
 
 // what we know about why: his own facts, else his team's news, else that there is none, or that nobody has looked
@@ -142,7 +142,7 @@ const PANELS = {
   },
   hurt() {
     const all = S.week.players.filter((p) => STATUS[p.status]), sat = S.week.players.filter((p) => p.missed && !STATUS[p.status]);
-    return h('div', { cls: 'sheet' }, h('h2', null, 'Everyone with a status'), [...Object.entries(STATUS).filter(([c]) => c !== 'IR'), ['', 'Missed practice, no status yet'], ['IR', STATUS.IR]].map(([code, word]) => {
+    return h('div', { cls: 'sheet' }, h('h2', null, all.length && sat.length ? 'Status or missed practice' : 'Everyone with a status'), S.week.out.read ? h('p', { cls: 'sub' }, `Injury reports read ${S.week.out.read}.`) : null, [...Object.entries(STATUS).filter(([c]) => c !== 'IR'), ['', 'Missed practice, no status yet'], ['IR', STATUS.IR]].map(([code, word]) => {
       const list = code ? all.filter((p) => p.status === code) : sat;
       return list.length ? h('section', null, h('h3', null, `${word}, ${list.length}`), list.map(playerRow)) : null;
     }), S.week.out.practice ? h('p', { cls: 'note' }, S.week.out.practice) : null);
@@ -160,7 +160,7 @@ const PANELS = {
         : h('p', null, 'Nothing is out of date.')),
       h('section', null, h('h3', null, 'Sources'), h('p', null, `${good} of ${w.sources.length} read in the last sync.`),
         bullets(bad.map((s) => ({ text: sourceName(s.name), tone: old[s.state],
-          small: s.state === 'failed' ? s.error : s.state === 'old' ? 'Last read ' + s.at + '.' : 'Not published yet. The next sync tries again.' })))),
+          small: s.state === 'failed' ? [s.at && `What you see is from ${s.at}.`, s.error].filter(Boolean).join(' ') : s.state === 'old' ? 'Last read ' + s.at + '.' : 'Not published yet. The next sync tries again.' })))),
       w.sheet.closed ? null : h('button', { type: 'button', cls: 'go', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync'));
   },
 };

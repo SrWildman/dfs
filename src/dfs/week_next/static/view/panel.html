@@ -78,7 +78,7 @@
               <span style="min-width: 0; line-height: 16px; white-space: nowrap">
                 <span style="font-family: var(--head); font-size: 15px; font-weight: 600; color: {{z.fg}}">{{z.sn}}</span>
                 {{sp}}
-                <b style="font-size: 13px; color: var(--mb)">{{z.q}}</b>
+                <b style="font-size: 13px; color: {{z.qc}}">{{z.q}}</b>
                 <span style="display: block; font-size: 13px; color: {{z.y.c}}; overflow: hidden; text-overflow: ellipsis">{{z.y.t}}</span>
               </span>
               <span style="position: relative; height: 38px">
@@ -123,7 +123,7 @@
             </div>
             <sc-if value="{{p.hasT}}">
               <div style="display: grid; grid-template-columns: 44px repeat(5, minmax(0, 1fr)); gap: 0 6px; font-size: 13px; line-height: 19px">
-                <span style="color: var(--dim)">Touch</span>
+                <span style="color: var(--dim)">Work</span>
                 <sc-for list="{{p.log}}" as="z">
                   <span style="text-align: center; color: var(--dim)">{{z.t}}</span>
                 </sc-for>
@@ -172,6 +172,7 @@
     </sc-if>
     <sc-if value="{{t2}}">
       <div style="display: flex; flex-direction: column; gap: 18px">
+        <span style="font-size: 13px; color: var(--dim)">Small bars: where he ranks at his position. Full is the best.</span>
         <sc-for list="{{num}}" as="g">
           <section>
             <h3 class="h">{{g.g}}</h3>
@@ -186,7 +187,6 @@
             </sc-for>
           </section>
         </sc-for>
-        <span style="font-size: 13px; color: var(--dim)">Small bars: where he ranks at his position. Full is the best.</span>
       </div>
     </sc-if>
     <sc-if value="{{t3}}">

@@ -69,6 +69,11 @@ const ramp = (t) => {
   const f = cl((t - AT[i]) / (AT[i + 1] - AT[i])), a = rgb(HOT[i]), b = rgb(HOT[i + 1]);
   return 'rgb(' + a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',') + ')';
 };
+// one color for how owned he is, everywhere: blue nobody, white 12%, red half the field. Not known yet is its own slate grey
+const qcol = (q) => (q === 'Q' ? 'var(--mb)' : 'var(--dn)');
+const UNSURE = 'rgb(74,81,93)';
+const ownAt = (o) => (o < 12 ? o / 24 : o < 30 ? 0.5 + (o - 12) / 18 * 0.22 : 0.72 + cl((o - 30) / 20) * 0.28);
+const ownHue = (o) => (has(o) ? ramp(ownAt(o)) : UNSURE);
 const shade = (c) => 'rgb(' + c.match(/\d+/g).map((z, i) => Math.round(z * 0.5 + [22, 26, 33][i] * 0.5)).join(',') + ')';
 const tint = (t, o) => 'rgba(' + mixed(teamRgb(t), 0.8, 51) + ',' + o + ')', tcol = (t) => 'rgb(' + mixed(teamRgb(t), 0.72, 71) + ')';
 const glow = (t, at) => { const v = mixed(teamRgb(t), 0.8, 51); return `radial-gradient(300px 210px at ${at} -30px, rgba(${v},.42), rgba(${v},0))`; };
@@ -80,7 +85,7 @@ const ONLY = {
   'players not in my pool': (x, m) => !m,
   'chalk not in my cash pool': (x, m) => x.own >= 30 && !'CB'.includes(m || 'x'),
   'who moved in the last sync': (x) => { const t = D.replay.t[x.id]; return NOW > 0 && !!t && Math.abs((t[0][NOW] || 0) - (t[0][NOW - 1] || 0)) >= 1; },
-  'injury questions': (x) => !!x.q,
+  'injury questions': (x) => !!x.q || !!(byId(x.id) || {}).missed,
   'likely too high': (x) => tag(x, 'Proj \u25bc'),
   'likely too low': (x) => tag(x, 'Proj \u25b2'),
   'the model\u2019s cash plays': (x) => ['CORE', 'PLAY'].includes(detail(x).cl[0]),

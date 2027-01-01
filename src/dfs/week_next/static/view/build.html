@@ -1,4 +1,4 @@
-  <div class="w" style="display: flex; align-items: center; gap: 7px; margin: 14px 0 0; width: {{LW}}px; position: relative; z-index: 55; height: 28px; font-size: 15px; color: var(--dim)">
+  <div class="w" style="display: flex; align-items: center; gap: {{sgap}}; margin: 14px 0 0; width: {{LW}}px; position: relative; z-index: 55; height: 28px; font-size: {{sfs}}; color: var(--dim)">
     <sc-for list="{{sent}}" as="s">
       <span style="position: relative; white-space: nowrap">
         {{s.pre}}{{sp}}
@@ -6,13 +6,14 @@
         <sc-if value="{{s.open}}">
           <span class="pop" style="position: absolute; left: 0; top: 32px; z-index: 50; min-width: 180px; padding: 5px; display: block">
             <sc-for list="{{s.items}}" as="i">
-              <button type="button" class="pick" data-click="{{i.go}}" aria-pressed="{{i.on}}" style="display: block; width: 100%; height: 32px; padding: 0 11px; text-align: left; color: var(--ink)">{{i.t}}</button>
+              <button type="button" class="pick" data-click="{{i.go}}" aria-pressed="{{i.on}}" style="display: block; width: 100%; font-weight: {{i.fw}}; background: {{i.bg}}; height: 32px; padding: 0 11px; text-align: left; color: var(--ink)">{{i.t}}</button>
             </sc-for>
           </span>
         </sc-if>
       </span>
     </sc-for>
     <span style="flex: 1"></span>
+    <sc-if value="{{isN}}"><span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap"><span style="width: 22px; height: 8px; border-radius: 4px; background: rgb(74,81,93)"></span>Ownership not out yet</span></sc-if>
     <sc-if value="{{isG}}">
       <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap">
         {{g0}}
@@ -167,7 +168,7 @@
                   <span style="display: flex; align-items: baseline; gap: 6px">
                     <span class="mk" style="font-family: var(--head); font-stretch: 88%; font-size: {{w.fs}}px; line-height: 20px; font-weight: 600">{{w.t}}</span>
                     <span style="font-size: 13px; color: var(--dim)">{{w.ps}}</span>
-                    <b style="font-size: 13px; font-weight: 650; color: var(--mb)">{{w.q}}</b>
+                    <b style="font-size: 13px; font-weight: 650; color: {{w.qc}}">{{w.q}}</b>
                   </span>
                   <sc-if value="{{w.hy}}">
                     <span style="font-size: 13px; line-height: 15px; color: {{w.y.c}}; overflow: hidden; text-overflow: ellipsis">{{w.y.t}}</span>
@@ -229,7 +230,7 @@
               {{sp}}
               <span style="color: var(--dim)">{{r.ps}}</span>
               {{sp}}
-              <b style="font-size: 13px; color: var(--mb)">{{r.q}}</b>
+              <b style="font-size: 13px; color: {{r.qc}}">{{r.q}}</b>
               <br>
               <span style="font-size: 13px; color: {{r.y.c}}">{{r.y.t}}</span>
             </button>
@@ -245,10 +246,11 @@
     </div>
   </sc-if>
     <sc-if value="{{empty}}">
-      <p style="margin: 0 0 40px; font-size: 17px">
-        Nobody fits those filters.{{sp}}
-        <button type="button" class="hv" data-click="{{clr}}" style="font-weight: 600; text-decoration: underline; text-underline-offset: 4px">Show everyone</button>
-      </p>
+      <div class="card empty">
+        <b>Nobody fits those filters.</b>
+        <span>Widen the salary or the position, or start over.</span>
+        <button type="button" class="chip" data-click="{{clr}}">Show everyone</button>
+      </div>
     </sc-if>
   <sc-if value="{{noStk}}">
     <div class="card empty">

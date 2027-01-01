@@ -17,7 +17,7 @@ a{color:inherit}
 -webkit-mask-image:radial-gradient(1100px 480px at 46% -90px,#000,transparent);
 mask-image:radial-gradient(1100px 480px at 46% -90px,#000,transparent);transition:background-color .9s,opacity .9s}
 .teamed #glow{opacity:.3}
-#top{position:sticky;top:0;z-index:60;padding:9px 0 8px;background:rgba(13,16,21,.8);
+#top{position:sticky;top:0;z-index:60;padding:9px 0 8px;background:rgba(13,16,21,.94);
 -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);
 box-shadow:0 1px 0 rgba(255,255,255,.06),0 18px 30px -24px #000}
 header{position:relative;z-index:2;display:flex;align-items:center;gap:20px;white-space:nowrap}
@@ -142,6 +142,7 @@ text-decoration-color:#5a6270;text-underline-offset:4px;transition:color .2s}.te
 .seg{position:relative;display:flex;padding:3px;border-radius:11px;background:rgba(0,0,0,.34);box-shadow:inset 0 1px 3px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.05)}
 .th1{position:absolute;top:3px;bottom:3px;border-radius:8px;background:linear-gradient(180deg,#465062,#363e4c);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 10px -3px rgba(0,0,0,.7);transition:left .42s cubic-bezier(.3,1.25,.5,1),width .42s cubic-bezier(.22,.8,.2,1)}
 .hv{transition:color .2s}.hv:hover{color:var(--ink)!important}.pick{transition:background-color .2s;border-radius:7px}.pick:hover{background:var(--hov)}.cg{transition:background-color .2s,color .2s,transform .12s}.cg:hover{background:#4a5464!important;color:#fff!important}.cg:active{transform:scale(.88)}
+:is(.rw,.cell,.pick) :focus-visible,:is(.cell,.pick):focus-visible{outline-offset:-2px}
 .w{transition:width var(--t) var(--e),height var(--t) var(--e)}
 .rw{border-radius:8px}.rw.dot:hover{background-color:transparent!important;box-shadow:none!important;z-index:9!important}.rw:hover .nn{color:#fff!important;opacity:1!important}.rw:hover .bar{filter:brightness(1.18) saturate(1.1)}
 .bar{transition:background-color .5s,filter .2s}
@@ -149,6 +150,7 @@ text-decoration-color:#5a6270;text-underline-offset:4px;transition:color .2s}.te
 .m-go0 .mk,.m-go1 .mk,.m-fly0 .bar,.m-fly1 .bar{transition:left var(--t) var(--e),top var(--t) var(--e),width var(--t) var(--e),height var(--t) var(--e),font-size var(--t) var(--e),opacity .25s,background-color .5s,border-radius var(--t),filter .2s}
 .m-fly0 .bx,.m-fly1 .bx{transition:left var(--t) var(--e)}.m-fly0:not(.dot),.m-fly1:not(.dot){transition:transform var(--t) var(--e),width var(--t) var(--e),height var(--t) var(--e),background-color 0s .7s}
 .m-fly0,.m-fly1{--t:.75s}
+.m-fly0.dot .bar,.m-fly1.dot .bar{transition:left var(--t) var(--e),top var(--t) var(--e),width .34s var(--e),height .34s var(--e),background-color .5s,border-radius .34s,filter .2s} /* a bar is a dot before it sets off */
 .m-bye0,.m-bye1{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s linear,visibility 0s .16s}
 @keyframes in0{from{opacity:0}}@keyframes in1{from{opacity:.001}}.m-in0{animation:in0 .34s ease-out var(--d,0ms) backwards}.m-in1{animation:in1 .34s ease-out var(--d,0ms) backwards}
 @keyframes gw0{from{scale:0 1}}@keyframes gw1{from{scale:.001 1}}.m-in0 .bar{animation:gw0 .62s cubic-bezier(.2,.85,.2,1) var(--d,0ms) backwards}.m-in1 .bar{animation:gw1 .62s cubic-bezier(.2,.85,.2,1) var(--d,0ms) backwards}.dot .bar{animation:none!important}
@@ -209,3 +211,4 @@ body.dropping #drophere{opacity:1}
 .sug .pick{padding:5px 8px;text-align:left}.sug .pick>span{display:flex;justify-content:space-between;gap:8px}.sug b{font-family:var(--head);font-size:15px;font-weight:600}.sug b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug em{font-style:normal;color:var(--nm);white-space:nowrap}.sug small{display:block;font-size:13px;line-height:18px;color:var(--dim)}
 .ut{display:grid;grid-template-columns:var(--ut) minmax(0,1fr);gap:14px;align-items:center}
 .ub{display:flex;gap:1px;height:24px;overflow:hidden;border-radius:5px;background:rgba(255,255,255,.04)}.ub i{flex:none;overflow:hidden;text-overflow:ellipsis;padding-left:6px;font-style:normal;font-size:13px;line-height:24px;white-space:nowrap}.ub i:empty{padding:0}
+.dv+.dv{box-shadow:0 -1px 0 var(--ln)} /* between rows, never under the last */

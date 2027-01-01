@@ -14,7 +14,7 @@ from typing import Any
 from dfs import field_shape, kickoff, lock_state, week_cash
 from dfs import week_board as wb
 from dfs.player_join import normalize_name
-from dfs.week_inputs import WeekInputs
+from dfs.week_inputs import WeekInputs, parse_time
 
 INACTIVES = timedelta(minutes=90)  # teams name their inactives an hour and a half before kickoff
 SLOTS = ("QB", "RB", "RB", "WR", "WR", "WR", "TE", "FLEX", "DST")
@@ -149,6 +149,9 @@ def moved(lock: lock_state.LockView, name: Callable[[str], str] = str) -> list[d
             "id": r.player_id,
             "row": r.key,
             "what": r.what.removeprefix(f"{r.name}: ").removeprefix(f"{r.name} "),
+            "at": "since " + kickoff.format_et(r.seen).removesuffix(" ET")
+            if r.kind == "status" and r.seen
+            else "",
             "d": None if r.d_points is None else round(r.d_points, 1),
             "in": [name(t) for t in r.touches],
             "pool": r.pooled,
@@ -156,6 +159,12 @@ def moved(lock: lock_state.LockView, name: Callable[[str], str] = str) -> list[d
         for r in lock.changes.all
         if r.player_id
     ]
+
+
+def last_read(inp: WeekInputs) -> datetime | None:
+    """When the newest sync put the slate together, whether or not every source answered."""
+    entry = inp.manifest.get("edge") or {}
+    return None if entry.get("error") else parse_time(entry.get("synced_at"))
 
 
 def payload(inp: WeekInputs, sheet, lock: lock_state.LockView | None) -> dict[str, Any] | None:  # noqa: ANN001
@@ -169,6 +178,8 @@ def payload(inp: WeekInputs, sheet, lock: lock_state.LockView | None) -> dict[st
     return {
         "now": _ms(inp.now),
         "state": lock.state,
+        "synced": _ms(read) if (read := last_read(inp)) else None,
+        "syncedAt": kickoff.format_et(read) if read else "",
         "first": _ms(first) if first else None,
         "firstAt": kickoff.format_et(first) if first else "",
         "lineups": shown,

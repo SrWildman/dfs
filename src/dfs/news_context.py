@@ -229,11 +229,12 @@ def team_news(edge: list[dict], games: list[dict], report: list[dict] | None = N
             )
             if alive:
                 lk, lu = alive[0]
-                nxt = (
-                    f"; next healthy {_short(alive[1][1].name)} {_pct(alive[1][1].tgt)}"
-                    if len(alive) > 1
-                    else ""
-                )
+                nxt = ""
+                if len(alive) > 1:
+                    nk, nu = alive[1]
+                    word = "next is" if status.get(nk) in MAYBE else "next healthy"
+                    also = f" ({_word(status[nk])})" if status.get(nk) in MAYBE else ""
+                    nxt = f"; {word} {_short(nu.name)} {_pct(nu.tgt)}{also}"
                 tn.facts.append(
                     (
                         lk[0],

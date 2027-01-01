@@ -2913,7 +2913,8 @@ the game log, `player_log.csv`); status is DraftKings' on the slate (OUT / IR / 
   the targets, a RB with 12%+) reads "QB downgrade: Lock (backup) for Darnold (OUT)"; Questionable reads "QB may miss".
 - **A pass catcher out.** A WR / TE / RB with 12%+ of the targets who is OUT / IR / Doubtful (Questionable: "may miss")
   is named on every healthy pass catcher, with his role (his rank by target share at his position: WR2) and his share;
-  the healthy pass catcher with the biggest share reads "Lead target: 36% of DAL's targets; next healthy Flournoy 13%".
+  the healthy pass catcher with the biggest share reads "Lead target: 36% of DAL's targets; next healthy Flournoy 13%"
+  (a Questionable one is "next is Samuel 19% (Questionable)").
 - **A lead back out.** A RB with 50%+ of the snaps who is out is named on the team's other backs.
 - An absence is news only while the player played in one of his team's last three games; an older one has already moved
   the shares this reads.

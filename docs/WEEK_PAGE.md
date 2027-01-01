@@ -283,13 +283,24 @@ file `dfs week page` writes, except where it names `week_next`.
   that is not today's report, when the page last looked; also in Who is out (where a pooled player who missed practice is
   listed with no game status) and Everyone with a status. *Team usage* (`usage.py`, pure; panel `team`): each player's share of the team's
   targets and carries over its last three or five games or the season, from a game, a player's Weeks tab or More's Usage
-  tab, which has targets over carries for every team, grey for anyone out. *The suggested starting pool* (panel `start`): `week_board.starting_pool`, the old
+  tab, which has targets over carries for every team, striped for anyone out. *The suggested starting pool* (panel `start`): `week_board.starting_pool`, the old
   page's list, behind a grey link beside the pool counts; Add all goes through `setPool` like any other press, and Take
   those back out removes only what the sheet confirmed it added. Still only at `/old`: comparing players, prop lines by market, adding several
   at once, salary watch and the entry plan.
+- **What it says about the numbers.** *Lines* (`odds.py`): every total, spread and expected score on the new page is the
+  odds feed's newest line, and "was" is that feed's own first line this week, never TFFB's (EdgeRaw's `OverUnder` and
+  `Spread`, which stop when TFFB does not load). It is a copy for the page: EdgeRaw, the sheet and every build are as they
+  were. *"Synced"* is when the slate was last put together (`lineups.last_read`); a source that failed is named with the time
+  of its last good read and what to do (`data.plain_error`). *"Soft" or "Tough matchup"* needs the defense's part of the
+  matchup score and `OppPosRank` (12 or under, 21 or over) to agree, else it is a "Good" or "Poor scoring spot". On Close,
+  a cash line in "What won" is from his contests over $1.
+- **What Lock says first**: a sync older than the newest inactives (90 minutes before a kickoff), then anyone doubtful or out,
+  then anyone questionable or who missed practice with no status. Who fits is worked out per kind of spot, and per
+  lineup where one shared answer would cost a point or more (`bySpot`).
 - `teams.COLORS` is used only where a thing is a team. Tests: `tests/test_week_next.py`, `test_week_next_board.py`, and in
   both browsers `test_week_next_browser.py`, `_run_browser`, `_lock_browser`, `_season_browser` and
-  `_extras_browser`; usage and practice in `test_week_next_usage.py`; the season's data in
+  `_extras_browser`; usage and practice in `test_week_next_usage.py`; lines, sync times and reasons in
+  `test_week_next_odds.py`; the season's data in
   `test_week_next_season.py`; a planned swap read again in `test_week_next_plan.py` (node).
 
 ## The client: one script on both pages

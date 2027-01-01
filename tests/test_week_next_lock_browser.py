@@ -428,3 +428,70 @@ def test_a_planned_swap_whose_game_has_started_gives_the_hurt_player_back(lock_p
     again(pg)
     until(pg, "document.getElementById('toast').textContent.includes('L1: your swap is in your entries')")
     assert plan.count() == 0
+
+
+def _in_two_kinds_of_spot(served):
+    """A doubtful back, an RB in one lineup and the FLEX of another, and a receiver better than any back."""
+    names = nine(served.rows)
+    back = names[1]
+    for r in served.rows:
+        if r["Name"] == back:
+            r["Avail"] = "D"
+        if r["Name"] == "Wr Extra1":
+            r["Salary"], r["CalPts"], r["Avail"] = "3000", "30", ""
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+    flexed = [names[0], names[7], names[2], *names[3:7], back, names[8]]
+    type_lineups(served, ("L1", "Cash", names), ("L2", "GPP", flexed))
+
+
+@pytest.mark.parametrize("lock_page", [_in_two_kinds_of_spot], indirect=True)
+def test_a_flex_replacement_is_never_hidden_by_a_lineup_that_has_him_at_his_position(lock_page):
+    pg, served = lock_page
+    back = nine(served.rows)[1]
+    cards = pg.locator("#lock section", has=pg.locator('button:text-is("Take him out")'))
+    cards = cards.filter(has_text=back)
+    assert cards.count() == 2, cards.all_inner_texts()
+    flex = cards.filter(has_text=f"{back}, FLEX")
+    assert flex.locator('.opt[aria-label="Swap in Wr Extra1"]').count() == 1
+    assert cards.filter(has_text=f"{back}, RB").locator('.opt[aria-label="Swap in Wr Extra1"]').count() == 0
+    flex.locator('.opt[aria-label="Swap in Wr Extra1"]').click()
+    plan = pg.locator('[aria-label="Planned swaps"]').inner_text()
+    assert "L2 GPP" in plan and "L1 Cash" not in plan
+
+
+def _hour_before(served):
+    type_lineups(served, ("L1", "Cash", nine(served.rows)))
+    return -1
+
+
+def look_again(pg):
+    for view in ("Build", "Lock"):
+        pg.click(f'#days button:text-is("{view}")')
+
+
+@pytest.mark.parametrize("lock_page", [_hour_before], indirect=True)
+def test_after_inactives_an_older_sync_is_the_first_thing_to_do(lock_page):
+    pg, _ = lock_page
+    said = "Your last sync was Fri 10:44 am ET"
+    when = "{ const l = window.dfsNext.week.lock; l.syncedAt = 'Fri 10:44 am ET'; l.synced = l.now - %s; }"
+    pg.evaluate(when % "864e5")
+    look_again(pg)
+    todo = pg.locator("#lock section", has_text="Before lock")
+    assert said in todo.locator(".dv").first.inner_text()
+    todo.locator('.dv >> button:text-is("Sync")').first.click()
+    assert "sync" in pg.locator("#panel").inner_text().lower()
+    pg.keyboard.press("Escape")
+    pg.evaluate(when % "1000")  # one since then: nothing to say
+    look_again(pg)
+    assert said not in pg.locator("#lock").inner_text()
+
+
+def test_a_player_who_missed_practice_with_no_status_is_on_the_list(lock_page):
+    pg, served = lock_page
+    name = nine(served.rows)[3]
+    pg.evaluate("(n) => { window.dfsNext.week.players.find((p) => p.name === n).missed = true; }", name)
+    look_again(pg)
+    row = pg.locator("#lock .dv", has_text=f"{name} missed practice")
+    assert "with no game status yet" in row.inner_text()
+    row.locator('button:text-is("Plan a swap")').click()
+    assert "Missed practice, no game status yet" in pg.locator("#lock").inner_text()

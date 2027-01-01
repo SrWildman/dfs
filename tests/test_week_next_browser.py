@@ -592,10 +592,8 @@ def test_a_read_that_raced_his_press_is_thrown_away(next_page):
 
 
 def _roofs(served):
-    """No sync log and no team news yet, a line that has moved since the first odds, and a roof that opens."""
+    """No sync log and no team news yet."""
     _valued(served.rows)
-    for r in served.rows:
-        r["TotMove"] = "-2.5"
     write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
 
 
@@ -605,12 +603,12 @@ def test_before_the_first_log_a_game_still_says_how_its_line_moved_and_what_is_n
     pg.evaluate("window.dfsNext.week.out.known = false")
     pg.evaluate(
         "for (const g of Object.values(window.dfsNext.week.board.games)) "
-        "{ g.rf = 'retractable roof'; g.wx = null; }"
+        "{ g.rf = 'retractable roof'; g.wx = null; g.mv = [['Tue 9:00 am', 'total', 47.5, 45]]; }"
     )
     pg.click('#sub button:text-is("Games")')
     open_game(pg)
     said = pg.locator("#panel").inner_text()
-    assert "First odds" in said and "Total" in said
+    assert "Tue 9:00 am" in said and "Total 47.5 to 45" in said
     assert "The roof can open. No forecast here." in said
     pg.evaluate("for (const w of Object.values(window.dfsNext.week.board.why)) w.w = []")
     pg.fill("#q", served.rows[0]["Name"])

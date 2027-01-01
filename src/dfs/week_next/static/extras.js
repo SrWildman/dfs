@@ -51,8 +51,10 @@ PANELS.team = ({ id }) => {
 
 // -- the suggested starting pool: the same list as the old page's. Nobody he has already picked is on it
 const inkOf = document.createElement('canvas').getContext('2d');
-const wide = (s) => { inkOf.font = '500 13px ' + getComputedStyle(document.body).fontFamily; return inkOf.measureText(s).width; };
-const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z)) : []);
+const wide = (s, font = '500 13px') => { inkOf.font = font + ' ' + getComputedStyle(document.body).fontFamily; return inkOf.measureText(s).width; };
+const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z) && !started(BY['p' + z.id])) : []);
+// his game is on, so he is locked wherever he is
+const started = (x) => !!shell.week.lock && begun(x);
 const FOR = { C: 'For cash', G: 'For GPPs', B: 'For both' };
 // who Add all put there and nothing has changed since
 function addedAll() {
@@ -63,7 +65,7 @@ function addedAll() {
 }
 // who the panel lists: the suggestions as they stand, and anyone he has pressed here, until he is ruled out
 function offered(at) {
-  const now = S.week.sheet.closed ? [] : D.start.filter((z) => BY['p' + z.id]), fresh = new Map(now.map((z) => [z.id, z])), mine = new Set(addedAll().map((x) => x.id));
+  const now = S.week.sheet.closed ? [] : D.start.filter((z) => BY['p' + z.id] && (markOf(z) || !started(BY['p' + z.id]))), fresh = new Map(now.map((z) => [z.id, z])), mine = new Set(addedAll().map((x) => x.id));
   const kept = (at.list || []).filter((z) => BY['p' + z.id] && !fresh.has(z.id) && (markOf(z) || ((at.pressed || {})[z.id] && !/D|OUT|IR/.test(BY['p' + z.id].q))));
   // no longer suggested since Add all put him there: he can still be taken back out
   const put = addedAll().filter((x) => !fresh.has(x.id) && !kept.some((z) => z.id === x.id)).map((x) => ({ id: x.id, m: markOf(x), r: [], y: '' }));

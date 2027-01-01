@@ -12,10 +12,11 @@
       <div style="display: grid; gap: 16px">
         <sc-if value="{{mz.bdN}}">
           <section class="card" style="padding: 14px 16px 16px; ">
-            <h2 style="margin: 4px 0 4px; font-family: var(--head); font-size: 24px; line-height: 30px; font-weight: 600">No lineups for this week yet</h2>
+            <h2 style="margin: 4px 0 4px; font-family: var(--head); font-size: 24px; line-height: 30px; font-weight: 600">{{mz.bdT}}</h2>
             <p style="margin: 0 0 14px; font-size: 15px; line-height: 21px; color: var(--nm)">{{mz.np}}</p>
             <div style="display: flex; gap: 8px">
               <button type="button" class="cg" data-click="{{mz.build}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Build me lineups</button>
+              <sc-if value="{{mz.onL}}"><button type="button" class="cg" data-click="{{mz.toLock}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">See yours on Lock</button></sc-if>
               <button type="button" class="cg" data-click="{{mz.toBuild}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Change my pool</button>
             </div>
           </section>
@@ -27,7 +28,7 @@
               <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{mz.bAt}}</span>
             </h2>
             <sc-for list="{{mz.builds}}" as="z">
-              <div style="display: grid; grid-template-columns: 54px minmax(0, 1fr) 56px; gap: 10px; padding: 9px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+              <div class="dv" style="display: grid; grid-template-columns: 54px minmax(0, 1fr) 56px; gap: 10px; padding: 9px 0; line-height: 20px">
                 <b style="font-weight: 600">{{z.t}}</b>
                 <span>
                   <span style="color: var(--dim)">{{z.v}}</span>
@@ -402,7 +403,7 @@
       </div>
       <sc-if value="{{mz.noSrc}}"><p style="margin: 0; color: var(--nm)">Nothing has been synced this week. Sync everything fills this list.</p></sc-if>
       <sc-for list="{{mz.src}}" as="z">
-        <div style="display: grid; grid-template-columns: 8px minmax(0, 1.1fr) 120px minmax(0, 1.6fr) 150px; gap: 14px; align-items: center; min-height: 44px; padding: 4px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+        <div class="dv" style="display: grid; grid-template-columns: 8px minmax(0, 1.1fr) 120px minmax(0, 1.6fr) 150px; gap: 14px; align-items: center; min-height: 44px; padding: 4px 0; line-height: 20px">
           <span style="width: 8px; height: 8px; border-radius: 4px; background: {{z.c}}"></span>
           <b style="font-weight: 600">{{z.t}}</b>
           <span style="color: var(--nm)">{{z.s}}</span>
@@ -421,7 +422,7 @@
           What each number means
         </h2>
         <sc-for list="{{mz.gl}}" as="z">
-          <div style="padding: 8px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+          <div class="dv" style="padding: 8px 0; line-height: 20px">
             <b style="font-weight: 600">{{z.t}}</b>
             <br>
             {{z.v}}
@@ -464,7 +465,7 @@
             {{z.h}}
           </h2>
           <sc-for list="{{z.l}}" as="q">
-            <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+            <div class="dv" style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 0; line-height: 20px">
               <span>
                 <b style="font-weight: 600">{{q.t}}</b>
                 <br>

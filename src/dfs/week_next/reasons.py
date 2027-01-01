@@ -36,6 +36,7 @@ MOVED = (
 SNAPS_LOW = 35  # percent over his last five games: said out loud, because a projection hides it
 LINE_MOVE = 1.5
 WIND = 15
+JUMP = 3.0  # points in one sync: news, not noise
 DISAGREE = 5.0  # points between the highest and lowest source
 
 Key = tuple[str, str]
@@ -137,6 +138,16 @@ def _status(
     return [["q" if row["Avail"] == "Q" else "d", text, ""]]
 
 
+def _expected(text: str, team: str, expected: Mapping[str, float]) -> str:
+    """The matchup file's expected points are from when TFFB last loaded: say the newest line's instead."""
+
+    def now(m: re.Match) -> str:
+        who = team if m[1] == "team" else m[1]
+        return f"{m[1]} expected to score {expected[who]:.1f}" if who in expected else m[0]
+
+    return re.sub(r"\b(team|[A-Z]{2,3}) expected to score [\d.]+", now, text)
+
+
 def _gains(items: list[dict], edge_status: Mapping[str, str]) -> list[list[str]]:
     out = []
     for b in sorted(items, key=lambda b: -(num(b.get("xfp_gain")) or 0)):
@@ -178,6 +189,18 @@ def _moved(changes: list[dict], last: str) -> list[list[str]]:
                     ]
                 )
     return out
+
+
+def _unmoved(changes: list[dict], own: float | None) -> list[list[str]]:
+    """Ownership is guessed apart from the projection: a jump in points it has not followed yet is said."""
+    jumps = [
+        c["at"]
+        for c in changes
+        if c["field"] == "calpts" and (num(c.get("after")) or 0) - (num(c.get("before")) or 0) >= JUMP
+    ]
+    if own is None or not jumps or any(c["field"] == "cash_own" and c["at"] >= jumps[-1] for c in changes):
+        return []
+    return [["n", f"His ownership ({own:.0%}) has not moved since his projection did", ""]]
 
 
 def _lines(row: Mapping) -> list[list[str]]:
@@ -223,6 +246,11 @@ def players(
     last = max((c["at"] for c in changes), default="")
     status = {str(r["Name"]): str(r.get("Avail") or "") for r in edge}
     doubtful = _doubtful(edge)
+    expected = {
+        str(r["Team"]): (total - spread) / 2
+        for r in edge
+        if (total := num(r.get("OverUnder"))) is not None and (spread := num(r.get("Spread"))) is not None
+    }
     out = {}
     for row in edge:
         pid, key, points = str(row.get("Id") or ""), _key(row), num(row.get("CalPts")) or 0
@@ -245,18 +273,24 @@ def players(
         ]
         said += _gains(gains.get(key, []), status)
         said += _moved(mine[pid], last)
+        if str(row.get("Avail") or "") not in ("D", "OUT", "IR"):
+            said += _unmoved(mine[pid], num(row.get("CashOwn")))
         said += [[tone, text, ""] for token, tone, text in USAGE if token in str(row.get("Edge") or "")]
         said += _lines(row)
         m = soft.get((row.get("Position"), row.get("Team")))
         if m and m.get("Group") in ("top", "bottom") and m.get("Reasons") and points >= 3:
             easy = m["Group"] == "top"
-            said.append(
-                [
-                    "u" if easy else "d",
-                    f"{'Soft' if easy else 'Tough'} matchup: {_plain_matchup(m['Reasons'])}",
-                    "",
-                ]
+            text, rank = _expected(_plain_matchup(m["Reasons"]), team, expected), num(row.get("OppPosRank"))
+            # the score also counts the team's own points and pace: only the defense's part is a matchup, and
+            # only when his matchup rank says the same
+            agrees = "allow" in text or "gives" in text
+            agrees = agrees and (rank is None or (rank <= 12 if easy else rank >= 21))
+            word = (
+                ("Soft" if easy else "Tough") + " matchup"
+                if agrees
+                else ("Good" if easy else "Poor") + " scoring spot"
             )
+            said.append(["u" if easy else "d", f"{word}: {text}", ""])
         wind = num(row.get("Wind"))
         if wind and wind >= WIND and row.get("Roof") == "outdoors":
             said.append(["d", f"Wind {wind:.0f} mph", ""])
@@ -266,6 +300,10 @@ def players(
             if most[1] - least[1] >= DISAGREE:
                 text = f"Sources disagree: {least[0]} {least[1]:.1f}, {most[0]} {most[1]:.1f}"
                 said.append(["n", text, ""])
+            if points < least[1] - 0.05:
+                said.append(
+                    ["n", "Below every source: each is corrected for how it has missed at his position", ""]
+                )
         if low:
             said.append(
                 ["n", f"Played {snaps:.0%} of snaps over his last five games", f"{snaps:.0%} of snaps lately"]

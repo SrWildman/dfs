@@ -195,20 +195,15 @@ def _game(**weather):
     away = edge_row("A", team="SF", OverUnder="45", Spread="3", Implied="21", Home="0")
     home = edge_row("B", team="PHI", OverUnder="45", Spread="-3", Implied="24", TotMove="1.5", SpdMove="-1")
     home["Opp"] = "SF"
-    log = [
-        change(FRI, "", "total", "44", "44.5") | {"team": "SF"},
-        change(SAT, "", "total", "44.5", "45") | {"team": "SF"},
-    ]
-    files = board.Files(changes=log, games={"2026_17_SF_PHI": {}}, weather={"2026_17_SF_PHI": weather})
+    files = board.Files(games={"2026_17_SF_PHI": {}}, weather={"2026_17_SF_PHI": weather})
     return board.games([away, home], files, [])
 
 
-def test_a_game_gives_each_team_its_own_points_and_its_line_from_the_weeks_first_odds():
+def test_a_game_gives_each_team_its_own_points():
     g = next(iter(_game(Temp="30").values()))
     points = {g["a"]: g["ia"], g["h"]: g["ih"]}
     assert points == {"SF": 21.0, "PHI": 24.0}
-    assert g["op"] == ([43.5, -2.0] if g["h"] == "PHI" else [None, None])
-    assert g["t"]["SF"]["to"] == [[1, 44.0, 44.5], [2, 44.5, 45.0]]
+    assert g["mv"] == []  # no odds of its own read, so no move is made up
 
 
 def test_weather_that_was_not_read_is_never_a_calm_dry_day():

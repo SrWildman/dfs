@@ -111,11 +111,11 @@ function closeValues() {
       t: { cash: 'You had him', gpp: 'Only in your GPPs', pool: 'You passed on him', no: 'Not in your lineups' }[d.w], at: share(d.a), bt: share(d.b), can: !!x, go: x ? () => board.openPlayer(x, w) : nothing, no: !x };
   });
   const om = Math.max(10, ...W.ov.map((o) => Math.abs(o.d))), list = (l) => l.map((q) => lastName(q[0]) + (has(q[1]) ? ' ' + pts1(q[1]) : '')).join(', ');
-  const ov = W.ov.map((o, i) => { const id = `ov${w}-${i}`, op = !!past.open[id]; return { t: o.k === 'cash' ? 'Cash' : 'GPP', ...fromMid(o.d, om), c: o.d >= 0 ? 'var(--up)' : 'var(--dn)', d: sg(o.d), dc: upDown(o.d), s: o.i.length + ' changed', op, go: () => set1({ open: { ...past.open, [id]: !op } }), i: op ? list(o.i) : '', o: op ? list(o.o) : '' }; });
+  const ov = W.ov.map((o, i) => { const id = `ov${w}-${i}`, op = !!past.open[id]; return { t: (o.k === 'cash' ? 'Cash' : 'GPP') + (W.ov.filter((z) => z.k === o.k).length > 1 ? ' ' + (W.ov.slice(0, i).filter((z) => z.k === o.k).length + 1) : ''), ...fromMid(o.d, om), c: o.d >= 0 ? 'var(--up)' : 'var(--dn)', d: sg(o.d), dc: upDown(o.d), s: o.i.length + ' changed', op, go: () => set1({ open: { ...past.open, [id]: !op } }), i: op ? list(o.i) : '', o: op ? list(o.o) : '' }; });
   const every9 = played.map((k) => C0.weeks[k].ov).filter((l) => l.length), deltas = every9.flat().map((o) => o.d), vs = { weeks: every9.length, overrides: deltas.length, gain: deltas.filter((v) => v > 0).reduce((a, v) => a + v, 0), loss: deltas.filter((v) => v < 0).reduce((a, v) => a + v, 0) }, gained = vs.gain + vs.loss;
   const P = (v) => cl((v - 80) / 190) * 100, shape = (s) => s.replace(/^no QB stack/i, 'No quarterback stack').replace(/^([A-Z]{2,3}) QB/, '$1 quarterback').replace(' + 2+ WR/TE', ' with two or more of his catchers').replace(' + 1 WR/TE', ' with one of his catchers').replace(', bring-back', '. One player from the other team');
   const won = W.won.map((z) => { const id = 'won' + w + z.f, op = !!past.open[id], me = z.me;
-    return { f: z.f, w: z.w.toFixed(1), l: P(z.l).toFixed(1), lw: (P(z.w) - P(z.l)).toFixed(1), m: has(me) ? P(me).toFixed(1) : 0, mo: has(me) ? 1 : 0, lt: z.l.toFixed(1), mt: has(me) ? 'Your best ' + me.toFixed(1) : 'You had none', hm: true, sh: upper(shape(z.sh)) || 'Shape not saved',
+    return { f: z.f, w: z.w.toFixed(1), l: P(z.l).toFixed(1), lw: (P(z.w) - P(z.l)).toFixed(1), m: has(me) ? P(me).toFixed(1) : 0, mo: has(me) ? 1 : 0, lt: z.l.toFixed(1) + (z.mix ? '. The winner counts your $1 contests too' : ''), mt: has(me) ? 'Your best ' + me.toFixed(1) : 'You had none', hm: true, sh: upper(shape(z.sh)) || 'Shape not saved',
       b: op ? 'Hide the winner' : 'See the winning lineup', go: () => set1({ open: { ...past.open, [id]: !op } }), nm: op ? z.names.join(', ') : '' }; });
   const groups = Object.entries(W.g).filter(([, v]) => v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), on1 = du.filter((c) => has(c.pap));
   const DAY = { thu: 'Thursday', fri: 'Friday', sat: 'Saturday', mon: 'Monday' }, away = Object.entries(W.gs).map(([k, v]) => [`The ${DAY[k] || k} slate`, v]), rest9 = groups.length ? W.net - [...groups, ...away].reduce((a, q) => a + q[1], 0) : 0;
@@ -139,12 +139,13 @@ function closeValues() {
     won, hasW: won.length > 0, num, mon, hasMon: mon.length > 0, noMon: !mon.length, monT: `${usd(W.net)} in all. The split by contest type is saved when a week is closed.`, bkN: has(bt) && Math.abs(off) > 0.02, bkT: `Your Bankroll tab has ${usd(bt)}, ${cash2(off)} ${off > 0 ? 'more' : 'less'} than DraftKings\u2019 history. Check what you typed for Week ${w}.`,
     toBank: go1('more', { tab: 'Bankroll' }), toCon: go1('more', { tab: 'Contests' }), toGl: go1('more', { tab: 'Glossary' }),
     ex: W.ex.map((q) => ({ n: q.n, m: (q.m * 100).toFixed(0), f: Math.min(99.5, q.f * 100).toFixed(1), mt: share(q.m) })), hasE: W.ex.length > 0,
-    dc: W.dc.map((d) => ({ ...decision(d), v: [decision(d).v, d.r ? 'Your reason: ' + lower(REASONS[d.r] || d.r) + '.' : 'No reason saved.'].filter(Boolean).join(' '), p: [] })), hasDc: W.dc.length > 0,
+    dc: W.dc.map((d) => ({ ...decision(d), v: [decision(d).v, d.in && `You played ${d.in} in the end.`, d.r ? 'Your reason: ' + lower(REASONS[d.r] || d.r) + '.' : 'No reason saved.'].filter(Boolean).join(' '), p: [] })), hasDc: W.dc.length > 0,
     hasNx: !!nextW, nxT: isNext ? `Week ${here} is next` : 'Next closed week', nxB: isNext ? 'Go to Lock' : `Week ${nextW}`, nxG: isNext ? () => show('lock') : () => { pick(nextW)(); top(); } } };
 }
 
 // -- More: eight tabs, each one thing he goes looking for
-const MTABS = ['Builds', 'Contests', 'Bankroll', 'Leagues', 'Usage', 'Sources', 'Glossary', 'Run'], MWIDE = { Usage: 43, Builds: 41, Contests: 60, Bankroll: 58, Leagues: 57, Sources: 54, Glossary: 58, Run: 27 };
+const TABFONT = '600 14.5px "Instrument Sans",';
+const MTABS = ['Builds', 'Contests', 'Bankroll', 'Leagues', 'Usage', 'Sources', 'Glossary', 'Run'];
 const RULES = [['Always use', 'Bijan Robinson', 'In every lineup. Start with "cash:" or "gpp:" for one kind.'], ['Never use', 'cash: Flournoy', 'Left out of every lineup.'], ['Adjust', 'Nabers +2', 'Your own number for a player: +2, \u221215% or 24.'],
   ['Ownership', 'Jeanty 60%', 'Your own guess at how popular he will be.'], ['Max exposure', 'Jeanty 50%', 'The most lineups one player can be in.'], ['Stack rules', 'NYG: no bring-back', 'Who goes with each quarterback.'], ['Build rules', 'min unique 2', 'How different the lineups must be.'], ['Builds wanted', 'gpp 10', 'How many of each kind to make.']];
 // his own plan for the week's GPPs (2026-12-30)
@@ -153,9 +154,11 @@ const KNOWN = { 'SE GPP': 'Single-entry GPP', H2H: 'Head-to-head', 'N-max, max n
 const GLOSS = [['Value', 'How many points he projects above what his salary usually buys at his position.', 'The plain measure of a good price'], ['Points (CalPts)', 'Your four projection sources, corrected by how each one has done this season.', 'Closer than TFFB most weeks. About level with Sleeper and FantasyPros.'],
   ['Cash own, GPP own', 'The share of lineups expected to have him, in double-ups and in tournaments.', 'GPP about as good as TFFB\u2019s. Cash no better than a simple curve.'], ['Range', 'A bad day to a good one: he lands below it one time in five, above it about one in seven.', 'Modeled from past misses'],
   ['Boom', 'The chance he scores four points or more per $1,000 of salary.', 'Modeled from past misses'], ['Bust', 'The chance he scores under two points per $1,000 of salary.', 'Modeled from past misses'], ['Pace score', 'One game\u2019s pace and scoring setup, 1 to 5, from TFFB.', 'Context, not in any projection'],
-  ['Flex value', 'One salary line for RB, WR and TE together, so you can compare them for FLEX.', 'New, not tested on results yet'], ['Top 1%', 'How often a lineup with this stack lands in the best 1% of simulated GPPs. Average is 1%.', 'Not proven'], ['Expected', 'Where your lineup\u2019s projected points ranked in that contest before the games.', 'Arithmetic']];
+  ['Flex value', 'One salary line for RB, WR and TE together, so you can compare them for FLEX.', 'New, not tested on results yet'], ['Top 1%', 'How often a lineup with this stack lands in the best 1% of simulated GPPs. Average is 1%.', 'Not proven'], ['Expected', 'Where your lineup\u2019s projected points ranked in that contest before the games.', 'Arithmetic'],
+  ['WOPR', 'His share of the team\u2019s targets and air yards in one number. Above 0.5 is a lead receiver.', 'Describes the past, not a projection'], ['EPA', 'How much a play changes the points a team should score. Zero is an average play.', 'Describes the past, not a projection'],
+  ['Leverage', 'Where his ceiling ranks at his position, less where his ownership does. Plus means a good ceiling few people have.', 'Not proven'], ['Usage against price', 'Points his workload is worth against what players at his salary usually get. Plus means more work than he is priced for.', 'Not proven']];
 const SIGNALS = [[/^R6 /, ''], [' (any R6 signal)', ''], ['Proj \u25bc', 'Projection likely too high'], ['Proj \u25b2', 'Projection likely too low'], ['USAGE\u2193', 'Usage falling'], ['USAGE\u2191', 'Usage rising'], ['FADE\u2193', 'Fade'], ['INJ+ confirmed', 'Helped by an injury'], ['Props \u25b2 ', 'Props higher '], ['Props \u25bc ', 'Props lower ']];
-const SHELF = [['DraftKings salaries', ['draftkings']], ['Projections: TFFB, FantasyPros, ESPN, Sleeper', ['projections', 'fantasypros', 'espn', 'sleeper']], ['Odds', ['nfl_odds']], ['Player props', ['odds_props']], ['Injuries and depth charts', ['nflverse_injuries', 'nflverse_depth']],
+const SHELF = [['DraftKings salaries', ['draftkings']], ['TFFB projections', ['projections']], ['FantasyPros, ESPN and Sleeper projections', ['fantasypros', 'espn', 'sleeper']], ['Odds', ['nfl_odds']], ['Player props', ['odds_props']], ['Injuries and depth charts', ['nflverse_injuries', 'nflverse_depth']],
   ['Usage, snaps, play by play', ['usage', 'usage_weeks', 'snaps', 'pbp', 'ffopportunity']], ['Matchups, schedule and pace scores', ['tffb_gps', 'sos_qb', 'sos_rb', 'sos_wr', 'sos_te', 'sos_dst', 'nflverse_games', 'team_weeks', 'player_log']], ['Weather', ['weather']], ['Everything put together', ['edge']]];
 const ERRANDS = [['Every week', [['Sync', 'Salaries, projections, odds, injuries.', 'dfs sync'], ['Build me lineups', 'Cash and GPP lineups from your pool.', 'dfs lineups suggest'], ['Record my entries', 'Reads the entries file you download from DraftKings.', 'dfs entries record'], ['Start the next week', 'Makes the new week from a copy of your sheet. Needs the copy\u2019s link.', 'dfs week new']]],
   ['Sunday', [['Final sync', 'The last sync before lock. Safe after games start.', 'dfs sync', { live: true }], ['Late swap', 'Rechecks every lineup with the latest injuries.', 'dfs lineups late-swap', { refresh_injuries: true }]]],
@@ -218,16 +221,16 @@ function buildsTab(C0) {
   const likely = (kind) => {
     const l = B.field[kind], pk = kind === 'cash' ? 'CB' : 'GB';
     if (!l) return { has: false, none: true, l: [] };
-    const rows = l.map(([s, id, n, o]) => { const x = BY['p' + id]; return { s, n: x ? sn(x) : n, o: o + '%', w: Math.min(100, o), sl: x ? x.s : 0, on: !!x && pk.includes(markOf(x) || '-'), m: x && pk.includes(markOf(x) || '-') ? 'In your pool' : '', c: x ? heat(o) : 'var(--dim)', go: x ? () => board.openPlayer(x) : nothing }; });
+    const rows = l.map(([s, id, n, o]) => { const x = BY['p' + id]; return { s, n: x ? sn(x) : n, o: o + '%', w: Math.min(100, o), sl: x ? x.s : 0, on: !!x && pk.includes(markOf(x) || '-'), m: x && pk.includes(markOf(x) || '-') ? 'In your pool' : '', c: x ? ownHue(o) : 'var(--dim)', go: x ? () => board.openPlayer(x) : nothing }; });
     const sum = rows.reduce((a, q) => a + q.sl, 0), inn = rows.filter((q) => q.on).length;
     return { has: true, none: false, l: rows, s: money(sum), o: l.reduce((a, q) => a + q[3], 0) + '%', p: inn ? `${upper(lower(WORDS[inn] || inn))} of these nine ${inn === 1 ? 'is' : 'are'}` : 'None of these nine are' };
   };
   const ro = shell.week.sheet.closed, unsaved = (t) => !ro && !past.saving && !!B.rules && has(past.draft[t]) && past.draft[t] !== B.rules[t], rules = RULES.map(([t, ph, v]) => ({ t, ph: 'For example: ' + ph, v: past.bad[t] || (unsaved(t) ? `Not saved yet. Your sheet has ${B.rules[t] ? `\u201c${B.rules[t]}\u201d` : 'nothing here'}.` : v), vc: past.bad[t] || unsaved(t) ? 'var(--mb)' : 'var(--dim)', val: !ro && has(past.draft[t]) ? past.draft[t] : B.rules ? B.rules[t] : '', inp: (e) => { if (!has(past.draft[t])) past.was[t] = B.rules[t]; past.draft[t] = e.target.value; delete past.bad[t]; keepDraft(); redraw(); } }));
-  return { bdN: !L, bdY: !!L, tcY: !!T, np: c + g ? `Your cash pool has ${plural(c, 'player')} and your GPP pool has ${g}. The tool builds from those players only.` : 'Your pool is empty. Pick players on Build first: the tool builds from your pool only.', builds, bAt: L ? `round ${L.round}, built ${L.at}` : '',
+  const onL = ((shell.week.lock || {}).lineups || []).length > 0;
+  return { bdN: !L, bdY: !!L, onL, bdT: onL ? 'The tool has not built this week' : 'No lineups for this week yet', tcY: !!T, np: c + g ? `Your cash pool has ${plural(c, 'player')} and your GPP pool has ${g}. The tool builds from those players only.` : 'Your pool is empty. Pick players on Build first: the tool builds from your pool only.', builds, bAt: L ? `round ${L.round}, built ${L.at}` : '',
     tc, build: runIt('dfs lineups suggest'), rules, hasR: !!B.rules, noR: !B.rules, noRT: shell.week.sheet.read ? 'Your sheet has no rules box yet. Run the setup once and it shows up here.' : 'Your sheet could not be read, so your rules cannot be shown or changed here.', noRB: shell.week.sheet.read ? 'Set it up' : 'Open the sheet',
     fixR: shell.week.sheet.read ? runIt('dfs setup suggested-controls') : toSheet, save: saveRules, saveT: past.saving ? 'Saving' : 'Save rules', saveOk: !ro, saveNo: ro, fc: likely('cash'), fg: likely('gpp'), toLock: () => show('lock'), toBuild: () => show('build') };
 }
-const heat = (o) => ramp(cl(o / 50));
 
 function contestsTab(C0) {
   const RM = 90, R = C0.record, line = (r) => {
@@ -289,7 +292,7 @@ function sourcesTab(C0) {
     if (!wrong.length) { ok.push({ c: 'var(--up)', t, s: last1 ? last1.at : '', v: '', b: '', go: nothing }); continue; }
     const s = wrong[0], props = s.name === 'odds_props', which = l.length > 1 ? wrong.map((z) => sourceName(z.name)).join(', ') + '. ' : '';
     looked.push({ c: s.state === 'failed' ? 'var(--dn)' : 'var(--mb)', t, s: props && s.state !== 'failed' ? `Last pulled ${s.at}` : say1[s.state] + (s.state === 'old' ? ` since ${s.at}` : ''),
-      v: props && s.state !== 'failed' ? `They come once a week, on your first sync on Saturday.${odds && has(odds.remaining) ? ` ${odds.remaining} credits left.` : ''}` : which + (s.error || (s.state === 'pending' ? 'It fills in on a later sync.' : 'The numbers from it may be out of date.')), b: props ? 'Pull now' : 'Sync again', go: runIt('dfs sync', props ? { props: true } : undefined) });
+      v: props && s.state !== 'failed' ? `They come once a week, on your first sync on Saturday.${odds && has(odds.remaining) ? ` ${odds.remaining} credits left.` : ''}` : which + ((s.state === 'failed' && s.at ? `What you see is from ${s.at}. ` : '') + s.error || (s.state === 'pending' ? 'It fills in on a later sync.' : 'The numbers from it may be out of date.')), b: props ? 'Pull now' : 'Sync again', go: runIt('dfs sync', props ? { props: true } : undefined) });
   }
   if (un.length) looked.push({ c: 'var(--mb)', t: 'FantasyPros names', s: `${un.length} not matched`, v: `${un.join(', ')}. ${un.length === 1 ? 'That player\u2019s' : 'Their'} points use the other sources.`, b: 'Ask Claude', go: () => askClaude(`These players have no FantasyPros match: ${un.join(', ')}. Are they missing from FantasyPros, or is it a name we should fix?`) });
   const n = looked.length;
@@ -309,7 +312,7 @@ const TABS = { Builds: buildsTab, Contests: contestsTab, Bankroll: bankTab, Leag
 function moreValues() {
   const t = past.tab, LW = lane(), tight1 = !!shell.panel, pad = LW < 900 ? 18 : 32;
   let l = 3;
-  const tabs = MTABS.map((k) => { const w = MWIDE[k] + pad, z = { t: k, w, l, on: k === t, fg: k === t ? 'var(--ink)' : 'var(--dim)', go: () => { set1({ tab: k }); if (window.scrollY > 60) window.scrollTo(0, 0); } }; l += w; return z; });
+  const tabs = MTABS.map((k) => { const w = Math.ceil(wide(k, TABFONT)) + pad, z = { t: k, w, l, on: k === t, fg: k === t ? 'var(--ink)' : 'var(--dim)', go: () => { set1({ tab: k }); if (window.scrollY > 60) window.scrollTo(0, 0); } }; l += w; return z; });
   return { LW, sp: ' ', g2: tight1 ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', tabs, at: tabs.find((z) => z.on), mz: { ...Object.fromEntries(MTABS.map((k) => [k, k === t])), ...TABS[t](past.data) } };
 }
 
