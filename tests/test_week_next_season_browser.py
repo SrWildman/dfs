@@ -13,7 +13,7 @@ from dfs import lock_state
 from dfs import sheet_suggested as ss
 
 pytestmark = [pytest.mark.browser, pytest.mark.slow]
-TABS = ("Builds", "Contests", "Bankroll", "Leagues", "Sources", "Glossary", "Run")
+TABS = ("Builds", "Contests", "Bankroll", "Leagues", "Usage", "Sources", "Glossary", "Run")
 BAD = ("NaN", "undefined", "null", "[object", "Infinity", "{{")
 
 
@@ -130,8 +130,10 @@ def test_color_wars_shows_the_scores_the_nine_and_stays_apart(season_page):
 def test_every_tab_of_more_draws_and_bankroll_opens_a_week(season_page):
     pg, _ = season_page
     pg.locator('#days button:text-is("More")').click()
-    wanted = ("Your rules", "Which contests pay you", "Where it came from", "My Team", "Player props")
-    for name, line in zip(TABS, (*wanted, "Value", "Every week"), strict=True):
+    wanted = ("Your rules", "Which contests pay you", "Where it came from", "My Team")
+    for name, line in zip(
+        TABS, (*wanted, "No usage yet", "Player props", "Value", "Every week"), strict=True
+    ):
         tab(pg, name)
         assert line in text(pg) or name == "Sources", (name, line)
     tab(pg, "Bankroll")

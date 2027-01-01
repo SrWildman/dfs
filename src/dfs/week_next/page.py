@@ -28,6 +28,7 @@ SCRIPTS = (
     "plan.js",
     "lock.js",
     "season.js",
+    "extras.js",
     "boot.js",
 )
 TEMPLATES = ("top", "build", "panel", "lock", "close", "more")  # static/view/*.html, drawn by render.js

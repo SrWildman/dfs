@@ -40,14 +40,14 @@ class Board {
   openPlayer(x, week = 0) {
     const at = shell.panel, same = at && at.kind === 'player' && at.id === x.id && this.state.wkc === week;
     if (same) { shut(); return; }
-    this.state = { ...this.state, wkc: week, tab: week ? 'Weeks' : this.state.wkc ? 'Why' : this.state.tab, menu: '' };
-    open({ kind: 'player', id: x.id });
+    this.state = { ...this.state, menu: '' };
+    open({ kind: 'player', id: x.id, wk: week });
   }
   // the next or previous player in the order the view shows them
   walk(by) {
     const l = this.order || [], i = l.indexOf(this.state.sel), to = i < 0 ? l[by > 0 ? 0 : l.length - 1] : l[i + by]; // someone not on show starts from the top
     if (!to) return false;
-    open({ kind: 'player', id: to.slice(1) }, null, true);
+    open({ kind: 'player', id: to.slice(1), wk: this.state.wkc }, null, true);
     requestAnimationFrame(() => { const row = $('r-' + to); if (row) row.scrollIntoView({ block: 'nearest' }); });
     return true;
   }
@@ -162,7 +162,7 @@ class Board {
         h0 = Math.max(...hh, 1), smx = Math.max(...W.s.map((z) => z[1]), x.c, 1);
       const his = x.p === 'DST' ? 'their' : 'his', him = x.p === 'DST' ? 'them' : 'him', theirs = W.w.length ? [] : D.news[x.t] || [];
       const wz = S.wkc ? detail(x).wk.find((z) => z[0] === S.wkc) : null;
-      return { n: x.n, past: !!S.wkc, cur: !S.wkc, pgo: () => set({ wkc: 0, tab: 'Why' }), sub: S.wkc ? x.p + ' ' + x.t + (wz ? ' v ' + wz[1] : '') + ', Week ' + S.wkc : [x.p + ' ' + x.t + ' v ' + x.o, W.k, money(x.s)].filter(Boolean).join(', '), v: S.wkc ? one(wz && wz[8]) : V(x) < 0 ? Math.abs(V(x)).toFixed(1) : sg(V(x)), vl: S.wkc ? 'points in Week ' + S.wkc : !has(V(x)) ? (x.c ? 'This sync has no value for ' + him : 'No projection, so no value yet') : flex && FX.includes(x.p) ? 'points ' + (V(x) < 0 ? 'below' : 'above') + ' what the salary buys at flex' : V(x) < 0 ? 'points below ' + his + ' price' : Number(Math.abs(V(x)).toFixed(1)) ? 'points above ' + his + ' price' : 'right at ' + his + ' price', c: hue(x),
+      return { n: x.n, hasU: !!teamUse(x.t), use: toTeam(x.t), useT: 'See who gets the ball for ' + x.t, past: !!S.wkc, cur: !S.wkc, pgo: () => { shell.panel.wk = 0; set({ wkc: 0, tab: 'Why' }); }, sub: S.wkc ? x.p + ' ' + x.t + (wz ? ' v ' + wz[1] : '') + ', Week ' + S.wkc : [x.p + ' ' + x.t + ' v ' + x.o, W.k, money(x.s)].filter(Boolean).join(', '), v: S.wkc ? one(wz && wz[8]) : V(x) < 0 ? Math.abs(V(x)).toFixed(1) : sg(V(x)), vl: S.wkc ? 'points in Week ' + S.wkc : !has(V(x)) ? (x.c ? 'This sync has no value for ' + him : 'No projection, so no value yet') : flex && FX.includes(x.p) ? 'points ' + (V(x) < 0 ? 'below' : 'above') + ' what the salary buys at flex' : V(x) < 0 ? 'points below ' + his + ' price' : Number(Math.abs(V(x)).toFixed(1)) ? 'points above ' + his + ' price' : 'right at ' + his + ' price', c: hue(x),
       marks: [['Cash', 'C'], ['GPP', 'G']].map(([t, k]) => {
         const on = inP(x, k);
         return {
@@ -568,6 +568,7 @@ class Board {
       st: D.stacks.filter((s) => named(s.qb) && [g.a, g.h].includes(named(s.qb).t)).map(
         (s) => ({ t: s.qb + ' with ' + s.m.join(' and '), v: has(s.top) ? s.top.toFixed(2) + '%' : '\u2013' })
       ),
+      us: [g.a, g.h].map((t) => ({ t: t + ' usage', go: toTeam(t) })),
       hasS: D.stacks.some((s) => named(s.qb) && [g.a, g.h].includes(named(s.qb).t)), go: goG(z) };
     };
     const OWNIN = live ? !NO : ALL.some((x) => has(x.own)),
@@ -624,6 +625,8 @@ class Board {
       pick('c', 'colored by', S.by, ['ownership', 'boom', 'bust', 'matchup', 'team'], (t) => set({ by: t }))
     ],
     saving: !!pool.sending, avgs: !NO && !tight,
+    // beside the panel there is no room for it, except on a wide screen
+    sug: (() => { const n = suggested().length, all = addedAll().length; return { has: n + all > 0 && (LW >= 1040 || (!open && !tight)), t: n ? `${n} suggested${LW >= 1040 ? ' for your pool' : ''}` : `${all} suggested, all added`, go: () => toggle('start') }; })(),
     pools: [['Cash pool', 'C', 'my cash pool', 'own'], ['GPP pool', 'G', 'my GPP pool', 'g']].map(([t, k, f, o]) => {
       const l = ALL.filter((x) => inP(x, k));
       return {
@@ -726,19 +729,23 @@ function teamOut(t) {
   return [...said.map((s) => ({ t: s, c: newsTone(s) })), ...also];
 }
 function whoIsOut(openG) {
-  const all = shell.week.players.filter((p) => ALSO[p.status]), worst = (p) => ['OUT', 'IR', 'D', 'Q'].indexOf(p.status);
-  const mine = all.filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
+  const all = shell.week.players.filter((p) => ALSO[p.status]), worst = (p) => ['OUT', 'IR', 'D', 'Q', ''].indexOf(STATUS[p.status] ? p.status : '');
+  const sat = shell.week.players.filter((p) => p.missed && !ALSO[p.status]);
+  const mine = [...all, ...sat].filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
+  const gone = (p) => ['OUT', 'IR', 'D'].includes(p.status);
   const row = (p) => {
     const x = BY['p' + p.id], m = markOf({ id: p.id }), w = x && (D.why[x.id] || { w: [] }).w;
-    return { n: p.name, s: STATUS[p.status], col: p.status === 'Q' ? 'var(--mb)' : 'var(--dn)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
+    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: gone(p) ? 'var(--dn)' : 'var(--mb)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
   };
   const teams = [...new Set([...Object.keys(D.news), ...all.map((p) => p.team)])].sort().map((t) => ({ t, tw: tint(t, 0.3), go: gid(t) ? openG(gid(t)) : () => {}, l: teamOut(t) })).filter((z) => z.l.length);
   const known = shell.week.out.known;
-  return { mine: mine.map(row), noMine: !mine.length, teams, noTeams: !teams.length, teamT: known ? 'No team on this slate is missing anyone who matters.' : 'Team news needs a sync first.', outAll: () => open({ kind: 'hurt' }), outN: `Everyone with a status, ${all.length}` };
+  return { mine: mine.map(row), noMine: !mine.length, teams, noTeams: !teams.length, teamT: known ? 'No team on this slate is missing anyone who matters.' : 'Team news needs a sync first.', pnote: shell.week.out.practice, outAll: () => open({ kind: 'hurt' }), outN: sat.length ? `Everyone with a status or a missed practice, ${all.length + sat.length}` : `Everyone with a status, ${all.length}` };
 }
 
 // -- his pool. A press shows at once, then goes to the sheet; the sheet's answer always wins
-const pool = { want: {}, way: {}, sending: null, no: 0 };
+// `all`: who Add all put there, once the sheet has said so: Take those back out can never touch a choice of his own.
+// `adding`, `undo`: the same players on their way in and out
+const pool = { want: {}, way: {}, sending: null, no: 0, all: {}, adding: {}, undo: {} };
 const markOf = (x) => { const k = 'p' + x.id; return k in pool.want ? pool.want[k] : ((BY[k] || {}).m || ''); };
 
 // the stacks he added whole, each with who was in his GPP pool before it: kept in this browser, so a reload does not change
@@ -753,11 +760,13 @@ const stacked = {
 // [who, what he wants, what the page had, what was on its way to the sheet, what was on its way a reload before that]
 const pressKey = () => `dfs-pool-${shell.week.season}-${shell.week.week}-${shell.week.slate}`;
 function savePresses() {
+  try { if (Object.keys(pool.all).length) sessionStorage.setItem(pressKey() + '-all', JSON.stringify(pool.all)); else sessionStorage.removeItem(pressKey() + '-all'); } catch (e) { /* as below */ }
   const way = new Map(pool.sending || []), left = Object.entries(pool.want).filter(([k, m]) => BY[k] && (way.has(k) || m !== BY[k].m)).map(([k, m]) => [k, m, BY[k].m, way.has(k) ? way.get(k) : null, k in pool.way ? pool.way[k] : null]);
   try { if (left.length) sessionStorage.setItem(pressKey(), JSON.stringify({ at: Date.now(), left })); else sessionStorage.removeItem(pressKey()); } catch (e) { /* private window: they live as long as the page */ }
 }
 function resumePresses() {
   let kept = null;
+  try { pool.all = JSON.parse(sessionStorage.getItem(pressKey() + '-all')) || {}; } catch (e) { pool.all = {}; }
   try { kept = JSON.parse(sessionStorage.getItem(pressKey())); sessionStorage.removeItem(pressKey()); } catch (e) { /* unreadable: nothing to send */ }
   if (!kept || Date.now() - kept.at > 3e4) return;
   for (const [k, m, had, way, first] of kept.left) {
@@ -772,18 +781,26 @@ function resumePresses() {
 let leaving = false;
 addEventListener('beforeunload', () => { savePresses(); leaving = true; setTimeout(() => { leaving = false; if (pool.cut) { pool.cut = false; pool.sending = null; sendPool(); } }, 3000); });
 
-function setPool(pairs) {
-  for (const [x, m] of pairs) pool.want[key(x)] = m;
+// the page, and the suggestions when they are open: both show his pool
+function drawPool() { if (shell.panel && shell.panel.kind === 'start') drawPanel(); else board.setState({}); }
+
+function setPool(pairs, whole = false) {
+  for (const [x, m] of pairs) {
+    const k = key(x), had = pool.all[k];
+    pool.want[k] = m; delete pool.all[k]; delete pool.adding[k]; delete pool.undo[k];
+    if (whole && m) pool.adding[k] = m;
+    else if (whole && had) pool.undo[k] = had;
+  }
   savePresses();
-  board.setState({});
   sendPool();
+  drawPool(); // after: it says Saving
 }
 
 async function sendPool() {
   if (pool.sending) return;
   const sent = Object.entries(pool.want).filter(([k, m]) => BY[k] && (k in pool.way || m !== BY[k].m));
   for (const k of Object.keys(pool.want)) if (!sent.some(([s]) => s === k)) delete pool.want[k];
-  if (!sent.length) { board.setState({}); return; }
+  if (!sent.length) { drawPool(); return; }
   pool.sending = sent;
   savePresses();
   try {
@@ -792,6 +809,9 @@ async function sendPool() {
     for (const [k, m] of sent) {
       const x = BY[k], said = (r.results || {})[x.id] || { status: 'missing', value: '' };
       delete pool.way[k];
+      // not `ok`: the sheet already had him, or would not take him
+      if (said.status === 'ok' && pool.adding[k] === m) pool.all[k] = m;
+      if (pool.want[k] === m || said.status !== 'ok') { delete pool.adding[k]; delete pool.undo[k]; }
       keepPool(x, MARK[said.value] || '');
       if (pool.want[k] === m || said.status !== 'ok') delete pool.want[k];
       if (said.status === 'conflict' && MARK[said.value] !== m) other.push(`${x.n} is ${said.value ? POOLED[MARK[said.value]] : 'out of your pool'} on your sheet, changed there since this page read it. Press again to change it`);
@@ -800,7 +820,10 @@ async function sendPool() {
     if (other.length) toast(other.join('. ') + '.');
   } catch (e) {
     if (leaving) { pool.cut = true; return; }
-    for (const [k] of sent) delete pool.way[k];
+    for (const [k] of sent) {
+      delete pool.way[k]; delete pool.adding[k];
+      if (pool.undo[k]) { pool.all[k] = pool.undo[k]; delete pool.undo[k]; } // still there, so still his to take back
+    }
     for (const [k, m] of sent) if (pool.want[k] === m) delete pool.want[k];
     toast(e.lost ? 'Not saved: the page lost its server. Run dfs week serve again.' : 'Not saved. ' + e.message.replace(/\.?$/, '.'));
   }
@@ -849,6 +872,7 @@ window.addEventListener('resize', () => board.setState({ iw: document.documentEl
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && board.state.menu) { e.stopImmediatePropagation(); board.setState({ menu: '' }); return; }
   const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-  if (by && shell.panel && shell.panel.kind === 'player' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && board.walk(by)) e.preventDefault();
+  // only along the list he can see
+  if (by && shell.view === 'build' && !(shell.back && ['team', 'start'].includes(shell.back.kind)) && shell.panel && shell.panel.kind === 'player' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && board.walk(by)) e.preventDefault();
 }, true);
 document.addEventListener('click', (e) => { if (board.state.menu && !e.target.closest('.pop,[aria-expanded=true]')) board.setState({ menu: '' }); });

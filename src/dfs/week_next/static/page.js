@@ -114,7 +114,7 @@ function bullets(items) {
 function playerRow(p) {
   return h('button', { type: 'button', cls: 'row', 'data-player': p.id, on: { click: () => open({ kind: 'player', id: p.id }) } },
     h('b', null, p.name), h('span', null, `${p.pos} ${p.team}, ${money(p.salary)}`),
-    h('em', null, p.pool ? 'In your pool' : p.points >= 1 ? p.points.toFixed(1) + ' points' : ''));
+    h('em', null, p.pool ? 'In your pool' : p.points >= 1 ? p.points.toFixed(1) + ' points' : ''), p.practice ? h('small', null, upper(p.practice)) : null);
 }
 
 // what we know about why: his own facts, else his team's news, else that there is none, or that nobody has looked
@@ -141,11 +141,11 @@ const PANELS = {
       p.pool ? h('p', null, KIND[p.pool] + '.') : null);
   },
   hurt() {
-    const all = S.week.players.filter((p) => STATUS[p.status]);
-    return h('div', { cls: 'sheet' }, h('h2', null, 'Everyone with a status'), Object.entries(STATUS).map(([code, word]) => {
-      const list = all.filter((p) => p.status === code);
+    const all = S.week.players.filter((p) => STATUS[p.status]), sat = S.week.players.filter((p) => p.missed && !STATUS[p.status]);
+    return h('div', { cls: 'sheet' }, h('h2', null, 'Everyone with a status'), [...Object.entries(STATUS).filter(([c]) => c !== 'IR'), ['', 'Missed practice, no status yet'], ['IR', STATUS.IR]].map(([code, word]) => {
+      const list = code ? all.filter((p) => p.status === code) : sat;
       return list.length ? h('section', null, h('h3', null, `${word}, ${list.length}`), list.map(playerRow)) : null;
-    }));
+    }), S.week.out.practice ? h('p', { cls: 'note' }, S.week.out.practice) : null);
   },
   health() {
     const w = S.week, bad = w.sources.filter((s) => s.state !== 'ok'), old = { failed: 'down', pending: 'warn', old: 'warn' }, good = w.sources.length - bad.length;
@@ -166,7 +166,7 @@ const PANELS = {
 };
 
 function drawPanel() {
-  const at = S.panel, team = !at ? '' : at.kind === 'player' ? (byId(at.id) || {}).team : at.kind === 'game' && G[at.id] ? G[at.id].h : '';
+  const at = S.panel, team = !at ? '' : at.kind === 'player' ? (byId(at.id) || {}).team : at.kind === 'game' && G[at.id] ? G[at.id].h : at.kind === 'team' ? at.id : '';
   const color = S.week && S.week.colors[team];
   document.body.classList.toggle('open', !!at);
   document.body.classList.toggle('teamed', !!color);
@@ -184,7 +184,7 @@ function drawPanel() {
   const all = () => [...$('body').querySelectorAll('button,a,input,select,textarea')], held = all().indexOf(document.activeElement);
   const key = held >= 0 && document.activeElement.textContent;
   $('body').replaceChildren(sheet);
-  if (held >= 0) { const now = all(); (now.find((n) => n.textContent === key) || now[held] || $('shut')).focus({ preventScroll: true }); }
+  if (held >= 0) { const now = all(); ((now[held] && now[held].textContent === key && now[held]) || now.find((n) => n.textContent === key) || now[held] || $('shut')).focus({ preventScroll: true }); }
 }
 
 // Lock, Close and More reflow beside the panel: what he pressed stays where it was on the screen
@@ -201,14 +201,16 @@ function staying(el) {
   return () => { addEventListener('wheel', mine, { once: true, passive: true }); hold(); };
 }
 
-const BACK = { out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
+const BACK = { player: 'the player', team: 'team usage', start: 'the suggestions', out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
 // `from` is what he pressed: where the focus goes back to, and whether it was inside the panel (then there is a way back)
 // `next`: the arrows went on to the next player, so the way back stays
 function open(at, from = S.from, next = false) {
   if (!S.week) { S.early = [at, from]; return; } // pressed before the week was read: it opens as soon as it is
   const was = S.panel, inside = was && from && $('panel').contains(from);
-  if (next) { /* as it was */ } else if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
+  if (next) { /* as it was */ } else if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop, back: S.back };
   else if (S.back && S.back.kind === at.kind) S.back = null;
+  // he opens as he is this week unless what was pressed (or the way back) says which week
+  if (at.kind === 'player') { const was1 = board.state.wkc; board.state = { ...board.state, wkc: at.wk || 0, tab: at.wk ? 'Weeks' : was1 ? 'Why' : board.state.tab }; }
   board.state = { ...board.state, quick: !!was, an: board.state.an + 1, menu: '' };
   S.panel = at;
   const stay = inside ? () => {} : staying(from);
@@ -228,7 +230,7 @@ function shut() {
   if (back) back.focus({ preventScroll: true });
   S.opener = null;
 }
-function goBack() { const at = S.back; S.back = null; S.from = $('back'); open(at); $('panel').focus({ preventScroll: true }); }
+function goBack() { const at = S.back; S.back = at.back || null; S.from = $('back'); open(at); $('panel').focus({ preventScroll: true }); }
 
 // a short answer at the bottom of the page that leaves by itself
 let toastTimer = 0;
