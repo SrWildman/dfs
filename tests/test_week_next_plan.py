@@ -158,6 +158,7 @@ def test_moving_a_player_to_flex_past_a_late_swap_never_has_anyone_twice():
     assert put("axcdefghi", [(2, "x")], late=[(1,)])[0] == "abxdefghi"
 
 
+@pytest.mark.slow  # thousands of random lineups: over 3 s on a busy machine
 def test_no_run_of_presses_doubles_loses_or_misreads_a_player():
     script = Path(__file__).with_name("plan_random.js")
     run = subprocess.run([NODE, str(script), str(page.STATIC / "plan.js")], capture_output=True, text=True)

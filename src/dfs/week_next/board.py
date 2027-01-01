@@ -546,10 +546,16 @@ def stacks(rows: list[dict]) -> list[dict]:
     ]
 
 
+def _day(at: datetime | None) -> str:
+    return f"{at.astimezone(ET):%a}" if at else ""
+
+
 def practice(inp: WeekInputs) -> dict[str, str]:
     """EdgeRaw Id -> his practice reports this week in words, for everyone a report named."""
     trends = practice_reports.by_edge_id(inp.practice, inp.edge or [])
-    return {pid: text for pid, t in trends.items() if (text := reasons.practice_text(t.steps))}
+    return {
+        pid: text for pid, t in trends.items() if (text := reasons.practice_text(t.steps, _day(t.last_seen)))
+    }
 
 
 ROLE = {

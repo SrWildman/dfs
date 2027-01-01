@@ -53,6 +53,19 @@ def test_a_quarterbacks_targets_are_blank_not_zero_and_a_trade_counts_only_his_g
     rows = [his("Bo Arm", "QB", 1, "", 5), his("Cal Wide", "WR", 1, 6, 0, team="NYJ")]
     l1 = usage.teams(EDGE, rows, [team(1)])["SF"]["w"]["all"]["l"]
     assert [(p["n"], p["t"], p["id"]) for p in l1] == [("Bo Arm", [0.0, None], "")]
+    assert l1[0]["to"] == "-"
+
+
+def test_someone_who_left_says_where_he_is_now():
+    rows = [
+        his("Ann Back", "RB", 1, 3, 10),
+        his("Old Hand", "WR", 1, 6, 0),
+        his("Old Hand", "WR", 2, 6, 0, team="ATL"),
+    ]
+    moved = [{**EDGE[0], "Team": "NYJ"}, EDGE[1]]  # Ann has a salary with another team, Old Hand has none
+    out = usage.teams(moved, rows, [team(1)])["SF"]["w"]["all"]["l"]
+    assert {p["n"]: (p["id"], p["to"]) for p in out} == {"Ann Back": ("1", "NYJ"), "Old Hand": ("", "ATL")}
+    assert usage.teams(EDGE, rows, [team(1)])["SF"]["w"]["all"]["l"][0]["to"] == ""
 
 
 def test_no_weekly_file_is_no_team():
@@ -62,7 +75,9 @@ def test_no_weekly_file_is_no_team():
 def test_the_practice_sentence_gives_each_day_a_sync_saw():
     steps = [("Wed", "DNP"), ("Thu", "Limited"), ("Fri", "Full")]
     said = "did not practice as of Wed, limited in practice by Thu, practiced in full by Fri"
-    assert reasons.practice_text(steps) == said and reasons.practice_text([]) == ""
+    assert reasons.practice_text(steps) == said and reasons.practice_text([], "Fri") == ""
+    assert reasons.practice_text(steps[:1], "Fri") == "did not practice as of Wed, the same on Fri"
+    assert reasons.practice_text(steps[:1], "Wed") == "did not practice as of Wed"
 
 
 def why(avail, seen):

@@ -7,7 +7,7 @@ import csv
 from datetime import UTC, datetime
 
 import pytest
-from test_week_ui_browser import Served, until
+from test_week_ui_browser import EDGE, Served, until
 from week_season_files import write_season
 
 from dfs import practice
@@ -163,3 +163,66 @@ def test_the_suggested_pool_adds_everyone_and_takes_only_those_back_out(extras):
     settled()
     assert pools() == [own, *("" for _ in want[1:])]
     assert link.inner_text().startswith(str(count - 1))
+
+
+def start_ids(pg):
+    return pg.evaluate("window.dfsNext.week.board.start.map((z) => z.id)")
+
+
+def saved(pg):
+    until(pg, "!document.querySelector('#sub [role=status]')")
+
+
+def test_add_all_never_takes_out_someone_he_added_on_the_sheet_himself(extras):
+    pg, served, _ = extras
+    names = {r["Id"]: r["Name"] for r in served.rows}
+    first = pg.evaluate("window.dfsNext.week.board.start[0]")
+    his = {"C": "Cash", "G": "GPP", "B": "Both"}[first["m"]]
+    served.sheet.put(EDGE, served.row_of(names[first["id"]]), 0, his)  # on the sheet, after the page read it
+    count = len(start_ids(pg))
+    pg.click("#sub button:has-text('suggested')")
+    pg.click(f"#panel button:text-is('Add all {count}')")
+    saved(pg)
+    pg.click(f"#panel button:text-is('Take those {count - 1} back out')")
+    saved(pg)
+    assert served.pool(names[first["id"]]) == his
+    assert all(served.pool(names[i]) == "" for i in start_ids(pg) if i != first["id"])
+
+
+def test_a_save_that_fails_leaves_the_suggestions_as_they_were(extras):
+    pg, _, _ = extras
+    count = len(start_ids(pg))
+    pg.route(
+        "**/api/pool?*", lambda r: r.fulfill(status=409, json={"error": "dfs sync is writing the sheet"})
+    )
+    pg.click("#sub button:has-text('suggested')")
+    pg.click(f"#panel button:text-is('Add all {count}')")
+    until(pg, "document.getElementById('toast').textContent.includes('Not saved')")
+    assert pg.locator(f"#panel button:text-is('Add all {count}')").count() == 1
+    assert pg.locator("#panel .mini[aria-pressed=true]").count() == 0
+    assert pg.locator("#panel button:has-text('back out')").count() == 0
+
+
+def test_someone_ruled_out_while_the_suggestions_are_open_leaves_them(extras):
+    pg, _, _ = extras
+    ids = start_ids(pg)
+    pg.click("#sub button:has-text('suggested')")
+    pg.evaluate("() => { const b = window.dfsNext.week.board; b.start = b.start.slice(1); }")
+    pg.click("#panel .sug >> nth=1 >> .mini >> nth=0")  # anything that draws the panel again
+    saved(pg)
+    name = pg.evaluate(f"window.dfsNext.week.players.find((p) => p.id === '{ids[0]}').name")
+    assert name not in pg.locator("#panel").inner_text()
+
+
+def test_a_player_opens_as_he_is_this_week_from_a_list_in_the_panel(extras):
+    pg, _, _ = extras
+    pg.click('#days button:text-is("Close")')
+    pg.click('#season button[aria-label^="Week 8,"]')
+    pg.click('#season button[title="Open his card for this week"] >> nth=0')
+    assert "Week 8" in pg.locator("#panel").inner_text()
+    pg.click("#panel button:has-text('See who gets the ball')")
+    pg.click("#panel button.use >> nth=0")
+    assert pg.locator("#panel button:text-is('Cash')").count() == 1  # this week, where he can be picked
+    pg.click("#back")
+    pg.click("#back")
+    assert "Week 8" in pg.locator("#panel").inner_text()  # and the way back is the week he was looking at

@@ -25,8 +25,8 @@ function shareList(t, w, k, what) {
   return h('section', null, h('h3', null, `${what}, ${one(team)} a game`),
     h('div', { cls: 'use hd' }, h('span'), h('span'), h('span', null, 'Share'), h('span', null, 'A game'), h('span', null, 'Snaps')),
     l.map((p) => {
-      const now = p.id && byId(p.id), q = now && now.status;
-      return row([h('span', null, h('b', null, called(p, w.l), q ? h('em', { cls: q === 'Q' ? 't-warn' : 't-down', title: STATUS[q] }, q) : null), h('small', null, p.g < w.g ? `${p.p}, ${p.g} of ${w.g} games` : p.p)),
+      const now = p.id && byId(p.id), q = now && now.status, gone = p.to && (p.to === '-' ? 'no salary' : 'now ' + p.to);
+      return row([h('span', null, h('b', null, called(p, w.l), q ? h('em', { cls: q === 'Q' ? 't-warn' : 't-down', title: STATUS[q] }, q) : null), h('small', null, gone ? `${p.p}, ${gone}` : p.g < w.g ? `${p.p}, ${p.g} of ${w.g} games` : p.p)),
         h('i', null, h('i', { style: `width: ${(p[k][0] / top * 100).toFixed(0)}%; background: ${tcol(t)}` })), h('span', null, pct0(p[k][0])), h('span', null, one(p[k][1])), h('span', null, pct0(p.sn))], p);
     }),
     rest >= 1 ? row([h('span', null, 'Everyone else'), h('i'), h('span', null, pct0(rest)), h('span'), h('span')]) : null);
@@ -52,35 +52,35 @@ PANELS.team = ({ id }) => {
 // -- the suggested starting pool: the same list as the old page's. Nobody he has already picked is on it
 const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z)) : []);
 const FOR = { C: 'For cash', G: 'For GPPs', B: 'For both' };
-function addAll(at) {
-  const left = at.list.filter((z) => BY['p' + z.id] && !markOf(z));
-  at.added = left.map((z) => [z.id, z.m]);
-  setPool(left.map((z) => [z, z.m]));
-  drawPanel();
+// who Add all put there and nothing has changed since
+function addedAll() {
+  for (const [k, m] of Object.entries(pool.all)) if (!BY[k] || markOf(BY[k]) !== m) delete pool.all[k];
+  return Object.keys(pool.all).map((k) => BY[k]);
 }
-function takeBack(at) {
-  setPool(at.added.filter(([id, m]) => markOf({ id }) === m).map(([id]) => [{ id }, '']));
-  at.added = null;
-  drawPanel();
+// who the panel lists: the suggestions as they stand, and anyone he has pressed here, until he is ruled out
+function offered(at) {
+  const now = S.week.sheet.closed ? [] : D.start.filter((z) => BY['p' + z.id]), fresh = new Map(now.map((z) => [z.id, z]));
+  const kept = (at.list || []).filter((z) => BY['p' + z.id] && !fresh.has(z.id) && (markOf(z) || ((at.pressed || {})[z.id] && !/D|OUT|IR/.test(BY['p' + z.id].q))));
+  at.list = [...now.filter((z) => !markOf(z) || (at.list || []).some((o) => o.id === z.id)), ...kept];
+  return at.list;
 }
-function pressMark(z, k) {
+function pressMark(at, z, k) {
   const m = markOf(z), on = m === k || m === 'B';
+  at.pressed = { ...at.pressed, [z.id]: 1 };
   setPool([[z, on ? (m === 'B' ? (k === 'C' ? 'G' : 'C') : '') : m ? 'B' : k]]);
-  drawPanel();
 }
 PANELS.start = (at) => {
-  if (!at.list) at.list = suggested();
-  const list = at.list.filter((z) => BY['p' + z.id]), left = list.filter((z) => !markOf(z)), shut1 = S.week.sheet.closed;
+  const list = offered(at), whole = pool.sending ? [] : addedAll(), left = list.filter((z) => !markOf(z)), shut1 = S.week.sheet.closed;
   const two = (z, x) => h('span', { cls: 'two' }, ['C', 'G'].map((k) => {
     const on = markOf(z) === k || markOf(z) === 'B', t = k === 'C' ? 'cash' : 'GPP';
-    return h('button', { type: 'button', cls: 'cg mini', 'aria-pressed': String(on), 'aria-label': `${x.n}${on ? ', take out of ' : ', add to '}${t} pool`, on: { click: () => pressMark(z, k) } }, k);
+    return h('button', { type: 'button', cls: 'cg mini', 'aria-pressed': String(on), 'aria-label': `${x.n}${on ? ', take out of ' : ', add to '}${t} pool`, on: { click: () => pressMark(at, z, k) } }, k);
   }));
   return h('div', { cls: 'sheet start' },
     h('div', null, h('h2', null, 'Suggested starting pool'), h('span', { cls: 'sub' }, 'Players the numbers like who were not in your pool. A place to start: so far this list has done no better than your own picks.')),
     !list.length ? h('p', null, 'Everyone suggested is already in your pool.')
       : shut1 ? h('p', null, S.week.sheet.says)
-      : h('div', { cls: 'acts' }, left.length ? h('button', { type: 'button', cls: 'go', on: { click: () => addAll(at) } }, left.length === 1 ? 'Add the one left' : `Add all ${left.length}`) : h('p', null, 'All of them are in your pool.'),
-        at.added && at.added.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => takeBack(at) } }, `Take those ${at.added.length} back out`) : null),
+      : h('div', { cls: 'acts' }, left.length ? h('button', { type: 'button', cls: 'go', on: { click: () => { at.pressed = { ...at.pressed, ...Object.fromEntries(left.map((z) => [z.id, 1])) }; setPool(left.map((z) => [z, z.m]), true); } } }, left.length === 1 ? 'Add the one left' : `Add all ${left.length}`) : h('p', null, 'All of them are in your pool.'),
+        pool.sending ? h('p', { role: 'status' }, 'Saving') : whole.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => setPool(whole.map((x) => [x, ''])) } }, whole.length === 1 ? 'Take him back out' : `Take those ${whole.length} back out`) : null),
     PS.map((p) => {
       const l = list.filter((z) => BY['p' + z.id].p === p);
       return l.length ? h('section', null, h('h3', null, NAME[p]), l.map((z) => {

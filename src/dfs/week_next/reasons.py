@@ -110,11 +110,14 @@ def _favored(spread: float) -> str:
     return "a pick" if spread == 0 else f"favored by {-spread:g}" if spread < 0 else f"underdog by {spread:g}"
 
 
-def practice_text(steps: list[tuple[str, str]]) -> str:
+def practice_text(steps: list[tuple[str, str]], last: str = "") -> str:
     """The week's practice reports in words, each with the day a sync first SAW it (`practice.Trend.steps`):
-    "did not practice as of Wed, limited in practice by Thu". "" when no sync saw one."""
+    "did not practice as of Wed, limited in practice by Thu". `last` is the day of the
+    newest report: one that has not changed since says so. "" when no sync saw one."""
     said = [(PRACTICE.get(word[:3], "") or "did not practice", day) for day, word in steps]
-    return ", ".join(f"{word} {'by' if i else 'as of'} {day}" for i, (word, day) in enumerate(said))
+    return ", ".join(f"{word} {'by' if i else 'as of'} {day}" for i, (word, day) in enumerate(said)) + (
+        f", the same on {last}" if said and last and last != said[-1][1] else ""
+    )
 
 
 def _status(row: Mapping, report: Mapping, seen: str) -> list[list[str]]:

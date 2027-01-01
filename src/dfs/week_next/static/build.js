@@ -40,14 +40,14 @@ class Board {
   openPlayer(x, week = 0) {
     const at = shell.panel, same = at && at.kind === 'player' && at.id === x.id && this.state.wkc === week;
     if (same) { shut(); return; }
-    this.state = { ...this.state, wkc: week, tab: week ? 'Weeks' : this.state.wkc ? 'Why' : this.state.tab, menu: '' };
-    open({ kind: 'player', id: x.id });
+    this.state = { ...this.state, menu: '' };
+    open({ kind: 'player', id: x.id, wk: week });
   }
   // the next or previous player in the order the view shows them
   walk(by) {
     const l = this.order || [], i = l.indexOf(this.state.sel), to = i < 0 ? l[by > 0 ? 0 : l.length - 1] : l[i + by]; // someone not on show starts from the top
     if (!to) return false;
-    open({ kind: 'player', id: to.slice(1) }, null, true);
+    open({ kind: 'player', id: to.slice(1), wk: this.state.wkc }, null, true);
     requestAnimationFrame(() => { const row = $('r-' + to); if (row) row.scrollIntoView({ block: 'nearest' }); });
     return true;
   }
@@ -162,7 +162,7 @@ class Board {
         h0 = Math.max(...hh, 1), smx = Math.max(...W.s.map((z) => z[1]), x.c, 1);
       const his = x.p === 'DST' ? 'their' : 'his', him = x.p === 'DST' ? 'them' : 'him', theirs = W.w.length ? [] : D.news[x.t] || [];
       const wz = S.wkc ? detail(x).wk.find((z) => z[0] === S.wkc) : null;
-      return { n: x.n, hasU: !!teamUse(x.t), use: toTeam(x.t), useT: 'See who gets the ball for ' + x.t, past: !!S.wkc, cur: !S.wkc, pgo: () => set({ wkc: 0, tab: 'Why' }), sub: S.wkc ? x.p + ' ' + x.t + (wz ? ' v ' + wz[1] : '') + ', Week ' + S.wkc : [x.p + ' ' + x.t + ' v ' + x.o, W.k, money(x.s)].filter(Boolean).join(', '), v: S.wkc ? one(wz && wz[8]) : V(x) < 0 ? Math.abs(V(x)).toFixed(1) : sg(V(x)), vl: S.wkc ? 'points in Week ' + S.wkc : !has(V(x)) ? (x.c ? 'This sync has no value for ' + him : 'No projection, so no value yet') : flex && FX.includes(x.p) ? 'points ' + (V(x) < 0 ? 'below' : 'above') + ' what the salary buys at flex' : V(x) < 0 ? 'points below ' + his + ' price' : Number(Math.abs(V(x)).toFixed(1)) ? 'points above ' + his + ' price' : 'right at ' + his + ' price', c: hue(x),
+      return { n: x.n, hasU: !!teamUse(x.t), use: toTeam(x.t), useT: 'See who gets the ball for ' + x.t, past: !!S.wkc, cur: !S.wkc, pgo: () => { shell.panel.wk = 0; set({ wkc: 0, tab: 'Why' }); }, sub: S.wkc ? x.p + ' ' + x.t + (wz ? ' v ' + wz[1] : '') + ', Week ' + S.wkc : [x.p + ' ' + x.t + ' v ' + x.o, W.k, money(x.s)].filter(Boolean).join(', '), v: S.wkc ? one(wz && wz[8]) : V(x) < 0 ? Math.abs(V(x)).toFixed(1) : sg(V(x)), vl: S.wkc ? 'points in Week ' + S.wkc : !has(V(x)) ? (x.c ? 'This sync has no value for ' + him : 'No projection, so no value yet') : flex && FX.includes(x.p) ? 'points ' + (V(x) < 0 ? 'below' : 'above') + ' what the salary buys at flex' : V(x) < 0 ? 'points below ' + his + ' price' : Number(Math.abs(V(x)).toFixed(1)) ? 'points above ' + his + ' price' : 'right at ' + his + ' price', c: hue(x),
       marks: [['Cash', 'C'], ['GPP', 'G']].map(([t, k]) => {
         const on = inP(x, k);
         return {
@@ -740,7 +740,8 @@ function whoIsOut(openG) {
 }
 
 // -- his pool. A press shows at once, then goes to the sheet; the sheet's answer always wins
-const pool = { want: {}, way: {}, sending: null, no: 0 };
+// `all`: who Add all put there, so Take those back out can never touch a choice of his own
+const pool = { want: {}, way: {}, sending: null, no: 0, all: {} };
 const markOf = (x) => { const k = 'p' + x.id; return k in pool.want ? pool.want[k] : ((BY[k] || {}).m || ''); };
 
 // the stacks he added whole, each with who was in his GPP pool before it: kept in this browser, so a reload does not change
@@ -774,18 +775,21 @@ function resumePresses() {
 let leaving = false;
 addEventListener('beforeunload', () => { savePresses(); leaving = true; setTimeout(() => { leaving = false; if (pool.cut) { pool.cut = false; pool.sending = null; sendPool(); } }, 3000); });
 
-function setPool(pairs) {
-  for (const [x, m] of pairs) pool.want[key(x)] = m;
+// the page, and the suggestions when they are open: both show his pool
+function drawPool() { if (shell.panel && shell.panel.kind === 'start') drawPanel(); else board.setState({}); }
+
+function setPool(pairs, whole = false) {
+  for (const [x, m] of pairs) { pool.want[key(x)] = m; if (whole) pool.all[key(x)] = m; else delete pool.all[key(x)]; }
   savePresses();
-  board.setState({});
   sendPool();
+  drawPool(); // after: it says Saving
 }
 
 async function sendPool() {
   if (pool.sending) return;
   const sent = Object.entries(pool.want).filter(([k, m]) => BY[k] && (k in pool.way || m !== BY[k].m));
   for (const k of Object.keys(pool.want)) if (!sent.some(([s]) => s === k)) delete pool.want[k];
-  if (!sent.length) { board.setState({}); return; }
+  if (!sent.length) { drawPool(); return; }
   pool.sending = sent;
   savePresses();
   try {
@@ -794,6 +798,7 @@ async function sendPool() {
     for (const [k, m] of sent) {
       const x = BY[k], said = (r.results || {})[x.id] || { status: 'missing', value: '' };
       delete pool.way[k];
+      if (said.status !== 'ok') delete pool.all[k]; // the sheet already had him, or would not take him
       keepPool(x, MARK[said.value] || '');
       if (pool.want[k] === m || said.status !== 'ok') delete pool.want[k];
       if (said.status === 'conflict' && MARK[said.value] !== m) other.push(`${x.n} is ${said.value ? POOLED[MARK[said.value]] : 'out of your pool'} on your sheet, changed there since this page read it. Press again to change it`);
@@ -802,7 +807,7 @@ async function sendPool() {
     if (other.length) toast(other.join('. ') + '.');
   } catch (e) {
     if (leaving) { pool.cut = true; return; }
-    for (const [k] of sent) delete pool.way[k];
+    for (const [k] of sent) { delete pool.way[k]; delete pool.all[k]; }
     for (const [k, m] of sent) if (pool.want[k] === m) delete pool.want[k];
     toast(e.lost ? 'Not saved: the page lost its server. Run dfs week serve again.' : 'Not saved. ' + e.message.replace(/\.?$/, '.'));
   }

@@ -184,7 +184,7 @@ function drawPanel() {
   const all = () => [...$('body').querySelectorAll('button,a,input,select,textarea')], held = all().indexOf(document.activeElement);
   const key = held >= 0 && document.activeElement.textContent;
   $('body').replaceChildren(sheet);
-  if (held >= 0) { const now = all(); (now.find((n) => n.textContent === key) || now[held] || $('shut')).focus({ preventScroll: true }); }
+  if (held >= 0) { const now = all(); ((now[held] && now[held].textContent === key && now[held]) || now.find((n) => n.textContent === key) || now[held] || $('shut')).focus({ preventScroll: true }); }
 }
 
 // Lock, Close and More reflow beside the panel: what he pressed stays where it was on the screen
@@ -209,6 +209,8 @@ function open(at, from = S.from, next = false) {
   const was = S.panel, inside = was && from && $('panel').contains(from);
   if (next) { /* as it was */ } else if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop, back: S.back };
   else if (S.back && S.back.kind === at.kind) S.back = null;
+  // he opens as he is this week unless what was pressed (or the way back) says which week
+  if (at.kind === 'player') { const was1 = board.state.wkc; board.state = { ...board.state, wkc: at.wk || 0, tab: at.wk ? 'Weeks' : was1 ? 'Why' : board.state.tab }; }
   board.state = { ...board.state, quick: !!was, an: board.state.an + 1, menu: '' };
   S.panel = at;
   const stay = inside ? () => {} : staying(from);

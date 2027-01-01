@@ -148,14 +148,14 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
     (
         "The Week page",
         "Four views. Build: the slate seven ways (Value, Map, Ownership, Workload, Games, Stacks, Table), "
-        "all sharing one pool and one set of filters. Every player has a C and a G button: C for your cash "
-        "pool, G for GPP, both for both. Press a name and everything about him opens on the right: why his "
-        "number is what it is, practice, his numbers, his weeks and the model. Press a game for both teams. "
-        "Lock: your lineups side by side, what needs you before kickoff and who fits a spot. A swap there is "
-        "a plan kept in your browser: make it here or on DraftKings and the page checks it off. Close: what "
-        "the week made or cost, why, and Color Wars. More: builds and your rules, contests, bankroll, "
-        "leagues, team usage, sources, the glossary and every command. A source that has not published yet "
-        "shows as not published, not failed.",
+        "all sharing one pool and one set of filters. Every player on it has a C and a G button: C for your "
+        "cash pool, G for GPP, both for both. Press a name and everything about him opens on the right: why "
+        "his number is what it is, practice, his numbers, his weeks and the model. Press a game for both "
+        "teams. Lock: your lineups side by side, what needs you before kickoff and who fits a spot. A swap "
+        "there is a plan kept in your browser: make it here or on DraftKings and the page checks it off. "
+        "Close: what the week made or cost, why, and Color Wars. More: builds and your rules, contests, "
+        "bankroll, leagues, team usage, sources, the glossary and every command. A source that has not "
+        "published yet shows as not published, not failed.",
     ),
     (
         "Smaller things on the page",

@@ -21,7 +21,7 @@ def _mean(rows: list[dict], column: str, scale: float = 1.0, digits: int = 1) ->
     return round(sum(found) / len(found), digits) if found else None
 
 
-def _window(team_rows: list[dict], player_rows: list[dict], ids: dict[tuple[str, str], str]) -> dict:
+def _window(team_rows: list[dict], player_rows: list[dict], who: dict[tuple[str, str], dict]) -> dict:
     weeks = {num(r.get("Wk")) for r in team_rows}
     total = {k: sum(num(r.get(k)) or 0 for r in team_rows) for k in ("Tgt", "Car")}
     his: dict[tuple[str, str], list[dict]] = defaultdict(list)
@@ -35,7 +35,8 @@ def _window(team_rows: list[dict], player_rows: list[dict], ids: dict[tuple[str,
             continue
         players.append(
             {
-                "id": ids.get((name, pos), ""),
+                "id": who.get((name, pos), {}).get("id", ""),
+                "to": who.get((name, pos), {}).get("to", "-"),
                 "n": str(rows[-1].get("Name") or ""),
                 "p": pos,
                 "g": len(rows),
@@ -63,21 +64,38 @@ def teams(edge: list[dict], player_weeks: list[dict], team_weeks: list[dict]) ->
     """Slate team -> each window's averages and players, and its games, newest first. Empty before a
     full sync."""
     slate = {str(r.get("Team")) for r in edge if r.get("Team")}
-    ids: dict[str, dict[tuple[str, str], str]] = defaultdict(dict)
+    priced: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for r in edge:
-        ids[str(r.get("Team"))][normalize_name(str(r.get("Name") or "")), str(r.get("Position") or "")] = str(
-            r.get("Id") or ""
-        )
+        priced[normalize_name(str(r.get("Name") or "")), str(r.get("Position") or "")].append(r)
     games, people = defaultdict(list), defaultdict(list)
     for r in team_weeks:
         games[str(r.get("Team"))].append(r)
+    last: dict[tuple[str, str], str] = {}  # the team he last played for
     for r in sorted(player_weeks, key=lambda r: num(r.get("Wk")) or 0):
         people[str(r.get("Team"))].append(r)
+        last[str(r.get("NameKey") or ""), str(r.get("Position") or "")] = str(r.get("Team"))
+
+    def now(team: str) -> dict[tuple[str, str], dict]:
+        """Who played for `team` -> his Id ("" when he has no salary on this slate) and where he is now: ""
+        when still there, another team, or "-" when he has no salary and no later team."""
+        out = {}
+        for key in {(str(r.get("NameKey") or ""), str(r.get("Position") or "")) for r in people[team]}:
+            rows = priced.get(key, [])
+            row = next((r for r in rows if r.get("Team") == team), rows[0] if len(rows) == 1 else None)
+            at = str(row.get("Team")) if row else last.get(key, team)
+            there = at == team
+            out[key] = {
+                "id": str(row.get("Id") or "") if row else "",
+                "to": ("" if row else "-") if there else at,
+            }
+        return out
+
     out = {}
     for team in sorted(slate & set(games)):
+        who = now(team)
         rows = sorted(games[team], key=lambda r: num(r.get("Wk")) or 0)
         out[team] = {
-            "w": {k: _window(rows[-n:], people[team], ids[team]) for k, n in WINDOWS.items()},
+            "w": {k: _window(rows[-n:], people[team], who) for k, n in WINDOWS.items()},
             "games": [
                 [
                     int(num(r.get("Wk")) or 0),
