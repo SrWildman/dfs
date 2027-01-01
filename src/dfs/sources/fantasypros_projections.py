@@ -130,6 +130,22 @@ def _split_name_team(player_field: str) -> tuple[str, str]:
     return (parts[0], parts[1]) if len(parts) == 2 else (str(player_field), "")
 
 
+def _drop_short_name(name: str) -> str:
+    """ "Josh Allen J. Allen" -> "Josh Allen".
+
+    Since 2026-10-22 the page carries each player's name twice, the full name and a short one for narrow
+    screens, and reading the cell as text runs them together. The join's last-name fallback still matched most
+    players, but not teammates who share a last name and position (Josh and Kyle Allen, Bijan and Brian
+    Robinson), so their `FantasyProsPts` were blank. Only an exact repeat is cut: the second half must be the
+    first half with its first word down to an initial. Anything else is returned as it came."""
+    words = name.split()
+    half = len(words) // 2
+    full, short = words[:half], words[half:]
+    if half > 1 and len(short) == half and short[0] == f"{full[0][0]}." and short[1:] == full[1:]:
+        return " ".join(full)
+    return name
+
+
 def _dst_team_code(player_field: object) -> str:
     """The DST page's `Player` cell -> team code, for either label format.
 
@@ -181,7 +197,7 @@ def _parse_offense_table(html: str) -> pd.DataFrame:
             "the saved session may have expired. Run `dfs auth fantasypros` again."
         )
     names_teams = df["Player"].apply(_split_name_team)
-    df["Name"] = [nt[0] for nt in names_teams]
+    df["Name"] = [_drop_short_name(nt[0]) for nt in names_teams]
     df["Team"] = [nt[1] for nt in names_teams]
     return df
 
