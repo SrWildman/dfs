@@ -370,20 +370,20 @@
             <sc-for list="{{mz.uw}}" as="v"><button type="button" class="hv" data-click="{{v.go}}" aria-pressed="{{v.on}}" style="position: relative; width: 108px; height: 30px; font-family: var(--head); font-size: 14px; font-weight: 600; color: {{v.fg}}">{{v.t}}</button></sc-for>
           </div>
         </div>
-        <div class="ut" style="height: 34px; color: var(--dim)">
+        <div class="ut" style="--ut: {{mz.ug}}; height: 34px; color: var(--dim)">
           <sc-for list="{{mz.uh}}" as="v"><button type="button" class="hv" data-click="{{v.go}}" style="text-align: {{v.al}}; color: {{v.c}}; font-size: 13px; white-space: nowrap">{{v.t}}</button></sc-for>
           <span style="font-size: 13px">Targets, % of the team’s</span>
           <span style="font-size: 13px">Carries, % of the team’s</span>
         </div>
         <sc-for list="{{mz.ur}}" as="z">
-          <button type="button" class="ut tp" data-click="{{z.go}}" aria-label="{{z.al}}" style="--tw: {{z.tw}}; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; height: 38px; border-radius: 8px; text-align: left">
+          <button type="button" class="ut tp" data-click="{{z.go}}" aria-label="{{z.al}}" style="--ut: {{mz.ug}}; --tw: {{z.tw}}; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; height: 38px; border-radius: 8px; text-align: left">
             <b style="font-family: var(--head); font-size: 15px; font-weight: 600">{{z.t}}</b>
             <sc-for list="{{z.v}}" as="k"><span style="text-align: right">{{k.t}}</span></sc-for>
-            <span class="ub"><sc-for list="{{z.a}}" as="k"><i title="{{k.al}}" style="width: {{k.w}}%; background: {{k.bg}}">{{k.t}}</i></sc-for></span>
-            <span class="ub"><sc-for list="{{z.b}}" as="k"><i title="{{k.al}}" style="width: {{k.w}}%; background: {{k.bg}}">{{k.t}}</i></sc-for></span>
+            <span class="ub"><sc-for list="{{z.a}}" as="k"><i title="{{k.al}}" style="width: {{k.w}}%; background: {{k.bg}}; color: {{k.c}}">{{k.t}}</i></sc-for></span>
+            <span class="ub"><sc-for list="{{z.b}}" as="k"><i title="{{k.al}}" style="width: {{k.w}}%; background: {{k.bg}}; color: {{k.c}}">{{k.t}}</i></sc-for></span>
           </button>
         </sc-for>
-        <p style="margin: 12px 0 0; font-size: 13px; color: var(--dim)">A game, over these games. Over expected is how much more they pass than most teams would in the same spots. Secs a play: lower is faster. Red zone is trips inside the 20.</p>
+        <p style="margin: 12px 0 0; font-size: 13px; color: var(--dim)">Every number is a game, averaged over these games. A name in red is out or doubtful. Over expected is how much more they pass than most teams would in the same spots. Secs a play: lower is faster. Red zone is trips inside the 20.</p>
       </section>
     </sc-if>
   </sc-if>

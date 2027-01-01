@@ -625,7 +625,8 @@ class Board {
       pick('c', 'colored by', S.by, ['ownership', 'boom', 'bust', 'matchup', 'team'], (t) => set({ by: t }))
     ],
     saving: !!pool.sending, avgs: !NO && !tight,
-    sug: (() => { const n = tight && LW < 820 ? 0 : suggested().length; return { has: n > 0, t: tight ? `${n} suggested` : `${n} suggested for your pool`, go: () => showPanel({ kind: 'start' }) }; })(),
+    // beside the panel there is no room for it, except on a wide screen
+    sug: (() => { const n = suggested().length, all = addedAll().length; return { has: LW >= 1040 && n + all > 0, t: n ? `${n} suggested for your pool` : `${all} suggested, all added`, go: () => toggle('start') }; })(),
     pools: [['Cash pool', 'C', 'my cash pool', 'own'], ['GPP pool', 'G', 'my GPP pool', 'g']].map(([t, k, f, o]) => {
       const l = ALL.filter((x) => inP(x, k));
       return {
@@ -729,14 +730,15 @@ function teamOut(t) {
 }
 function whoIsOut(openG) {
   const all = shell.week.players.filter((p) => ALSO[p.status]), worst = (p) => ['OUT', 'IR', 'D', 'Q'].indexOf(p.status);
-  const mine = all.filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
+  const sat = shell.week.players.filter((p) => p.missed && !ALSO[p.status]);
+  const mine = [...all, ...sat].filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
   const row = (p) => {
     const x = BY['p' + p.id], m = markOf({ id: p.id }), w = x && (D.why[x.id] || { w: [] }).w;
-    return { n: p.name, s: STATUS[p.status], col: p.status === 'Q' ? 'var(--mb)' : 'var(--dn)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
+    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: p.status === 'Q' ? 'var(--mb)' : 'var(--dn)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '')), go: () => open({ kind: 'player', id: p.id }) };
   };
   const teams = [...new Set([...Object.keys(D.news), ...all.map((p) => p.team)])].sort().map((t) => ({ t, tw: tint(t, 0.3), go: gid(t) ? openG(gid(t)) : () => {}, l: teamOut(t) })).filter((z) => z.l.length);
   const known = shell.week.out.known;
-  return { mine: mine.map(row), noMine: !mine.length, teams, noTeams: !teams.length, teamT: known ? 'No team on this slate is missing anyone who matters.' : 'Team news needs a sync first.', outAll: () => open({ kind: 'hurt' }), outN: `Everyone with a status, ${all.length}` };
+  return { mine: mine.map(row), noMine: !mine.length, teams, noTeams: !teams.length, teamT: known ? 'No team on this slate is missing anyone who matters.' : 'Team news needs a sync first.', pnote: shell.week.out.practice, outAll: () => open({ kind: 'hurt' }), outN: `Everyone with a status, ${all.length}` };
 }
 
 // -- his pool. A press shows at once, then goes to the sheet; the sheet's answer always wins
@@ -756,11 +758,13 @@ const stacked = {
 // [who, what he wants, what the page had, what was on its way to the sheet, what was on its way a reload before that]
 const pressKey = () => `dfs-pool-${shell.week.season}-${shell.week.week}-${shell.week.slate}`;
 function savePresses() {
+  try { if (Object.keys(pool.all).length) sessionStorage.setItem(pressKey() + '-all', JSON.stringify(pool.all)); else sessionStorage.removeItem(pressKey() + '-all'); } catch (e) { /* as below */ }
   const way = new Map(pool.sending || []), left = Object.entries(pool.want).filter(([k, m]) => BY[k] && (way.has(k) || m !== BY[k].m)).map(([k, m]) => [k, m, BY[k].m, way.has(k) ? way.get(k) : null, k in pool.way ? pool.way[k] : null]);
   try { if (left.length) sessionStorage.setItem(pressKey(), JSON.stringify({ at: Date.now(), left })); else sessionStorage.removeItem(pressKey()); } catch (e) { /* private window: they live as long as the page */ }
 }
 function resumePresses() {
   let kept = null;
+  try { pool.all = JSON.parse(sessionStorage.getItem(pressKey() + '-all')) || {}; } catch (e) { pool.all = {}; }
   try { kept = JSON.parse(sessionStorage.getItem(pressKey())); sessionStorage.removeItem(pressKey()); } catch (e) { /* unreadable: nothing to send */ }
   if (!kept || Date.now() - kept.at > 3e4) return;
   for (const [k, m, had, way, first] of kept.left) {
@@ -856,6 +860,7 @@ window.addEventListener('resize', () => board.setState({ iw: document.documentEl
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && board.state.menu) { e.stopImmediatePropagation(); board.setState({ menu: '' }); return; }
   const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-  if (by && shell.panel && shell.panel.kind === 'player' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && board.walk(by)) e.preventDefault();
+  // only along the list he can see
+  if (by && shell.view === 'build' && !(shell.back && ['team', 'start'].includes(shell.back.kind)) && shell.panel && shell.panel.kind === 'player' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && board.walk(by)) e.preventDefault();
 }, true);
 document.addEventListener('click', (e) => { if (board.state.menu && !e.target.closest('.pop,[aria-expanded=true]')) board.setState({ menu: '' }); });

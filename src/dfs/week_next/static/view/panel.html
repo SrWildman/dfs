@@ -307,6 +307,7 @@
         </button>
       </sc-for>
       <button type="button" class="chip" data-click="{{outAll}}" style="margin-top: 8px">{{outN}}</button>
+      <p style="margin: 12px 0 0; font-size: 13px; line-height: 18px; color: var(--dim)">{{pnote}}</p>
     </section>
   </div>
 </sc-if>
@@ -362,6 +363,14 @@
         </div>
       </sc-for>
       <span style="font-size: 13px; color: var(--dim)">White is the higher number, or the faster team. Bars from a middle line show above or below zero.</span>
+    </section>
+    <section>
+      <h3 class="h">Who gets the ball</h3>
+      <div style="display: flex; gap: 8px">
+        <sc-for list="{{gp.us}}" as="k">
+          <button type="button" class="chip" data-click="{{k.go}}">{{k.t}}</button>
+        </sc-for>
+      </div>
     </section>
     <section>
       <h3 class="h">How good each unit is, per play</h3>
@@ -428,14 +437,6 @@
         </sc-for>
       </section>
     </sc-if>
-    <section>
-      <h3 class="h">Who gets the ball</h3>
-      <div style="display: flex; gap: 8px">
-        <sc-for list="{{gp.us}}" as="k">
-          <button type="button" class="chip" data-click="{{k.go}}">{{k.t}}</button>
-        </sc-for>
-      </div>
-    </section>
     <button type="button" class="cg" data-click="{{gp.go}}" style="height: 38px; border-radius: 10px; background: var(--chip); font-weight: 600">See both teams’ players</button>
   </div>
 </sc-if>

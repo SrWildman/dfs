@@ -121,17 +121,16 @@ def test_a_practice_day_with_no_sync_is_said(tmp_path):
     assert data.practice_note(inp) == ""
 
 
-def test_the_suggested_pool_is_the_old_pages_list_and_never_holds_someone_he_has(tmp_path):
+def test_the_suggested_pool_is_the_old_pages_list(tmp_path):
     inp = inputs(tmp_path)
-    first = board.start(inp, {})
+    first = board.start(inp)
     want = [(wb.pid(r), board.MARK[kind]) for r, kind in wb.starting_pool(wb.board(inp), {})]
     assert first and [(z["id"], z["m"]) for z in first] == want
     assert all(z["r"] for z in first)
-    left = board.start(inp, {first[0]["id"]: "GPP"})
-    assert first[0]["id"] not in [z["id"] for z in left]
 
 
 def test_the_boards_facts_read_as_words():
     said = board._plain_facts("RB4: 1 carries + 1 targets a game · soft matchup (7 of 32 vs RB) · 21 carries")
     assert said == "RB4: 1 carry + 1 target a game, soft matchup, 21 carries"
     assert board._plain_facts("4.1 targets a game") == "4.1 targets a game"
+    assert board._plain_facts("DAL implied 28.0") == "DAL is expected to score 28.0"

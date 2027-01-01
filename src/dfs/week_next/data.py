@@ -171,7 +171,10 @@ def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any
     by_id = wb.pool_by_id(inp, sheet.pool if live else None)
     lock = week_page.lock_view(inp, sheet)
     practiced = board.practice(inp)
+    sat = board.missed(inp)
     players = [player(row, by_id, inp.news or {}, practiced) for row in inp.edge or [] if wb.pid(row)]
+    for p in players:
+        p["missed"] = p["id"] in sat
     players.sort(key=lambda p: (-(p["points"] or 0), p["name"]))
     first, synced = week_playbook.first_kickoff(inp), week_playbook.last_sync(inp)
     shown = {p["team"] for p in players}

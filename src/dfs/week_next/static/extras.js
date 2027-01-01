@@ -40,16 +40,18 @@ PANELS.team = ({ id }) => {
   const fact = (t, x) => h('div', null, h('dt', null, t), h('dd', null, x));
   return h('div', { cls: 'sheet team' },
     h('div', null, h('h2', null, `Who gets the ball for ${id}`), h('span', { cls: 'sub' }, [who, v && 'v ' + v].filter(Boolean).join(', '))),
-    winSeg(108),
+    h('div', null, winSeg(108), h('p', { cls: 'note' }, 'A game he missed lowers his share.')),
     shareList(id, w, 't', 'Targets'), shareList(id, w, 'c', 'Carries'),
     h('section', null, h('h3', null, 'How they play'), h('dl', null, fact('Plays', one(w.plays)), fact('Pass', pct0(w.pass)), fact('Secs a play', one(w.pace)), fact('Red zone', one(w.rz)))),
     h('section', null, h('h3', null, 'Game by game'), h('table', { cls: 'wks' }, h('thead', null, h('tr', null, ['Wk', 'Opp', 'Plays', 'Pass', 'Secs', 'Red zone'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', null, u.games.map((z) => h('tr', null, [z[0], z[1], z[2], pct0(z[3]), one(z[5]), z[6]].map((t) => h('td', null, has(t) ? String(t) : '\u2013'))))))),
-    h('p', { cls: 'note' }, 'Share is his part of the team\u2019s total over these games, so a game he missed lowers it. A game and Snaps count only the games he played. Red zone is trips inside the 20.'),
+    h('p', { cls: 'note' }, 'Share is his part of the team\u2019s total over these games, including any he missed. A game and Snaps count only the games he played. Plays, Pass and Secs are the average of these games, so they can differ a little from the game\u2019s season numbers. Red zone is trips inside the 20.'),
     g ? h('button', { type: 'button', cls: 'go', on: { click: () => open({ kind: 'game', id: g }) } }, 'See the game') : null);
 };
 
 // -- the suggested starting pool: the same list as the old page's. Nobody he has already picked is on it
+const inkOf = document.createElement('canvas').getContext('2d');
+const wide = (s) => { inkOf.font = '500 13px ' + getComputedStyle(document.body).fontFamily; return inkOf.measureText(s).width; };
 const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z)) : []);
 const FOR = { C: 'For cash', G: 'For GPPs', B: 'For both' };
 // who Add all put there and nothing has changed since
@@ -61,7 +63,9 @@ function addedAll() {
 function offered(at) {
   const now = S.week.sheet.closed ? [] : D.start.filter((z) => BY['p' + z.id]), fresh = new Map(now.map((z) => [z.id, z]));
   const kept = (at.list || []).filter((z) => BY['p' + z.id] && !fresh.has(z.id) && (markOf(z) || ((at.pressed || {})[z.id] && !/D|OUT|IR/.test(BY['p' + z.id].q))));
-  at.list = [...now.filter((z) => !markOf(z) || (at.list || []).some((o) => o.id === z.id)), ...kept];
+  // no longer suggested since Add all put him there: he can still be taken back out
+  const put = addedAll().filter((x) => !fresh.has(x.id) && !kept.some((z) => z.id === x.id)).map((x) => ({ id: x.id, m: markOf(x), r: [], y: '' }));
+  at.list = [...now.filter((z) => !markOf(z) || 'p' + z.id in pool.all || (at.list || []).some((o) => o.id === z.id)), ...kept, ...put];
   return at.list;
 }
 function pressMark(at, z, k) {
@@ -79,14 +83,14 @@ PANELS.start = (at) => {
     h('div', null, h('h2', null, 'Suggested starting pool'), h('span', { cls: 'sub' }, 'Players the numbers like who were not in your pool. A place to start: so far this list has done no better than your own picks.')),
     !list.length ? h('p', null, 'Everyone suggested is already in your pool.')
       : shut1 ? h('p', null, S.week.sheet.says)
-      : h('div', { cls: 'acts' }, left.length ? h('button', { type: 'button', cls: 'go', on: { click: () => { at.pressed = { ...at.pressed, ...Object.fromEntries(left.map((z) => [z.id, 1])) }; setPool(left.map((z) => [z, z.m]), true); } } }, left.length === 1 ? 'Add the one left' : `Add all ${left.length}`) : h('p', null, 'All of them are in your pool.'),
-        pool.sending ? h('p', { role: 'status' }, 'Saving') : whole.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => setPool(whole.map((x) => [x, ''])) } }, whole.length === 1 ? 'Take him back out' : `Take those ${whole.length} back out`) : null),
+      : h('div', { cls: 'acts' }, left.length ? h('button', { type: 'button', cls: 'go', on: { click: () => { $('panel').focus({ preventScroll: true }); at.pressed = { ...at.pressed, ...Object.fromEntries(left.map((z) => [z.id, 1])) }; setPool(left.map((z) => [z, z.m]), true); } } }, left.length === 1 ? 'Add the one left' : `Add all ${left.length}`) : h('p', null, 'All of them are in your pool.'),
+        pool.sending ? h('p', { role: 'status' }, 'Saving') : whole.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => { $('panel').focus({ preventScroll: true }); setPool(whole.map((x) => [x, ''])); } } }, whole.length === 1 ? 'Take him back out' : `Take those ${whole.length} back out`) : null),
     PS.map((p) => {
       const l = list.filter((z) => BY['p' + z.id].p === p);
       return l.length ? h('section', null, h('h3', null, NAME[p]), l.map((z) => {
         const x = BY['p' + z.id];
         return h('div', { cls: 'sug' }, shut1 ? h('span') : two(z, x), h('button', { type: 'button', cls: 'pick', on: { click: () => open({ kind: 'player', id: z.id }) } },
-          h('span', null, h('b', null, x.n), h('em', null, `${k1(x.s)}, ${x.c.toFixed(1)}`)), h('small', null, `${FOR[z.m]}: ${z.r.join(', ')}`), h('small', null, upper(z.y))));
+          h('span', null, h('b', null, x.n), h('em', null, `${k1(x.s)}, ${x.c.toFixed(1)} points`)), z.r.length ? h('small', null, `${FOR[z.m]}: ${z.r.join(', ')}`) : null, z.y ? h('small', null, upper(z.y)) : null));
       })) : null;
     }));
 };
@@ -96,14 +100,14 @@ const UCOLS = [['team', 'Team'], ['plays', 'Plays'], ['pass', 'Pass'], ['proe', 
 function usageTab() {
   const ts = Object.keys(D ? D.usage : {}), val = (t) => (use.by === 'team' ? t : D.usage[t].w[use.win][use.by]);
   ts.sort((a, b) => { const x = val(a), y = val(b); return (has(x) && has(y) ? (x < y ? -1 : x > y ? 1 : 0) * (use.desc ? -1 : 1) : has(y) - has(x)) || (a < b ? -1 : 1); });
-  const room = (lane() - 492) / 200, fits = (s, p) => s.length * 6.5 + 10 < p * room; // pixels for one percent
+  const LW = lane(), slim = LW < 1100, room = (LW - (slim ? 186 : 492)) / 200, fits = (s, p) => wide(s) + 10 < p * room; // room: pixels for one percent
   const bar = (t, w, k) => {
     const l = w.l.filter((p) => p[k][0] >= 2).sort((a, b) => b[k][0] - a[k][0]).slice(0, 5);
-    return l.map((p, i) => ({ w: p[k][0].toFixed(1), t: [called(p, w.l) + ' ' + Math.round(p[k][0]), called(p, w.l), ''].find((s) => !s || fits(s, p[k][0])), bg: tint(t, [0.5, 0.38, 0.28, 0.2, 0.14][i]), al: `${p.n}, ${Math.round(p[k][0])}%` }));
+    return l.map((p, i) => ({ w: p[k][0].toFixed(1), c: p.id && /D|OUT|IR/.test((byId(p.id) || {}).status) ? 'var(--dn)' : 'inherit', t: [i ? '' : called(p, w.l) + ' ' + Math.round(p[k][0]), called(p, w.l)].filter(Boolean).concat('').find((s) => !s || fits(s, p[k][0])), bg: tint(t, [0.5, 0.38, 0.28, 0.2, 0.14][i]), al: `${p.n}, ${Math.round(p[k][0])}%` }));
   };
   const at = WINS.findIndex((z) => z[0] === use.win);
   return { uY: ts.length > 0, uN: !ts.length, sync: runIt('dfs sync'), ui: 3 + at * 108, uw: WINS.map(([k, t]) => ({ t, on: k === use.win, fg: k === use.win ? 'var(--ink)' : 'var(--dim)', go: setUse({ win: k }) })),
-    uh: UCOLS.map(([k, t]) => ({ t: t + (k === use.by ? (use.desc ? ' \u2193' : ' \u2191') : ''), al: k === 'team' ? 'left' : 'right', c: k === use.by ? 'var(--ink)' : 'var(--dim)',
+    ug: slim ? '52px 46px 46px' : '52px 46px 46px 96px 82px 72px', uh: (slim ? UCOLS.slice(0, 3) : UCOLS).map(([k, t]) => ({ t: t + (k === use.by ? (use.desc ? ' \u2193' : ' \u2191') : ''), al: k === 'team' ? 'left' : 'right', c: k === use.by ? 'var(--ink)' : 'var(--dim)',
       go: setUse({ by: k, desc: k === use.by ? !use.desc : !['team', 'pace'].includes(k) }) })),
-    ur: ts.map((t) => { const w = D.usage[t].w[use.win]; return { t, v: [one(w.plays), pct0(w.pass), sg(w.proe), one(w.pace), one(w.rz)].map((z) => ({ t: z })), a: bar(t, w, 't'), b: bar(t, w, 'c'), tw: S.panel && S.panel.kind === 'team' && S.panel.id === t ? tint(t, 0.4) : 'transparent', al: `${t}, who gets the ball`, go: toTeam(t) }; }) };
+    ur: ts.map((t) => { const w = D.usage[t].w[use.win]; return { t, v: [one(w.plays), pct0(w.pass), !has(w.proe) || Math.abs(w.proe) >= 0.05 ? sg(w.proe) : '0.0', one(w.pace), one(w.rz)].slice(0, slim ? 2 : 5).map((z) => ({ t: z })), a: bar(t, w, 't'), b: bar(t, w, 'c'), tw: S.panel && S.panel.kind === 'team' && S.panel.id === t ? tint(t, 0.4) : 'transparent', al: `${t}, who gets the ball`, go: toTeam(t) }; }) };
 }

@@ -141,11 +141,11 @@ const PANELS = {
       p.pool ? h('p', null, KIND[p.pool] + '.') : null);
   },
   hurt() {
-    const all = S.week.players.filter((p) => STATUS[p.status]);
+    const all = S.week.players.filter((p) => STATUS[p.status]), sat = S.week.players.filter((p) => p.missed && !STATUS[p.status]);
     return h('div', { cls: 'sheet' }, h('h2', null, 'Everyone with a status'), Object.entries(STATUS).map(([code, word]) => {
       const list = all.filter((p) => p.status === code);
       return list.length ? h('section', null, h('h3', null, `${word}, ${list.length}`), list.map(playerRow)) : null;
-    }), S.week.out.practice ? h('p', { cls: 'note' }, S.week.out.practice) : null);
+    }), sat.length ? h('section', null, h('h3', null, `Missed practice, no status yet, ${sat.length}`), sat.map(playerRow)) : null, S.week.out.practice ? h('p', { cls: 'note' }, S.week.out.practice) : null);
   },
   health() {
     const w = S.week, bad = w.sources.filter((s) => s.state !== 'ok'), old = { failed: 'down', pending: 'warn', old: 'warn' }, good = w.sources.length - bad.length;

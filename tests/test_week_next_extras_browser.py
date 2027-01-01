@@ -14,6 +14,12 @@ from dfs import practice
 
 pytestmark = [pytest.mark.browser, pytest.mark.slow]
 
+# who is suggested and not in his pool yet: the week sends both
+OPEN = (
+    "window.dfsNext.week.board.start.filter("
+    "(z) => !window.dfsNext.week.board.players.find((p) => p.id === z.id).m)"
+)
+
 
 def write_rows(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -49,6 +55,8 @@ def usage_files(folder, rows):
 def extras(browser, tmp_path):
     served = Served(tmp_path)
     write_season(tmp_path / "data")
+    for path in (tmp_path / "data").rglob("*.json"):  # the closed week names someone on this slate
+        path.write_text(path.read_text().replace("Lead Back", "Rb Fine"))
     usage_files(tmp_path / "data", served.rows)
     hurt = next(r for r in served.rows if r["Avail"] == "Q")
     start = practice.week_window(2026, 9)[0]
@@ -138,7 +146,7 @@ def test_the_suggested_pool_adds_everyone_and_takes_only_those_back_out(extras):
     link = pg.locator("#sub button:has-text('suggested')")
     count = int(link.inner_text().split()[0])
     words = "{C: 'Cash', G: 'GPP', B: 'Both'}"
-    want = pg.evaluate(f"window.dfsNext.week.board.start.map((z) => [z.id, {words}[z.m]])")
+    want = pg.evaluate(f"{OPEN}.map((z) => [z.id, {words}[z.m]])")
     assert count == len(want) > 2
     names = {r["Id"]: r["Name"] for r in served.rows}
 
@@ -158,15 +166,41 @@ def test_the_suggested_pool_adds_everyone_and_takes_only_those_back_out(extras):
     pg.click(f"#panel button:text-is('Add all {count - 1}')")
     settled()
     assert pools() == [own, *(k for _, k in want[1:])]
-    assert link.count() == 0  # nobody is left to suggest
+    pg.keyboard.press("Escape")
+    assert link.inner_text() == f"{count - 1} suggested, all added"  # the way back stays, closed or reloaded
+    pg.reload()
+    until(pg, "!!document.querySelector('.rw[id^=r-]')")
+    link.click()
     pg.click("#panel button:has-text('back out')")
     settled()
     assert pools() == [own, *("" for _ in want[1:])]
+    pg.keyboard.press("Escape")
     assert link.inner_text().startswith(str(count - 1))
 
 
+def test_the_arrows_stay_put_on_a_player_opened_from_team_usage(extras):
+    pg, _, _ = extras
+    pg.click('#days button:text-is("More")')
+    pg.click('#season .seg button:text-is("Usage")')
+    pg.click(".ut.tp >> nth=0")
+    pg.click("#panel button.use >> nth=0")
+    who = pg.locator("#panel h2").inner_text()
+    pg.keyboard.press("ArrowDown")
+    assert pg.locator("#panel h2").inner_text() == who  # the board's list is not on the screen
+
+
+def test_someone_in_his_pool_who_missed_practice_is_in_who_is_out(extras):
+    pg, _, _ = extras
+    name = pg.evaluate("""() => { const b = window.dfsNext.week, p = b.players.find((x) => !x.status);
+        p.missed = true; b.board.players.find((x) => x.id === p.id).m = 'C'; return p.name; }""")
+    pg.click("#out")
+    assert f"{name} Missed practice" in " ".join(said(pg).split())
+    pg.click("#panel button:has-text('Everyone with a status')")
+    assert "Missed practice, no status yet, 1" in said(pg)
+
+
 def start_ids(pg):
-    return pg.evaluate("window.dfsNext.week.board.start.map((z) => z.id)")
+    return pg.evaluate(f"{OPEN}.map((z) => z.id)")
 
 
 def saved(pg):
@@ -176,7 +210,7 @@ def saved(pg):
 def test_add_all_never_takes_out_someone_he_added_on_the_sheet_himself(extras):
     pg, served, _ = extras
     names = {r["Id"]: r["Name"] for r in served.rows}
-    first = pg.evaluate("window.dfsNext.week.board.start[0]")
+    first = pg.evaluate(f"{OPEN}[0]")
     his = {"C": "Cash", "G": "GPP", "B": "Both"}[first["m"]]
     served.sheet.put(EDGE, served.row_of(names[first["id"]]), 0, his)  # on the sheet, after the page read it
     count = len(start_ids(pg))
@@ -207,7 +241,10 @@ def test_someone_ruled_out_while_the_suggestions_are_open_leaves_them(extras):
     pg, _, _ = extras
     ids = start_ids(pg)
     pg.click("#sub button:has-text('suggested')")
-    pg.evaluate("() => { const b = window.dfsNext.week.board; b.start = b.start.slice(1); }")
+    pg.evaluate(
+        "(id) => { const b = window.dfsNext.week.board; b.start = b.start.filter((z) => z.id !== id); }",
+        ids[0],
+    )
     pg.click("#panel .sug >> nth=1 >> .mini >> nth=0")  # anything that draws the panel again
     saved(pg)
     name = pg.evaluate(f"window.dfsNext.week.players.find((p) => p.id === '{ids[0]}').name")
