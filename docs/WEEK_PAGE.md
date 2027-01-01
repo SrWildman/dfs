@@ -251,6 +251,7 @@ Close and More still show that day's status facts and a link to the current page
 - **His pool.** C and G show at once and go to the sheet through `/api/pool` with `each` (`setPool`, `sendPool`): one
   request at a time, whatever he pressed meanwhile goes in the next. The sheet's answer wins: a cell changed there is not
   written, and the page says what it holds. A read that raced a write is thrown away and read again.
+  Presses the sheet has not answered are kept in the browser for ten minutes, so a reload sends them again.
 - **Fresh data.** It asks `/api/status` every five seconds, and at once when he comes back to the tab, and reads the week
   again when `page_stamp` changes, keeping the panel open. The chat (`chat.js`) and the commands (`run.js`) use the same
   routes as the current page, with its approvals and typed confirmations.
