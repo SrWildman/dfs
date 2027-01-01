@@ -193,3 +193,28 @@ def test_the_first_runs_ever_logged_have_no_time_and_break_nothing(tmp_path):
     assert runner.usual_seconds("dfs sync") == 230
     log.write_text(json.dumps(run) + "\n")
     assert runner.usual_seconds("dfs sync") is None
+
+
+def loop_names_out_of_place(html):
+    """Values read from a loop's item outside that loop: the page shows nothing there, and says nothing."""
+    names = set(re.findall(r'<sc-for[^>]* as="(\w+)"', html))
+    inside, wrong = [], []
+    for m in re.finditer(r'<sc-for[^>]*? as="(\w+)"[^>]*>|</sc-for>|\{\{\s*(\w+)[^}]*\}\}', html):
+        said = m.group(0)
+        if said == "</sc-for>":
+            inside.pop()
+            continue
+        read = re.search(r'list="\{\{(\w+)', said).group(1) if m.group(1) else m.group(2)
+        if read in names and read not in inside:
+            wrong.append(said)
+        if m.group(1):
+            inside.append(m.group(1))
+    return wrong
+
+
+@pytest.mark.parametrize("path", sorted((page.STATIC / "view").glob("*.html")), ids=lambda p: p.stem)
+def test_a_template_reads_a_loops_item_only_inside_that_loop(path):
+    html = path.read_text()
+    assert loop_names_out_of_place(html) == []
+    if path.stem == "lock":
+        assert loop_names_out_of_place(html.replace("{{k.noneT}}", "{{z.noneT}}")) == ["{{z.noneT}}"]

@@ -397,7 +397,8 @@ def test_a_planned_swap_whose_game_has_started_gives_the_hurt_player_back(lock_p
     again(pg)
     said = plan.inner_text()
     assert "your lineup stands" in said and "Make them on DraftKings" not in said
-    assert "Nobody, it all locks at once" not in lock.inner_text()
+    row = lock.locator('section:has(h2:text("Still swappable after lock"))').inner_text()
+    assert "Nobody" in row and "Nobody, it all locks at once" not in row
     enter(served, [*names[:3], "Wr Extra2", *names[4:]])  # he had made it after all
     again(pg)
     until(pg, "document.getElementById('toast').textContent.includes('L1: your swap is in your entries')")
