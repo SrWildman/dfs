@@ -176,7 +176,7 @@ function runForm(c, at) {
     try { await startJob(path, read(), typed ? typed.value : ''); open({ kind: 'job' }); } catch (err) { wrong.textContent = err.message; go.disabled = false; }
   } } }, first.map(field), more.length ? h('details', null, h('summary', null, more.length + ' more options'), more.map(field)) : null,
   typed ? h('div', { cls: 'field' }, h('label', { for: 'opt-confirm' }, `Type "${spec.confirm}" to confirm. This one rewrites tabs.`), typed) : null,
-  h('div', { cls: 'will' }, h('span', { cls: 'sub' }, 'Runs'), shown), closed ? h('p', null, 'This week is closed, so nothing that writes can run on it. Start the new week first.') : null, wrong,
+  h('div', { cls: 'will' }, h('span', { cls: 'sub' }, 'Runs'), shown), closed ? h('p', null, S.week && S.week.sheet.closed ? 'This week is closed, so nothing that writes can run on it. Start the new week first.' : 'This page is read only, so nothing that writes can run from it. Use a terminal, or open the page with dfs week serve.') : null, wrong,
   h('div', { cls: 'acts' }, go, h('button', { type: 'button', cls: 'chip', on: { click: () => open({ kind: 'run' }) } }, 'All commands')));
   preview();
   return [h('div', null, h('h2', null, weekly ? weekly.label : path.replace(/^dfs /, '')), h('p', null, spec.label || spec.help)), form];

@@ -52,7 +52,7 @@ function drawHealth() {
   else {
     if (w.sheet.closed) tone = 'bad';
     else if (w.sheet.error || w.stale.some((n) => n.fix) || w.sources.some((s) => s.state === 'failed')) tone = 'warn';
-    text = [w.synced ? 'Synced ' + w.synced : 'Nothing synced yet', w.locks && 'Locks ' + w.locks].filter(Boolean).join('. ');
+    text = [w.synced ? 'Synced ' + w.synced : 'Nothing synced yet', w.locks && !S.panel && 'Locks ' + w.locks].filter(Boolean).join('. ');
   }
   box.className = 'quiet ' + tone;
   box.title = text;
@@ -91,7 +91,7 @@ function show(view, push = true) {
 // -- the one panel: a player, who is out, or the data's health. Nothing else on the page opens anywhere else
 function bullets(items) {
   return h('ul', null, items.map((i) => h('li', { cls: 't-' + (i.tone || 'none') }, h('span', null, i.text),
-    i.small ? h('small', null, i.small) : null)));
+    i.small ? h('small', null, i.small) : null, i.ask ? h('button', { type: 'button', cls: 'text', on: { click: () => askClaude(i.ask) } }, `Ask Claude to \u201c${i.ask}\u201d`) : null)));
 }
 
 function playerRow(p) {
@@ -137,7 +137,7 @@ const PANELS = {
     return h('div', { cls: 'sheet' }, h('h2', null, 'Is the data fresh?'),
       h('section', null, h('h3', null, 'Your sheet'), h('p', null, sheet)),
       h('section', null, h('h3', null, 'Needs a look'), w.stale.length
-        ? bullets(w.stale.map((n) => ({ text: n.text, tone: n.fix ? 'warn' : '', small: n.fix && `Say \u201c${n.fix}\u201d to Claude.` })))
+        ? bullets(w.stale.map((n) => ({ text: n.text, tone: n.fix ? 'warn' : '', ask: n.fix })))
         : h('p', null, 'Nothing is out of date.')),
       h('section', null, h('h3', null, 'Sources'), h('p', null, `${good} of ${w.sources.length} read.`),
         bullets(bad.map((s) => ({ text: s.name, tone: s.state === 'failed' ? 'down' : 'warn',
@@ -154,6 +154,7 @@ function drawPanel() {
   if (color) document.documentElement.style.setProperty('--team', color);
   $('panel').inert = !at;
   for (const [id, kind] of [['out', 'out'], ['health', 'health'], ['ask-open', 'chat'], ['job-see', 'job']]) $(id).setAttribute('aria-expanded', String(!!at && at.kind === kind));
+  drawHealth(); // the line is shorter beside the panel, so it is never cut off
   if (!at) return;
   const sheet = PANELS[at.kind](at);
   if ($('body').firstChild !== sheet) $('body').replaceChildren(sheet); // the chat keeps its one element, so typing survives a refresh
