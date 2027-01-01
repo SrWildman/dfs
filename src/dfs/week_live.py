@@ -381,7 +381,7 @@ async function refreshSections() {
     try {
       if (window.dfsUI) window.dfsUI.capture();
       const since = window.dfsPool ? window.dfsPool.mark() : null, rulesSince = rulesSeq;
-      const r = await fetch(url('/?fragment=1')); if (!r.ok) return;
+      const r = await fetch(url('/old?fragment=1')); if (!r.ok) return;
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
       const ed = doc.querySelector('#explorer-data');
       if (ed && window.dfsPool) { try { window.dfsPool.adoptExplorer(JSON.parse(ed.textContent), since); } catch (e) {} }

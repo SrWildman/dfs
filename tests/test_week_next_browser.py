@@ -472,8 +472,7 @@ def test_a_stack_taken_out_after_a_reload_leaves_what_another_one_needs(next_pag
     stack(third).click()  # the same receiver with another quarterback
     now(qb, mate, third)
     pg.reload()
-    until(pg, "!!document.querySelector('.rw[id^=r-]')")
-    pg.click('#sub button:text-is("Stacks")')
+    until(pg, "!!document.querySelector('#build .st')")  # the address keeps him on Stacks
     stack(qb).click()
     now(mate, third)  # he stays: the other stack still needs him
     stack(third).click()
