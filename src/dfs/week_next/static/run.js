@@ -130,7 +130,7 @@ async function drawRecent(box) {
     box.replaceChildren(...(history.length ? history.slice(0, 5).map((r) => {
       const ok = r.rc === 0 && !r.stopped;
       return h('div', { cls: 'past-run' }, h('b', null, nameOf(r.command)), h('span', { cls: ok ? 't-up' : 't-down' }, ok ? 'Finished' : r.stopped ? 'Stopped' : 'Failed'),
-        h('small', null, atEt(r.time) + ', took ' + took(r.seconds)));
+        h('small', null, atEt(r.time) + (has(r.seconds) ? ', took ' + took(r.seconds) : '')));
     }) : [h('p', null, 'Nothing run from this page yet.')]));
   } catch (e) { box.replaceChildren(h('p', null, 'Recent runs could not be read: ' + e.message)); }
 }
