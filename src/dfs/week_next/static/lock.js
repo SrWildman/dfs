@@ -108,12 +108,14 @@ function change(ls, putsOf) {
     if (!puts.length) continue;
     const { k, from } = placed(swaps.want[l.label] || l.sheet, l.sheet, l.late, puts);
     const was = from.map((i) => (i < 0 ? '' : puts.some(([j]) => j === i) ? l.k[i] : swaps.was[id(i)])); // who left each open spot
-    was.forEach((z, j) => { if (z) swaps.was[id(j)] = z; else delete swaps.was[id(j)]; });
+    was.forEach((z, j) => { if (z && !k.includes(z)) swaps.was[id(j)] = z; else delete swaps.was[id(j)]; });
     swaps.base[l.label] = swaps.base[l.label] || l.sheet;
     swaps.want[l.label] = k;
     if (k.every((z, i) => z === l.sheet[i])) { delete swaps.want[l.label]; delete swaps.base[l.label]; } // back to what the sheet has
   }
 }
+// the player who can go back into an open spot: the one taken out of it, unless he is in the lineup again or has started
+const whoLeft = (l, j) => { const k = swaps.was[l.label + '|' + j]; return k && !l.k.includes(k) && !begun(at(k)) ? k : ''; };
 const inFor = (out, to) => (l) => { const j = l.k.indexOf(out); return j < 0 ? [] : [[j, to]]; };
 // the card he asked for, under the header; an open spot past the fourth has none, so the top of the page
 const toCard = (id) => requestAnimationFrame(() => { const el = $('fix-' + id); if (el) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else scrollUp(); });
@@ -242,7 +244,7 @@ function lockValues() {
   const live = ids.filter((k) => !begun(at(k))), need = live.filter((k) => BAD[at(k).q] && !swaps.keep[k]), asked = live.filter((k) => need.includes(k) || swaps.look[k]), fix = [];
   for (const l of all) l.k.forEach((k, j) => {
     if (k !== OPEN) return;
-    const gaps = l.k.filter((z) => z === OPEN).length, was = swaps.was[l.label + '|' + j], x = was && at(was), fit = whoFits(at(OPEN), [l], j), pooled = x && inKind(x, l);
+    const gaps = l.k.filter((z) => z === OPEN).length, was = whoLeft(l, j), x = was && at(was), fit = whoFits(at(OPEN), [l], j), pooled = x && inKind(x, l);
     if (!x && l.k.some((z, i) => i < j && z === OPEN && SLOT[i] === SLOT[j])) return; // the same spot twice is one choice, then the next
     if (!x && fix.length > 3) return; // a half-typed tab: the to-do list still names every one
     fix.push({ id: 'fix-' + l.label + '|' + j, n: `${l.t} needs ${SLOT[j] === 'RB' ? 'an' : 'a'} ${SLOT[j]}`, go: () => toCard(l.label + '|' + j), tw: 'rgba(120,134,160,.3)',

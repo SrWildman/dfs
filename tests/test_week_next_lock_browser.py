@@ -334,6 +334,28 @@ def test_bringing_a_player_back_for_another_one_reads_as_the_one_swap_it_is(lock
     assert plan.count(" at WR") == 1 and "Extra0 at WR" in plan
 
 
+def test_a_player_already_back_in_the_lineup_is_never_offered_again(lock_page):
+    pg, served = lock_page
+    names = nine(served.rows)
+
+    def take_out(j):
+        pg.locator("#lock .cell").nth(j).click()
+        pg.locator('#panel button:text-is("Take him out")').click()
+        pg.keyboard.press("Escape")
+
+    back = pg.locator('#lock button:text-is("Put him back")')
+    take_out(1)
+    assert back.count() == 1
+    pg.locator("#lock .cell").nth(2).click()
+    pg.locator('#panel button:text-is("See who fits instead")').click()
+    card = pg.evaluate("(n) => 'fix-p' + window.dfsNext.week.players.find((p) => p.name === n).id", names[2])
+    pg.locator(
+        f'[id="{card}"] button[aria-label="Swap in {names[1]}"]'
+    ).click()  # he comes back for the other one
+    assert back.count() == 0
+    assert f"{names[1]} is out of this lineup" not in pg.locator("#lock").inner_text()
+
+
 def _staggered(served):
     """His doubtful receiver and Extra2 play last; Extra0 kicks off before them. He entered the lineup."""
     names = nine(served.rows)

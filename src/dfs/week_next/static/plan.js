@@ -2,9 +2,9 @@
 // tab and DraftKings' file list a lineup's two RBs and three WRs in any order. Tested in tests/test_week_next_plan.py
 const OPEN = '-', FLEX = 7;
 const GROUPS = [[0], [1, 2], [3, 4, 5], [6], [FLEX], [8]];
-// of nine: a tab lineup with the plan's name is still the one he planned on with this many of its players, and an entered
-// one, whose name may be another's, with this many (his own entries share up to seven with each other)
-const BY_NAME = 6, BY_PLAYERS = 8;
+// a tab lineup with the plan's name is still the one he planned on with two in three of the players it had then (it may be half
+// typed), and an entered one, whose name may be another's, with eight of nine (his own entries share up to seven with each other)
+const byName = (base) => Math.ceil(base.filter((k) => k !== OPEN).length * 2 / 3), BY_PLAYERS = 8;
 const sameNine = (a, b) => a.every((k, j) => k === b[j]), samePeople = (a, b) => sameNine([...a].sort(), [...b].sort());
 
 // `nine` with each position's players in the slots the first of `refs` that names them has them
@@ -50,11 +50,12 @@ function settlePlans(plans, shown, { rest = [], live = true, entered = false } =
   const out = { plans: {}, from: {}, done: [], lost: [] }, home = {}, pairs = [], untold = new Set(rest.map((l) => l.t));
   for (const [name, plan] of Object.entries(plans)) for (const l of shown) {
     // equal by players: the one still as it was when he planned, then the one with the name
-    const n = entered || l.t === name ? alike(l.k, plan) : 0;
-    if (n >= (!entered ? BY_NAME : untold.has(name) ? 9 : BY_PLAYERS)) pairs.push({ name, l, n: n + (samePeople(l.k, plan.base) ? 0.5 : 0) + (l.t === name ? 0.25 : 0) });
+    if (!entered && l.t !== name) continue;
+    const n = alike(l.k, plan);
+    if (n >= (!entered ? byName(plan.base) : untold.has(name) ? 9 : BY_PLAYERS)) pairs.push({ name, l, n: n + (samePeople(l.k, plan.base) ? 0.5 : 0) + (l.t === name ? 0.25 : 0) });
   }
   // a tab lineup without an entry: its own row on the tab, unless an entry is that very lineup
-  if (live) for (const l of rest) if (plans[l.t] && alike(l.k, plans[l.t]) >= BY_NAME) pairs.push({ name: l.t, l, n: 0 });
+  if (live) for (const l of rest) if (plans[l.t] && alike(l.k, plans[l.t]) >= byName(plans[l.t].base)) pairs.push({ name: l.t, l, n: 0 });
   pairs.sort((a, b) => b.n - a.n);
   for (const { name, l } of pairs) if (!home[name] && !Object.values(home).includes(l)) home[name] = l;
   for (const [name, { base, want }] of Object.entries(plans)) {

@@ -107,6 +107,16 @@ def test_a_plan_waits_when_its_lineup_has_no_entry_or_the_tab_was_not_read():
     assert settle(plans, near, entered=False) == ({}, [], ["L2"])  # on the tab the name is the lineup
 
 
+@pytest.mark.parametrize("typed", range(9))
+def test_a_half_typed_lineup_keeps_what_he_filled_in(typed):
+    base = BASE[:typed] + "-" * (9 - typed)
+    want = BASE[:typed] + "x" + "-" * (8 - typed)
+    assert one(want, base, base, entered=False) == ({"L1": (base, want)}, [], [])
+    assert one(want, want, base, entered=False) == ({}, ["L1"], [])
+    if typed > 2:  # another lineup typed over it
+        assert one(want, "mnopqrst"[:typed] + "-" * (9 - typed), base, entered=False) == ({}, [], ["L1"])
+
+
 def test_a_new_lineup_under_the_old_name_never_takes_the_plan():
     assert one("abcxefghi", "mnodpqrst", entered=False) == ({}, [], ["L1"])  # rebuilt on the tab
     assert one("abcxefghi", "abcdefuvw") == ({}, [], ["L1"])  # another entry that shares six
