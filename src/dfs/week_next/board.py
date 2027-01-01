@@ -361,6 +361,12 @@ def _netted(rows: list[dict]) -> list[dict]:
     return [r for r in out.values() if r["before"] != r["after"]]
 
 
+def _short(name: str) -> str:
+    """`C. McCaffrey`: a last name alone could be two people on one slate."""
+    last = reasons.last_name(name)
+    return f"{name[0]}. {last}" if name and last != name else name
+
+
 def _caption(rows: list[dict], best: dict[str, float]) -> str:
     """One sync in a sentence: who was ruled out or is in doubt, whether ownership came, who moved most."""
     words = {"Q": "questionable", "D": "doubtful", "OUT": "out"}
@@ -376,11 +382,11 @@ def _caption(rows: list[dict], best: dict[str, float]) -> str:
         if r["field"] != "calpts" or before is None or after is None or r["name"] in named:
             continue
         if max(before, after) >= 7 and abs(after - before) >= 1:
-            moved.append((abs(after - before), f"{reasons.last_name(r['name'])} {before:.1f} to {after:.1f}"))
+            moved.append((abs(after - before), f"{_short(r['name'])} {before:.1f} to {after:.1f}"))
     moved.sort(key=lambda m: -m[0])
     parts = []
     if status:
-        parts.append(", ".join(f"{reasons.last_name(r['name'])} {words[r['after']]}" for r in status))
+        parts.append(", ".join(f"{_short(r['name'])} {words[r['after']]}" for r in status))
     if any(r["field"] == "cash_own" and num(r["before"]) is None and num(r["after"]) for r in rows):
         parts.append("Ownership arrives")
     if moved:

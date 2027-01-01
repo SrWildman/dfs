@@ -48,7 +48,7 @@ function colorWars(w) {
     noneT: !W.read ? 'Your Results tab could not be read, so there are no scores to show. Reload the page once the sheet is back.' : w >= shell.week.week && !past.data.weeks[w] ? 'Scores show up here once you type them on your Results tab.'
       : 'No Color Wars scores for this week. They come from your Results tab: type all three there and they show up here.',
     nx: ks.map((c) => { const l = nineOf(c), on = shown === c; return { t: names[c], c: HUE[c][0], p: l.length ? l.reduce((a, x) => a + x.c, 0).toFixed(1) : '\u2013', sub: l.length ? 'projected' : 'no nine fits', on, bg: on ? HUE[c][1] : 'rgba(10,13,18,.5)', go: () => set1({ open: { ...past.open, best: on ? '' : c } }) }; }),
-    nl: shown ? nineOf(shown).map((x) => ({ n: x.n, p: x.p, t: x.t, s: money(x.s), v: x.c.toFixed(1), tw: tint(x.t, 0.26), go: () => board.openPlayer(x) })) : [], nOpen: !!shown };
+    nl: shown ? nineOf(shown).map((x) => ({ n: x.n + (x.q ? `, ${STATUS[x.q].toLowerCase()}` : ''), p: x.p, t: x.t, s: money(x.s), v: x.c.toFixed(1), tw: tint(x.t, 0.26), go: () => board.openPlayer(x) })) : [], nOpen: !!shown };
 }
 
 const REASONS = { projection: 'Projection', news: 'News', source: 'A source', gut: 'Gut', price: 'Price', correlation: 'Stack', ownership: 'Ownership' };
@@ -156,6 +156,7 @@ const GLOSS = [['Value', 'How many points he projects above what his salary usua
   ['Boom', 'The chance he scores four points or more per $1,000 of salary.', 'Modeled from past misses'], ['Bust', 'The chance he scores under two points per $1,000 of salary.', 'Modeled from past misses'], ['Pace score', 'One game\u2019s pace and scoring setup, 1 to 5, from TFFB.', 'Context, not in any projection'],
   ['Flex value', 'One salary line for RB, WR and TE together, so you can compare them for FLEX.', 'New, not tested on results yet'], ['Top 1%', 'How often a lineup with this stack lands in the best 1% of simulated GPPs. Average is 1%.', 'Not proven'], ['Expected', 'Where your lineup\u2019s projected points ranked in that contest before the games.', 'Arithmetic'],
   ['WOPR', 'His share of the team\u2019s targets and air yards in one number. Above 0.5 is a lead receiver.', 'Describes the past, not a projection'], ['EPA', 'How much a play changes the points a team should score. Zero is an average play.', 'Describes the past, not a projection'],
+  ['Average of sources', 'The plain average of TFFB, Sleeper and FantasyPros. ESPN is not in it.', 'Arithmetic'],
   ['Leverage', 'Where his ceiling ranks at his position, less where his ownership does. Plus means a good ceiling few people have.', 'Not proven'], ['Usage against price', 'Points his workload is worth against what players at his salary usually get. Plus means more work than he is priced for.', 'Not proven']];
 const SIGNALS = [[/^R6 /, ''], [' (any R6 signal)', ''], ['Proj \u25bc', 'Projection likely too high'], ['Proj \u25b2', 'Projection likely too low'], ['USAGE\u2193', 'Usage falling'], ['USAGE\u2191', 'Usage rising'], ['FADE\u2193', 'Fade'], ['INJ+ confirmed', 'Helped by an injury'], ['Props \u25b2 ', 'Props higher '], ['Props \u25bc ', 'Props lower ']];
 const SHELF = [['DraftKings salaries', ['draftkings']], ['TFFB projections', ['projections']], ['FantasyPros, ESPN and Sleeper projections', ['fantasypros', 'espn', 'sleeper']], ['Odds', ['nfl_odds']], ['Player props', ['odds_props']], ['Injuries and depth charts', ['nflverse_injuries', 'nflverse_depth']],
@@ -221,7 +222,7 @@ function buildsTab(C0) {
   const likely = (kind) => {
     const l = B.field[kind], pk = kind === 'cash' ? 'CB' : 'GB';
     if (!l) return { has: false, none: true, l: [] };
-    const rows = l.map(([s, id, n, o]) => { const x = BY['p' + id]; return { s, n: x ? sn(x) : n, o: o + '%', w: Math.min(100, o), sl: x ? x.s : 0, on: !!x && pk.includes(markOf(x) || '-'), m: x && pk.includes(markOf(x) || '-') ? 'In your pool' : '', c: x ? ownHue(o) : 'var(--dim)', go: x ? () => board.openPlayer(x) : nothing }; });
+    const rows = l.map(([s, id, n, o]) => { const x = BY['p' + id]; return { s, n: x ? sn(x) : n, o: o + '%', w: Math.min(100, o), sl: x ? x.s : 0, on: !!x && pk.includes(markOf(x) || '-'), m: [x && STATUS[x.q], x && pk.includes(markOf(x) || '-') ? 'In your pool' : ''].filter(Boolean).join(', '), c: x ? ownHue(o) : 'var(--dim)', go: x ? () => board.openPlayer(x) : nothing }; });
     const sum = rows.reduce((a, q) => a + q.sl, 0), inn = rows.filter((q) => q.on).length;
     return { has: true, none: false, l: rows, s: money(sum), o: l.reduce((a, q) => a + q[3], 0) + '%', p: inn ? `${upper(lower(WORDS[inn] || inn))} of these nine ${inn === 1 ? 'is' : 'are'}` : 'None of these nine are' };
   };
