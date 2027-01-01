@@ -117,6 +117,12 @@ def test_a_half_typed_lineup_keeps_what_he_filled_in(typed):
         assert one(want, "mnopqrst"[:typed] + "-" * (9 - typed), base, entered=False) == ({}, [], ["L1"])
 
 
+def test_a_spot_he_cleared_on_the_tab_still_waits_for_the_planned_player():
+    assert one("abcxefghi", "abc-efghi", entered=False) == ({"L1": ("abc-efghi", "abcxefghi")}, [], [])
+    assert one("abc-efghi", "abc-efghi", entered=False) == ({}, ["L1"], [])
+    assert one("ahcdefgbi", "a-cdefghi", entered=False) == ({}, [], ["L1"])  # a move needs both its players
+
+
 def test_a_new_lineup_under_the_old_name_never_takes_the_plan():
     assert one("abcxefghi", "mnodpqrst", entered=False) == ({}, [], ["L1"])  # rebuilt on the tab
     assert one("abcxefghi", "abcdefuvw") == ({}, [], ["L1"])  # another entry that shares six

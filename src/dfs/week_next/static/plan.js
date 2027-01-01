@@ -65,7 +65,7 @@ function settlePlans(plans, shown, { rest = [], live = true, entered = false } =
       continue;
     }
     const now = ordered(l.k, base, want), all = units(base, want), moves = all.some((u) => u.length > 1);
-    const made = (u) => u.every((j) => now[j] === want[j]), same = (u) => u.every((j) => now[j] === base[j]);
+    const made = (u) => u.every((j) => now[j] === want[j]), same = (u) => u.every((j) => now[j] === base[j] || (u.length === 1 && now[j] === OPEN)); // he may have cleared the spot first
     if (all.every(made) || (!moves && samePeople(now, want))) { out.done.push(l.t); continue; }
     const next = [...now];
     let gone = false;

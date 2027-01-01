@@ -356,6 +356,31 @@ def test_a_player_already_back_in_the_lineup_is_never_offered_again(lock_page):
     assert f"{names[1]} is out of this lineup" not in pg.locator("#lock").inner_text()
 
 
+def _three_healthy(served):
+    """His two running backs are the best two: each is offered for the other's spot."""
+    names = nine(served.rows)
+    for r in served.rows:
+        if r["Name"] in names[1:3]:
+            r["CalPts"], r["Salary"], r["Avail"] = "40", "4000", ""
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+    type_lineups(served, ("L1", "Cash", names))
+
+
+@pytest.mark.parametrize("lock_page", [_three_healthy], indirect=True)
+def test_with_two_out_bringing_one_back_still_offers_the_other(lock_page):
+    pg, served = lock_page
+    names = nine(served.rows)
+    for j in (1, 2):
+        pg.locator("#lock .cell").nth(j).click()
+        pg.locator('#panel button:text-is("Take him out")').click()
+        pg.keyboard.press("Escape")
+    pg.locator(f'#lock button[aria-label="Put in {names[2]}"]').first.click()  # in the first one's card
+    assert pg.locator("#lock .cell").nth(2).get_attribute("aria-label").startswith(names[2])
+    assert f"{names[1]} is out of this lineup" in pg.locator("#lock").inner_text()
+    pg.locator('#lock button:text-is("Put him back")').click()
+    assert pg.locator('[aria-label="Planned swaps"]').count() == 0
+
+
 def _staggered(served):
     """His doubtful receiver and Extra2 play last; Extra0 kicks off before them. He entered the lineup."""
     names = nine(served.rows)

@@ -108,7 +108,10 @@ function change(ls, putsOf) {
     if (!puts.length) continue;
     const { k, from } = placed(swaps.want[l.label] || l.sheet, l.sheet, l.late, puts);
     const was = from.map((i) => (i < 0 ? '' : puts.some(([j]) => j === i) ? l.k[i] : swaps.was[id(i)])); // who left each open spot
-    was.forEach((z, j) => { if (z && !k.includes(z)) swaps.was[id(j)] = z; else delete swaps.was[id(j)]; });
+    // the one who left this spot is in the lineup again: it is then whoever else left at his position
+    const gone = SLOT.map((_, j) => swaps.was[id(j)]);
+    was.forEach((z, j) => { if (z && k.includes(z)) was[j] = GROUPS.find((g) => g.includes(j)).map((i) => gone[i]).find((y) => y && !k.includes(y) && !was.includes(y)) || ''; });
+    was.forEach((z, j) => { if (z) swaps.was[id(j)] = z; else delete swaps.was[id(j)]; });
     swaps.base[l.label] = swaps.base[l.label] || l.sheet;
     swaps.want[l.label] = k;
     if (k.every((z, i) => z === l.sheet[i])) { delete swaps.want[l.label]; delete swaps.base[l.label]; } // back to what the sheet has
