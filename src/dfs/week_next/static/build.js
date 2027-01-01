@@ -15,6 +15,10 @@ const sinceOpen = (from, moves, now) => {
 };
 const line1 = (v, signed) => (!has(v) ? 'no line' : (signed && v > 0 ? '+' : '') + minus(v));
 
+// where a crowded dot on the Map may go instead, nearest first: [sideways, up or down], in pixels
+const steps = (from, to, by) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by);
+const nearest = (xs, ys) => xs.flatMap((dx) => ys.map((dy) => [dx, dy])).sort((a, b) => Math.hypot(a[0], a[1] * 1.6) - Math.hypot(b[0], b[1] * 1.6));
+const AROUND = nearest(steps(-20, 20, 4), steps(-28, 28, 4)), ASIDE = nearest(steps(0, 240, 4), steps(-28, 28, 4));
 class Board {
   state = {
     view: 'Value', pos: 'All', f: 'everyone', tier: 0, by: 'ownership', ord: 'best first', field: 'cash', menu: '', sel: '', an: 0, all: {}, sort: 3,
@@ -37,7 +41,7 @@ class Board {
   walk(by) {
     const l = this.order || [], i = l.indexOf(this.state.sel), to = i < 0 ? l[by > 0 ? 0 : l.length - 1] : l[i + by]; // someone not on show starts from the top
     if (!to) return false;
-    open({ kind: 'player', id: to.slice(1) });
+    open({ kind: 'player', id: to.slice(1) }, null, true);
     requestAnimationFrame(() => { const row = $('r-' + to); if (row) row.scrollIntoView({ block: 'nearest' }); });
     return true;
   }
@@ -294,16 +298,21 @@ class Board {
     });
     // the map: the same bars, folded into dots
     const MPW = S.iw - 88 - 448,
-      MPH = 640, mx = (o) => (o <= 0 ? 10 : 70 + Math.sqrt(cl(o / 90)) * (MPW - 120)), gaps = ALL.filter((x) => x.k && keep(x) && has(V(x))).map(V),
+      // nobody owned has a strip of his own at the left, so a crowd there never reads as a few percent
+      MPH = 640, MZ = Math.round(MPW * 0.14), mx = (o) => (o <= 0 ? 8 : MZ + 20 + Math.sqrt(cl(o / 90)) * (MPW - MZ - 70)), gaps = ALL.filter((x) => x.k && keep(x) && has(V(x))).map(V),
       yh = Math.max(flex ? 6 : 12, ...gaps), yl = Math.min(-5, ...gaps), my = (v) => (1 - cl((v - yl) / (yh - yl))) * (MPH - 30) + 8;
     if (isMap) {
       const l = ALL.filter((x) => x.k && keep(x) && has(V(x)) && (x.c >= 5 || mark(x))), box = [[0, my(0) - 2, MPW, my(0) + 2]], put = [];
       l.sort((a, b) => V(b) - V(a)).forEach((x) => {
-        const Y = my(V(x)), b0 = mx(own(x));
-        let X = b0;
-        for (let k = 0; k < 60; k++) {
-          X = b0 + (own(x) ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6.5 : k * 13);
-          if (!put.some((z) => Math.hypot(z[0] - X, z[1] - Y) < 13)) break;
+        // the free spot nearest to where he belongs: never further off than a point or so of ownership or of value
+        const Y0 = my(V(x)), b0 = mx(own(x));
+        let X = b0, Y = Y0, far = -1;
+        for (const [dx, dy] of own(x) > 0 ? AROUND : ASIDE) {
+          const px = b0 + dx, py = Y0 + dy;
+          if (own(x) > 0 ? px < MZ + 14 : px > MZ) continue;
+          const d = Math.min(99, ...put.map((z) => Math.hypot(z[0] - px, z[1] - py)));
+          if (d > far) { X = px; Y = py; far = d; }
+          if (d >= 13) break;
         }
         put.push([X, Y]);
         PL[key(x)] = { x: X - 6, y: Y - 6, h: 12, r: 9, sec: 'Map', o: ord++ };
@@ -468,12 +477,26 @@ class Board {
           const o = ALL.filter((x) => x.t === q.o && FX.includes(x.p) && !x.q && x.c >= 8).sort((u, v) => v.c - u.c)[0];
           return o ? 'Bring back ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') : '';
         })(), g: q.t + ' v ' + q.o, s: money(z.s), v: has(z.top) ? z.top.toFixed(2) + '%' : '\u2013', e: sg(z.lev), z: X(1).toFixed(1), l: Math.min(X(z.lift), X(1)).toFixed(1), w: Math.max(0.6, Math.abs(X(z.lift) - X(1))).toFixed(1), tw: tint(q.t, 0.3), c: hue(q), al: 'Open ' + z.qb, go: openAt('', q), big: z.lift >= 1.2 ? 21 : 16.5, ...(() => {
-          const P = [z.qb, ...z.m].map(named).filter(Boolean), on = P.every((x) => inP(x, 'G')), before = (this.stacked || {})[z.qb + z.m];
+          const of = (o) => [o.qb, ...o.m].map(named).filter(Boolean), id = (o) => [o.qb, ...o.m].join(), P = of(z), on = P.every((x) => inP(x, 'G'));
           return { ab: on ? 'Take out of GPP' : 'Add to GPP', ag: () => {
-            if (!on) this.stacked = { ...this.stacked, [z.qb + z.m]: Object.fromEntries(P.map((x) => [key(x), inP(x, 'G')])) };
-            // taking out what he just added leaves whoever was in his pool before it
-            setPool(P.map((x) => [x, on && !(before && before[key(x)]) ? (inP(x, 'C') ? 'C' : '') : inP(x, 'C') ? 'B' : 'G']));
-            if (on) this.stacked = { ...this.stacked, [z.qb + z.m]: null };
+            const was = stacked.read();
+            if (!on) {
+              was[id(z)] = Object.fromEntries(P.map((x) => [key(x), inP(x, 'G')]));
+              setPool(P.map((x) => [x, inP(x, 'C') ? 'B' : 'G']));
+            } else {
+              // taking a stack out leaves whoever was in his pool before it, and whoever another stack he added still needs
+              const before = was[id(z)] || {}, others = D.stacks.filter((o) => id(o) !== id(z) && was[id(o)] && of(o).every((x) => inP(x, 'G')));
+              delete was[id(z)];
+              const out = P.filter((x) => {
+                if (before[key(x)]) return false;
+                const keep = others.filter((o) => of(o).some((q) => key(q) === key(x)));
+                for (const o of keep) was[id(o)][key(x)] = false; // the last of them takes him out
+                return !keep.length;
+              });
+              if (out.length) setPool(out.map((x) => [x, inP(x, 'C') ? 'C' : '']));
+              else toast('Nobody left your GPP pool: each of them was in it before, or is in another stack you added.');
+            }
+            stacked.keep(was);
           }, af: on ? 'var(--ink)' : 'var(--dim)', abg: on ? 'var(--chip)' : 'transparent', abs: on ? 'none' : 'inset 0 0 0 1px rgba(255,255,255,.14)' };
         })() };
       });
@@ -700,6 +723,14 @@ function whoIsOut(openG) {
 // -- his pool. A press shows at once, then goes to the sheet; the sheet's answer always wins
 const pool = { want: {}, way: {}, sending: null, no: 0 };
 const markOf = (x) => { const k = 'p' + x.id; return k in pool.want ? pool.want[k] : ((BY[k] || {}).m || ''); };
+
+// the stacks he added whole, each with who was in his GPP pool before it: kept in this browser, so a reload does not change
+// what Take out does
+const stacked = {
+  at: () => `dfs-stacks-${shell.week.season}-${shell.week.week}-${shell.week.slate}`,
+  read() { try { return JSON.parse(localStorage.getItem(this.at())) || {}; } catch (e) { return {}; } },
+  keep(all) { try { localStorage.setItem(this.at(), JSON.stringify(all)); } catch (e) { /* private window */ } },
+};
 
 // presses the sheet has not answered yet, kept in this tab for half a minute so a reload in those seconds loses none:
 // [who, what he wants, what the page had, what was on its way to the sheet, what was on its way a reload before that]

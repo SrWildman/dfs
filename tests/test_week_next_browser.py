@@ -291,6 +291,8 @@ def test_a_player_opened_from_who_is_out_has_a_way_back(next_page):
     pg.locator('#panel button:has-text("Everyone with a status")').click()
     pg.locator("#panel .row").first.click()
     assert pg.locator("#back").inner_text() == "Back to everyone with a status"
+    pg.keyboard.press("ArrowDown")  # on to the next player: the way back stays
+    assert pg.locator("#back").inner_text() == "Back to everyone with a status"
     pg.click("#back")
     assert pg.locator("#panel h2").inner_text() == "Everyone with a status"
     pg.locator(
@@ -425,6 +427,51 @@ def test_taking_out_a_stack_keeps_who_was_there_and_the_arrows_pass_a_repeated_q
     assert pg.evaluate("window.dfsNext.panel.id") != first
     pg.keyboard.press("ArrowUp")
     assert pg.evaluate("window.dfsNext.panel.id") == first
+
+
+@pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
+def test_a_stack_taken_out_after_a_reload_leaves_what_another_one_needs(next_page):
+    pg, served = next_page
+    qb, mate = served.pair
+    third = next(r["Name"] for r in served.rows if r["Position"] == "QB" and r["Name"] != qb)
+    in_gpp = "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').map((p) => p.name).sort().join()"
+
+    def now(*names):
+        until(pg, in_gpp + " === " + json.dumps(",".join(sorted(names))))
+
+    def stack(top):
+        return pg.locator(f'#build .st:has(button[aria-label="Open {top}"]) button.cg').first
+
+    pg.click('#sub button:text-is("Stacks")')
+    stack(qb).click()
+    now(qb, mate)
+    stack(third).click()  # the same receiver with another quarterback
+    now(qb, mate, third)
+    pg.reload()
+    until(pg, "!!document.querySelector('.rw[id^=r-]')")
+    pg.click('#sub button:text-is("Stacks")')
+    stack(qb).click()
+    now(mate, third)  # he stays: the other stack still needs him
+    stack(third).click()
+    now()
+
+
+@valued
+def test_on_the_map_a_crowd_of_unowned_players_never_reads_as_a_few_percent(next_page):
+    pg, served = next_page
+    for r in served.rows:
+        r["CashOwn"] = "0.01" if r["Name"][-1] in "012" else "0"
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+    pg.reload()
+    until(pg, "!!document.querySelector('.rw[id^=r-]')")
+    pg.click('#sub button:text-is("Map")')
+    pg.wait_for_timeout(900)
+    zero, one = pg.evaluate("""() => { const at = [[], []];
+      for (const d of document.querySelectorAll('.rw.dot[id^=r-]')) {
+        const p = window.dfsNext.week.players.find((z) => 'r-p' + z.id === d.id);
+        at[p.own.cash ? 1 : 0].push(d.getBoundingClientRect().left); }
+      return at; }""")
+    assert len(zero) > 5 and len(one) > 1 and max(zero) < min(one)
 
 
 def read_again(pg):

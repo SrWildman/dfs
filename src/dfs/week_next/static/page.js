@@ -184,10 +184,11 @@ function drawPanel() {
 
 const BACK = { out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
 // `from` is what he pressed: where the focus goes back to, and whether it was inside the panel (then there is a way back)
-function open(at, from = S.from) {
+// `next`: the arrows went on to the next player, so the way back stays
+function open(at, from = S.from, next = false) {
   if (!S.week) { S.early = [at, from]; return; } // pressed before the week was read: it opens as soon as it is
   const was = S.panel, inside = was && from && $('panel').contains(from);
-  if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
+  if (next) { /* as it was */ } else if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
   else if (S.back && S.back.kind === at.kind) S.back = null;
   board.state = { ...board.state, quick: !!was, an: board.state.an + 1, menu: '' };
   S.panel = at;
