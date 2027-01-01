@@ -1,12 +1,14 @@
 import pandas as pd
 import pytest
 
+from dfs.player_join import join_source_to_dk
 from dfs.sources.fantasypros_projections import (
     FULL_TEAM_NAME_TO_CODE,
     URL_TEMPLATE,
     FantasyProsAuthError,
     FantasyProsFetchError,
     _blank_unprojected_rows,
+    _drop_short_name,
     _dst_row_stats,
     _dst_team_code,
     _flatten_columns,
@@ -41,6 +43,46 @@ def test_split_name_team_handles_suffix_names():
 
 def test_split_name_team_no_team_token_falls_back_to_whole_string():
     assert _split_name_team("JustAName") == ("JustAName", "")
+
+
+@pytest.mark.parametrize(
+    ("cell", "name"),
+    [
+        ("Josh Allen J. Allen", "Josh Allen"),
+        ("Brian Robinson Jr. B. Robinson Jr.", "Brian Robinson Jr."),
+        ("Amon-Ra St. Brown A. St. Brown", "Amon-Ra St. Brown"),
+        ("A.J. Brown A. Brown", "A.J. Brown"),
+        ("Josh Allen", "Josh Allen"),  # the page's old format
+        ("Joe Milton III", "Joe Milton III"),
+        ("Josh Allen K. Allen", "Josh Allen K. Allen"),  # not a repeat: never guessed
+        ("", ""),
+    ],
+)
+def test_drop_short_name_cuts_only_an_exact_repeat(cell, name):
+    assert _drop_short_name(cell) == name
+
+
+def test_teammates_who_share_a_last_name_both_join():
+    html = QB_TABLE_HTML.replace("Josh Allen BUF", "Josh Allen J. Allen BUF").replace(
+        "Zero Backup NYJ", "Kyle Allen K. Allen BUF"
+    )
+    source = _parse_offense_table(html).assign(Position="QB")
+    dk = pd.DataFrame(
+        {"Id": [1, 2], "Name": ["Josh Allen", "Kyle Allen"], "Team": ["BUF"] * 2, "Position": ["QB"] * 2}
+    )
+    result = join_source_to_dk(
+        dk,
+        source,
+        source_name_col="Name",
+        source_team_col="Team",
+        source_position_col="Position",
+        source="fantasypros",
+    )
+    assert result.unmatched_pool_names == []
+    assert dict(zip(result.matched["Name"], result.matched["PASSING_YDS"], strict=True)) == {
+        "Josh Allen": 250.0,
+        "Kyle Allen": 0.0,
+    }
 
 
 def test_flatten_columns_joins_multiindex_section_and_stat():
