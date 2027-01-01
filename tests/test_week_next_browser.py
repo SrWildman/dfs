@@ -6,19 +6,23 @@ import os
 import time
 
 import pytest
+from test_week_plays import write_csv
 from test_week_ui_browser import Served, until
 
 from dfs import week_page
 
 
 @pytest.fixture
-def next_page(browser, tmp_path):
+def next_page(browser, tmp_path, request):
     served = Served(tmp_path)
+    getattr(request, "param", lambda s: None)(served)
     pg = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto(served.url.replace("/?t=", "/next?t="))
-    until(pg, "!!(window.dfsNext && window.dfsNext.week && document.querySelector('.fact'))")
+    until(pg, "!!(window.dfsNext && window.dfsNext.week)")
+    pg.click('#days button:text-is("Build")')  # the test week is over, so the page opens on Close
+    until(pg, "!!document.querySelector('.rw[id^=r-]')")
     yield pg, served
     pg.context.close()
     served.close()
@@ -37,7 +41,7 @@ def test_slash_finds_a_player_and_enter_opens_him_in_the_panel(next_page):
     assert pg.locator("#hits .hit").first.inner_text().startswith(name)
     pg.keyboard.press("Enter")
     assert pg.locator("#panel h2").inner_text() == name
-    assert pg.evaluate("document.activeElement.id") == "shut"  # focus goes into the panel
+    assert pg.evaluate("document.activeElement.id") == "panel"  # focus goes into the panel
     pg.keyboard.press("Escape")
     assert pg.evaluate("document.getElementById('panel').inert") is True
     assert pg.evaluate("document.activeElement.id") == "q"  # and back to where he was
@@ -49,15 +53,15 @@ def test_everything_opens_in_the_same_panel_and_the_page_never_scrolls(next_page
     assert pg.locator("#panel h2").inner_text() == "Who is out"
     pg.click("#health")
     assert pg.locator("#panel h2").inner_text() == "Is the data fresh?"
-    assert pg.locator("#panel .sheet").count() == 1 and pg.evaluate("scrollY") == 0
+    assert pg.locator("#body > *").count() == 1 and pg.evaluate("scrollY") == 0
     pg.click("#health")  # the same button closes it
     assert pg.evaluate("document.body.classList.contains('open')") is False
 
 
-def test_a_name_that_matches_nobody_says_what_to_try(next_page):
+def test_a_name_that_matches_nobody_says_so(next_page):
     pg, _ = next_page
     pg.fill("#q", "zzzz")
-    assert "Try his last name" in pg.locator("#hits").inner_text()
+    assert "by that name or team" in pg.locator("#hits").inner_text()
 
 
 def test_every_view_has_somewhere_to_go_and_is_kept_in_the_address(next_page):
@@ -65,7 +69,7 @@ def test_every_view_has_somewhere_to_go_and_is_kept_in_the_address(next_page):
     for view in ("Lock", "Close", "More", "Build"):
         pg.click(f'#days button:text-is("{view}")')
         assert pg.evaluate("location.hash") == "#" + view.lower()
-        assert pg.locator('#main a[href^="/?t="]').count() >= 1
+        assert pg.locator("#main button, #main a").count() >= 1
 
 
 def test_a_finished_command_updates_the_page_without_closing_the_panel(next_page):
@@ -79,3 +83,225 @@ def test_a_finished_command_updates_the_page_without_closing_the_panel(next_page
     pg.evaluate("window.dispatchEvent(new Event('focus'))")  # back to the tab: it asks at once
     until(pg, f"window.dfsNext.week.stamp !== {before}")
     assert pg.locator("#panel h2").inner_text() == "Who is out"
+
+
+def edit_rows(change):
+    """A `Served` whose edge.csv was changed by `change(rows)` before the page opened."""
+
+    def apply(served):
+        change(served.rows)
+        write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+
+    return apply
+
+
+def _hostile(rows):
+    rows[0].update(
+        {"Name": "<img src=x onerror=alert(1)>", "CalPts": "40", "CashOwn": "0.31", "GppOwn": "0.07"}
+    )
+    rows[0].update({"Floor": "9", "CeilM": "44", "vs Price": "-2.5"})
+
+
+@pytest.mark.parametrize("next_page", [edit_rows(_hostile)], indirect=True)
+def test_the_panel_shows_his_own_numbers_and_a_name_is_only_ever_text(next_page):
+    pg, _ = next_page
+    pg.fill("#q", "img")
+    pg.keyboard.press("Enter")
+    assert pg.locator("#panel h2").inner_text() == "<img src=x onerror=alert(1)>"
+    assert pg.locator("#panel img").count() == 0
+    box = pg.locator("#panel dl").first
+    numbers = dict(zip(box.locator("dt").all_inner_texts(), box.locator("dd").all_inner_texts(), strict=True))
+    assert numbers == {"Points": "40.0", "Range": "9 to 44", "Cash own": "31%", "GPP own": "7%"}
+    assert "2.5\npoints below his price" in pg.locator("#panel").inner_text()
+
+
+def _no_value(rows):
+    rows[0].update({"Name": "No Value", "CalPts": "25", "vs Price": ""})
+    rows[1].update({"Name": "Amon-Ra Test", "CalPts": "24"})
+
+
+@pytest.mark.parametrize("next_page", [edit_rows(_no_value)], indirect=True)
+def test_a_missing_value_is_not_called_a_missing_projection_and_hyphens_do_not_matter(next_page):
+    pg, _ = next_page
+    pg.fill("#q", "no value")
+    pg.keyboard.press("Enter")
+    said = pg.locator("#panel").inner_text()
+    assert "This sync has no value for him" in said and "No projection" not in said
+    pg.fill("#q", "amon ra")
+    assert pg.locator("#hits .hit").count() == 1
+
+
+def test_a_pool_change_made_in_the_sheet_shows_when_he_comes_back(next_page):
+    pg, served = next_page
+    served.sheet.put("EdgeRaw", 2, 0, "Cash")
+    pg.fill("#q", str(served.rows[0]["Name"]))
+    pg.keyboard.press("Enter")
+    cash = pg.locator('#panel button[aria-pressed]:text-is("Cash")')
+    assert cash.get_attribute("aria-pressed") == "false"
+    pg.evaluate(
+        "const now = Date.now; Date.now = () => now() + 60000; window.dispatchEvent(new Event('focus'))"
+    )
+    until(pg, "document.querySelector('#panel button[aria-pressed=true]').textContent === 'Cash'")
+
+
+def test_the_page_says_it_lost_its_server_and_only_then(next_page):
+    pg, served = next_page
+    pg.evaluate(
+        "location.hash = '#constructor'"
+    )  # not a view: nothing breaks, nothing is blamed on the server
+    assert pg.locator("#days [aria-current]").count() == 1
+    served.server.shutdown()
+    served.server.server_close()
+    pg.evaluate("window.dispatchEvent(new Event('focus'))")
+    until(pg, "document.getElementById('health').textContent.includes('lost its server')")
+    assert pg.evaluate("document.getElementById('health').className").endswith("bad")
+
+
+def test_a_closed_weeks_sheet_says_so_in_the_header(next_page):
+    pg, _ = next_page
+    pg.evaluate(
+        "Object.assign(window.dfsNext.week.sheet, { closed: true, title: 'Week 9', says: 'It is closed.' })"
+    )
+    pg.click("#health")
+    assert pg.locator("#health").inner_text() == "Week 9 is closed"
+    assert pg.locator("#panel .go").count() == 0  # no Sync button: nothing may be written
+
+
+def test_the_keyboard_keeps_its_place(next_page):
+    pg, _ = next_page
+    pg.focus('#days button:text-is("Lock")')
+    pg.keyboard.press("Enter")
+    assert pg.evaluate("document.activeElement.textContent") == "Lock"
+
+
+def test_the_open_panel_never_covers_the_header(next_page):
+    pg, _ = next_page
+    pg.set_viewport_size({"width": 1280, "height": 800})
+    pg.click("#out")
+    pg.wait_for_timeout(650)
+    edge = pg.evaluate("document.getElementById('panel').getBoundingClientRect().left")
+    rights = (
+        "[...document.querySelectorAll('#top button, #top input, #top a')].filter((b) => b.offsetWidth).map("
+    )
+    assert max(pg.evaluate(rights + "(b) => b.getBoundingClientRect().right)")) <= edge
+
+
+# -- the Build views
+
+
+def _valued(rows):
+    for i, r in enumerate(rows):
+        r.update({"vs Price": str(6 - i % 9), "CashOwn": "0.2", "GppOwn": "0.1"})
+
+
+valued = pytest.mark.parametrize("next_page", [edit_rows(_valued)], indirect=True)
+
+
+def c_button(pg, index=0):
+    return pg.locator('.rw[id^=r-] button[aria-label$="cash pool"]').nth(index)
+
+
+def his_id(button):
+    return button.evaluate("(b) => b.closest('.rw').id.slice(3)")
+
+
+@valued
+def test_every_view_draws_and_a_player_keeps_his_element(next_page):
+    pg, _ = next_page
+    pg.evaluate("window.his = document.querySelector('.rw[id^=r-]')")
+    for view in ("Map", "Ownership", "Workload", "Games", "Value"):
+        pg.click(f'#sub button:text-is("{view}")')
+        assert pg.locator(".rw[id^=r-]").count() > 0, view
+    assert pg.evaluate("window.his.isConnected && window.his.id.startsWith('r-')")
+    for view in ("Stacks", "Table"):
+        pg.click(f'#sub button:text-is("{view}")')
+        assert pg.locator("#build button").count() > 0, view
+    assert "NaN" not in pg.locator("body").inner_text() and "undefined" not in pg.locator("body").inner_text()
+
+
+@valued
+def test_one_press_puts_him_in_the_pool_at_once_and_then_on_the_sheet(next_page):
+    pg, served = next_page
+    button = c_button(pg)
+    pid = his_id(button)
+    button.click()
+    assert button.get_attribute("aria-pressed") == "true"  # before the sheet has answered
+    row = next(i for i, r in enumerate(served.rows, start=2) if r["Id"] == pid)
+    until(pg, f"!!window.dfsNext.week.players.find((p) => p.id === '{pid}').pool")
+    assert served.sheet.get("EdgeRaw", row, 0) == "Cash"
+    assert "Cash pool 1" in pg.locator("#sub").inner_text()
+
+
+@valued
+def test_a_cell_changed_in_the_sheet_is_never_overwritten_and_the_page_says_what_it_holds(next_page):
+    pg, served = next_page
+    button = c_button(pg)
+    pid = his_id(button)
+    row = next(i for i, r in enumerate(served.rows, start=2) if r["Id"] == pid)
+    served.sheet.put("EdgeRaw", row, 0, "GPP")
+    button.click()
+    until(pg, "document.getElementById('toast').textContent.includes('in your GPP pool on your sheet')")
+    assert served.sheet.get("EdgeRaw", row, 0) == "GPP" and button.get_attribute("aria-pressed") == "false"
+
+
+@valued
+def test_a_press_while_the_server_is_gone_is_taken_back_and_said(next_page):
+    pg, served = next_page
+    served.server.shutdown()
+    served.server.server_close()
+    button = c_button(pg)
+    button.click()
+    until(pg, "document.getElementById('toast').textContent.startsWith('Not saved')")
+    assert button.get_attribute("aria-pressed") == "false"
+
+
+@valued
+def test_arrows_walk_the_players_and_escape_closes(next_page):
+    pg, _ = next_page
+    pg.locator(".rw[id^=r-] button[aria-expanded]").first.click()
+    first = pg.locator("#panel h2").inner_text()
+    pg.keyboard.press("ArrowDown")
+    assert pg.locator("#panel h2").inner_text() != first
+    pg.keyboard.press("ArrowUp")
+    assert pg.locator("#panel h2").inner_text() == first
+    pg.keyboard.press("Escape")
+    assert pg.evaluate("document.body.classList.contains('open')") is False
+
+
+def _out(rows):
+    _valued(rows)
+    rows[0]["Avail"], rows[1]["Avail"] = "Q", "OUT"
+
+
+@pytest.mark.parametrize("next_page", [edit_rows(_out)], indirect=True)
+def test_a_player_opened_from_who_is_out_has_a_way_back(next_page):
+    pg, _ = next_page
+    pg.click("#out")
+    pg.locator('#panel button:has-text("Everyone with a status")').click()
+    pg.locator("#panel .row").first.click()
+    assert pg.locator("#back").inner_text() == "Back to everyone with a status"
+    pg.click("#back")
+    assert pg.locator("#panel h2").inner_text() == "Everyone with a status"
+    pg.locator(
+        ".rw[id^=r-] button[aria-expanded]"
+    ).first.click()  # from the board there is nowhere to go back to
+    assert pg.locator("#back").is_hidden()
+
+
+@valued
+def test_filters_that_match_nobody_offer_everyone(next_page):
+    pg, _ = next_page
+    pg.locator('#build button:text-is("everyone")').click()
+    pg.locator('.pop button:text-is("my GPP pool")').click()
+    pg.locator('#build button:text-is("Show everyone")').click()
+    assert pg.locator(".rw[id^=r-]").count() > 0
+
+
+@pytest.mark.parametrize(
+    ("typed", "found"),
+    [("alpha, qb", "Qb Alpha"), ("  QB   alpha ", "Qb Alpha"), ("dallas qb", "Qb Alpha")],
+)
+def test_search_takes_any_order_and_a_city(next_page, typed, found):
+    pg, _ = next_page
+    pg.fill("#q", typed)
+    assert found in pg.locator("#hits").inner_text()

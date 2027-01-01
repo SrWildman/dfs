@@ -58,6 +58,44 @@ def test_the_pool_comes_from_the_sheet_when_it_was_read_and_says_so(tmp_path):
     assert find(broken, "Next Up")["pool"] == "Cash" and broken["sheet"]["error"] == "timed out"
 
 
+def test_ranges_and_statuses_come_from_their_own_columns(tmp_path):
+    edge = rows()
+    edge[2].update({"Floor": "11.4", "CeilM": "29.6"})
+    p = find(data.payload(inputs(tmp_path, edge=edge)), "Big Arm")
+    assert (p["floor"], p["ceiling"]) == (11.4, 29.6)
+    assert find(data.payload(inputs(tmp_path)), "Lead Back")["status"] == "OUT"
+
+
+def test_a_closed_sheet_says_what_to_do_and_changes_once_the_new_week_exists(tmp_path):
+    inp = inputs(tmp_path, closed_weeks=[9], sheet_title="Week 9")
+    sheet = week_writes.LiveSheet(title="Week 9")
+    said = data.payload(inp, sheet)["sheet"]
+    assert said["closed"] is True and "Start the new week" in said["says"]
+    moved = data.payload(inputs(tmp_path, closed_weeks=[9], sheet_title="Week 10"), sheet)["sheet"]
+    assert "run dfs week serve again to work on Week 10" in moved["says"]
+    fine = data.payload(inputs(tmp_path, closed_weeks=[8], sheet_title="Week 9"), sheet)["sheet"]
+    assert fine["closed"] is False and fine["says"] == "" and fine["read_at"]
+
+
+def test_a_past_week_nobody_closed_is_a_note_with_its_phrase(tmp_path):
+    notes = data.payload(inputs(tmp_path, never_closed=[8]))["stale"]
+    assert notes[0]["fix"] == "close the week" and "Week 8 is not closed yet" in notes[0]["text"]
+    assert (
+        "Weeks 5, 8 were never closed"
+        in data.payload(inputs(tmp_path, never_closed=[5, 8]))["stale"][0]["text"]
+    )
+
+
+def test_a_secondary_slates_page_says_which_slate_it_is(tmp_path, monkeypatch):
+    html = page.render(week=9, token="t", nonce="n", read_only=True)
+    assert "<title>Week 9</title>" in html
+    monkeypatch.setattr(data.slate, "is_main", lambda: False)
+    monkeypatch.setattr(data.slate, "current", lambda: "thu")
+    html = page.render(week=9, token="t", nonce="n", read_only=True)
+    assert "<title>Week 9, Thursday slate</title>" in html and "<h1>Week 9, Thursday slate</h1>" in html
+    assert data.payload(inputs(tmp_path))["slate"] == "Thursday slate"
+
+
 def test_who_is_out_leads_with_his_own_players_and_colours_each_line(tmp_path):
     lines = ["Lead Back out (78% of snaps)", "Arm may miss", "Next Up: Lead target: 24% of SF's targets"]
     inp = inputs(

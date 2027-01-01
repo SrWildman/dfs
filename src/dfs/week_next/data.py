@@ -7,12 +7,13 @@ owns it (the status facts, the stale notes, the teammate news), so the two pages
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from dfs import closed_week, kickoff, week_page, week_playbook, week_shell, week_today
+from dfs import closed_week, kickoff, slate, week_page, week_playbook, week_shell, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
-from dfs.week_next import teams
+from dfs.week_next import board, teams
 from dfs.week_plays import num
 
 OUT = ("OUT", "IR", "D")  # will not, or likely will not, play
@@ -87,14 +88,65 @@ def facts(inp: WeekInputs, lock, by_id: dict[str, str]) -> dict[str, list[dict]]
 
 def sources(inp: WeekInputs) -> list[dict]:
     """Every source with when it was read and how it went, the ones with a problem first."""
-    out = []
+    out, newest = [], week_playbook.last_sync(inp)
     for name, entry in inp.manifest.items():
         error, pending = str(entry.get("error") or ""), bool(entry.get("pending"))
         at = parse_time(entry.get("synced_at"))
         state = "failed" if error else "pending" if pending else "ok"
-        out.append({"name": name, "state": state, "at": kickoff.format_et(at) if at else "", "error": error})
-    order = {"failed": 0, "pending": 1, "ok": 2}
+        when = kickoff.format_et(at) if at else ""
+        if state == "ok" and at and newest and newest - at > timedelta(hours=24):
+            state, when = (
+                "old",
+                f"{at.astimezone():%b} {at.astimezone().day}",
+            )  # a weekday would read as this week
+        out.append({"name": name, "state": state, "at": when, "error": error})
+    order = {"failed": 0, "pending": 1, "old": 2, "ok": 3}
     return sorted(out, key=lambda s: (order[s["state"]], s["name"]))
+
+
+def sheet_state(inp: WeekInputs, sheet) -> dict[str, Any]:  # noqa: ANN001 - LiveSheet | None
+    """Which sheet the page is on, whether it was read and when, and the one sentence that says what to do when
+    nothing may be written to it (`week_shell.sheet_week_html` says the same on the current page)."""
+    live = sheet is not None and sheet.ok
+    title = ((sheet.title if sheet is not None else "") or inp.sheet_title).strip()
+    closed = closed_week.sheet_week(title) in inp.closed_weeks
+    newer = inp.sheet_title.strip()
+    says = ""
+    if closed and newer and newer != title:  # `week new` ran since this server began
+        says = (
+            f"This page is still on {title}'s sheet, which is closed. Stop it and run dfs week serve again "
+            f"to work on {newer}."
+        )
+    elif closed:
+        says = (
+            f"{title} is closed: nothing is written to it. Start the new week before you sync, build or pick."
+        )
+    return {
+        "title": title,
+        "closed": closed,
+        "says": says,
+        "read": live,
+        "read_at": kickoff.format_et(inp.now) if live else "",
+        "error": "" if live or sheet is None else sheet.error,
+    }
+
+
+def never_closed(inp: WeekInputs) -> list[dict]:
+    """A past week nobody closed, as a stale note: its phrase is what fixes it."""
+    weeks = [str(w) for w in inp.never_closed]
+    if not weeks:
+        return []
+    if inp.never_closed == [inp.week - 1]:
+        text = f"Week {weeks[0]} is not closed yet, so its results are not in your record."
+    else:
+        many = len(weeks) > 1
+        text = f"Week{'s' if many else ''} {', '.join(weeks)} {'were' if many else 'was'} never closed."
+    return [{"short": f"Week {weeks[0]} not closed", "fix": "close the week", "text": text}]
+
+
+def slate_label() -> str:
+    """ "Thursday slate" on a secondary slate's page, "" on the main one: two pages can be open at once."""
+    return "" if slate.is_main() else f"{slate.DAY_NAMES[slate.DAYS[slate.current()]]} slate"
 
 
 def stale(inp: WeekInputs) -> list[dict]:
@@ -106,7 +158,7 @@ def stale(inp: WeekInputs) -> list[dict]:
         day=inp.now.astimezone().weekday(),
         played=week_playbook.phase(inp) in (week_playbook.CLOSE, week_playbook.REST, week_playbook.OVER),
     )
-    return [{"short": n.short, "fix": n.fix, "text": n.text} for n in notes]
+    return never_closed(inp) + [{"short": n.short, "fix": n.fix, "text": n.text} for n in notes]
 
 
 def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any]:  # noqa: ANN001 - LiveSheet
@@ -115,26 +167,24 @@ def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any
     lock = week_page.lock_view(inp, sheet)
     players = [player(row, by_id, inp.news or {}) for row in inp.edge or [] if wb.pid(row)]
     players.sort(key=lambda p: (-(p["points"] or 0), p["name"]))
-    title = (sheet.title if sheet is not None else "") or inp.sheet_title
     first, synced = week_playbook.first_kickoff(inp), week_playbook.last_sync(inp)
     shown = {p["team"] for p in players}
     return {
         "week": inp.week,
         "stamp": stamp,
         "now": lock.state if lock is not None else "build",
-        "sheet": {
-            "title": title,
-            "closed": closed_week.sheet_week(title) in inp.closed_weeks,
-            "read": live,
-            "error": "" if live or sheet is None else sheet.error,
-        },
+        "slate": slate_label(),
+        "sheet": sheet_state(inp, sheet),
         "synced": kickoff.format_et(synced) if synced else "",
         "locks": kickoff.format_et(first) if first else "",
+        "locked": bool(first and first <= inp.now),
         "facts": facts(inp, lock, by_id),
         "stale": stale(inp),
         "sources": sources(inp),
         "players": players,
         "out": who_is_out(inp, players),
+        "board": board.payload(inp, by_id),
+        "cities": {t: c for t, c in teams.CITIES.items() if t in shown},
         "colors": {t: c for t, c in teams.COLORS.items() if t in shown},
         "more": [
             {"title": title_, "links": [{"view": k, "label": label} for k, label in group]}

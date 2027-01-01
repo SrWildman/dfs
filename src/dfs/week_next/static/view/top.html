@@ -1,0 +1,30 @@
+<div class="w" style="display: flex; justify-content: space-between; width: {{LW}}px; margin-top: 7px">
+  <div class="seg" role="group" aria-label="View the slate by">
+    <span class="th1" style="left: {{vi.l}}px; width: {{vi.w}}px"></span>
+    <sc-for list="{{views}}" as="v">
+      <button type="button" class="hv" data-click="{{v.go}}" aria-pressed="{{v.on}}" style="position: relative; width: {{v.w}}px; height: 32px; font-family: var(--head); font-size: 14.5px; font-weight: 600; color: {{v.fg}}">{{v.t}}</button>
+    </sc-for>
+  </div>
+  <sc-if value="{{notStk}}">
+    <div class="seg" role="group" aria-label="Position">
+      <span class="th1" style="left: {{pi.l}}px; width: {{pi.w}}px"></span>
+      <sc-for list="{{posb}}" as="v">
+        <button type="button" class="hv" data-click="{{v.go}}" aria-pressed="{{v.on}}" style="position: relative; width: {{v.w}}px; height: 32px; font-family: var(--head); font-size: 14px; font-weight: 600; color: {{v.fg}}">{{v.t}}</button>
+      </sc-for>
+    </div>
+  </sc-if>
+</div>
+<div class="w" style="display: flex; gap: 30px; width: {{LW}}px; padding-top: 5px; white-space: nowrap; overflow: hidden">
+  <sc-for list="{{pools}}" as="o">
+    <span style="display: inline-flex; align-items: baseline; gap: 11px">
+      <button type="button" class="hv" data-click="{{o.go}}" style="height: 26px; color: {{o.fg}}; font-weight: 600">{{o.t}} {{o.n}}</button>
+      <sc-for list="{{o.c}}" as="c">
+        <button type="button" class="hv" aria-label="{{c.al}}" data-click="{{c.go}}" style="height: 26px; color: var(--dim)">
+          {{c.p}}{{sp}}
+          <b style="font-weight: 650; color: var(--nm)">{{c.n}}</b>
+        </button>
+      </sc-for>
+      <span style="color: var(--dim)">avg {{o.av}} owned</span>
+    </span>
+  </sc-for>
+</div>
