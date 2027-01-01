@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -115,6 +116,39 @@ def test_of_two_entries_that_fit_the_one_still_to_be_swapped_keeps_the_plan():
     plan = {"Entered lineup 1": (BASE, "abcxefghi")}
     left = {"Entered lineup 2": plan["Entered lineup 1"]}
     assert settle(plan, {"Entered lineup 1": "abcxefghi", "Entered lineup 2": BASE}) == (left, [], [])
+
+
+def put(want, puts, sheet=BASE, late=()):
+    """One change to a plan: the nine, and the slot each open spot was in before (-1 where there is none)."""
+    args = [list(want), list(sheet), [list(u) for u in late], [list(p) for p in puts]]
+    script = (
+        f"const m = require({json.dumps(str(page.STATIC / 'plan.js'))});"
+        f"const o = m.placed(...{json.dumps(args)}); console.log(JSON.stringify([o.k.join(''), o.from]));"
+    )
+    return json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+
+
+def test_a_player_put_back_goes_to_his_own_slot_so_the_plan_says_who_is_out_for_whom():
+    assert put("axcdefghi", [(2, "b")])[0] == "abxdefghi"  # b out for x, then b in for c: x for c
+    assert put("abcxefghi", [(3, "d")])[0] == BASE
+    assert put("abc-efghi", [(4, "d")]) == ["abcd-fghi", [-1, -1, -1, -1, 3, -1, -1, -1, -1]]
+    assert put("abc-efghi", [(4, "-")])[1][3:5] == [3, 4]
+
+
+def test_moving_a_player_to_flex_past_a_late_swap_never_has_anyone_twice():
+    # RB c went to FLEX, h to RB, then z in for h; z has kicked off, so the lineup is a b c ... h again
+    assert put("abzdefgci", [(7, "c"), (2, "h")], late=[(2, 7)])[0] == "abhdefgci"
+    # x was to come in for b, who has started: x may still come in for c, and is then there once
+    assert put("axcdefghi", [(2, "x")], late=[(1,)])[0] == "abxdefghi"
+
+
+def test_no_run_of_presses_doubles_loses_or_misreads_a_player():
+    script = Path(__file__).with_name("plan_random.js")
+    run = subprocess.run([NODE, str(script), str(page.STATIC / "plan.js")], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    assert out.pop("plans") > 5000
+    assert not any(out.values()), out
 
 
 def test_the_pages_scripts_join_into_one_that_parses(tmp_path):

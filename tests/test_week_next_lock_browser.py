@@ -303,6 +303,37 @@ def test_a_plan_outlives_another_swap_and_shows_when_its_lineup_was_not_entered(
     assert plan.count() == 0
 
 
+def _two_best(served):
+    """Extra0 and his own first receiver are the two best, and cheap: each is offered for any receiver."""
+    names = nine(served.rows)
+    for r in served.rows:
+        if r["Name"] in (names[3], "Wr Extra0"):
+            r["CalPts"], r["Salary"], r["Avail"] = "40", "4000", ""
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+    type_lineups(served, ("L1", "Cash", names))
+
+
+@pytest.mark.parametrize("lock_page", [_two_best], indirect=True)
+def test_bringing_a_player_back_for_another_one_reads_as_the_one_swap_it_is(lock_page):
+    pg, served = lock_page
+    names = nine(served.rows)
+
+    def swap(j, out, to):
+        pg.locator("#lock .cell").nth(j).click()
+        pg.locator('#panel button:text-is("See who fits instead")').click()
+        card = pg.evaluate("(n) => 'fix-p' + window.dfsNext.week.players.find((p) => p.name === n).id", out)
+        pg.locator(f'[id="{card}"] button[aria-label="Swap in {to}"]').click()
+        pg.keyboard.press("Escape")
+
+    swap(3, names[3], "Wr Extra0")
+    assert pg.locator("#lock .cell").nth(3).get_attribute("aria-label").startswith("Wr Extra0")
+    swap(4, names[4], names[3])  # the one he had just taken out, now for the next receiver
+    cells = [c.get_attribute("aria-label") for c in pg.locator("#lock .cell").all()]
+    assert cells[3].startswith(names[3]) and cells[4].startswith("Wr Extra0")
+    plan = pg.locator('[aria-label="Planned swaps"]').inner_text()
+    assert plan.count(" at WR") == 1 and "Extra0 at WR" in plan
+
+
 def _staggered(served):
     """His doubtful receiver and Extra2 play last; Extra0 kicks off before them. He entered the lineup."""
     names = nine(served.rows)

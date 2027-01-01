@@ -30,6 +30,18 @@ function units(base, want) {
   }
   return [...new Set(Object.values(of))];
 }
+
+// a lineup's plan with `puts` ([slot, player]) made in one go. A swap it is too late for is undone first, when it is in a spot
+// he changes or holds the player he puts in. Then every player the lineup already had goes back to his own slot, and the others
+// stay where they are, so what is left of the plan reads as who comes in for whom.
+// `from`: for each open spot, the slot it was in before
+function placed(want, sheet, late, puts) {
+  const k = [...want];
+  for (const u of late) if (puts.some(([j, to]) => u.includes(j) || u.some((i) => k[i] === to && to !== OPEN))) for (const i of u) k[i] = sheet[i];
+  for (const [j, to] of puts) k[j] = to;
+  const now = k.map((z, j) => (z === OPEN ? OPEN + j : z)), out = ordered(now, sheet, now), gap = (z) => z[0] === OPEN;
+  return { k: out.map((z) => (gap(z) ? OPEN : z)), from: out.map((z) => (gap(z) ? +z.slice(1) : -1)) };
+}
 const alike = (nine, { base, want }) => nine.filter((k) => k !== OPEN && (base.includes(k) || want.includes(k))).length;
 
 // plans: {name: {base, want}}; shown: [{t, k}] the lineups as they are now; rest: his tab's lineups without an entry, the same way;
@@ -66,4 +78,4 @@ function settlePlans(plans, shown, { rest = [], live = true, entered = false } =
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { ordered, units, settlePlans };
+if (typeof module !== 'undefined') module.exports = { ordered, units, placed, settlePlans };

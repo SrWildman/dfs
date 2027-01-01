@@ -101,24 +101,26 @@ const ownHue = (v) => (!has(v) ? ramp(0.5) : ramp(v < 12 ? v / 24 : v < 30 ? 0.5
 const canPlay = (x) => !x.q && x.c > 0 && !begun(x) && !x.gone;
 const poolName = (l) => (l.cash ? 'cash' : 'GPP');
 
-function change(ls, slotOf, to) {
+// every change he plans: `putsOf` a lineup is its [slot, player] pairs, or nothing when it has no part in this
+function change(ls, putsOf) {
   for (const l of ls) {
-    const j = slotOf(l), k = [...(swaps.want[l.label] || l.sheet)];
-    if (j < 0) continue;
-    for (const u of l.late) if (u.includes(j)) for (const i of u) k[i] = l.sheet[i]; // too late for that one: this goes in its place
-    if (to === OPEN) swaps.was[l.label + '|' + j] = k[j];
-    k[j] = to;
+    const puts = putsOf(l), id = (j) => l.label + '|' + j;
+    if (!puts.length) continue;
+    const { k, from } = placed(swaps.want[l.label] || l.sheet, l.sheet, l.late, puts);
+    const was = from.map((i) => (i < 0 ? '' : puts.some(([j]) => j === i) ? l.k[i] : swaps.was[id(i)])); // who left each open spot
+    was.forEach((z, j) => { if (z) swaps.was[id(j)] = z; else delete swaps.was[id(j)]; });
     swaps.base[l.label] = swaps.base[l.label] || l.sheet;
     swaps.want[l.label] = k;
     if (k.every((z, i) => z === l.sheet[i])) { delete swaps.want[l.label]; delete swaps.base[l.label]; } // back to what the sheet has
   }
 }
+const inFor = (out, to) => (l) => { const j = l.k.indexOf(out); return j < 0 ? [] : [[j, to]]; };
 // the card he asked for, under the header; an open spot past the fourth has none, so the top of the page
 const toCard = (id) => requestAnimationFrame(() => { const el = $('fix-' + id); if (el) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else scrollUp(); });
 const scrollUp = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-const putIn = (ls, out, to) => () => act(() => { change(ls, (l) => l.k.indexOf(out), to); delete swaps.look[out]; });
-const putAt = (l, j, to) => () => act(() => change([l], () => j, to));
-const takeOut = (ls, k) => () => { const first = ls[0].label + '|' + ls[0].k.indexOf(k); act(() => { change(ls, (l) => l.k.indexOf(k), OPEN); delete swaps.look[k]; delete swaps.keep[k]; }); toCard(first); };
+const putIn = (ls, out, to) => () => act(() => { change(ls, inFor(out, to)); delete swaps.look[out]; });
+const putAt = (l, j, to) => () => act(() => change([l], () => [[j, to]]));
+const takeOut = (ls, k) => () => { act(() => { change(ls, inFor(k, OPEN)); delete swaps.look[k]; delete swaps.keep[k]; }); toCard(Object.keys(swaps.was).find((id) => id.startsWith(ls[0].label + '|') && swaps.was[id] === k)); };
 const lookAt = (k) => () => { act(() => { swaps.look[k] = 1; delete swaps.keep[k]; }); toCard(k); };
 const leaveIn = (k) => () => act(() => { swaps.keep[k] = 1; delete swaps.look[k]; });
 const unpool = (x, l) => () => { const m = markOf(x); setPool([[x, m === 'B' ? (l.cash ? 'G' : 'C') : '']]); };
@@ -278,7 +280,7 @@ function lockValues() {
   for (const l of all.filter((z) => z.k[7] !== OPEN && !begun(at(z.k[7])))) {
     const f = at(l.k[7]), when = (x) => (game9(x) || { at: 0 }).at;
     const z = l.k.slice(1, 7).map((k, i) => ({ x: at(k), j: i + 1 })).filter((y) => y.x.p === f.p && when(y.x) > when(f) && !begun(y.x)).sort((a, b) => when(b.x) - when(a.x))[0];
-    if (z) add(`${l.t}: move ${short(z.x)} to FLEX`, `He plays at ${later(z.x)}. In FLEX, more players could replace him late.`, 'Move him', () => act(() => { change([l], () => 7, key(z.x)); change([{ ...l }], () => z.j, key(f)); }));
+    if (z) add(`${l.t}: move ${short(z.x)} to FLEX`, `He plays at ${later(z.x)}. In FLEX, more players could replace him late.`, 'Move him', () => act(() => change([l], () => [[7, key(z.x)], [z.j, key(f)]])));
   }
   if (!todo.some((z) => / to FLEX$/.test(z.t))) fine.push('late games in FLEX where they can be');
   // once games start: the tab and his recorded entries disagree, over players who can still be moved. Which one is right is his to say
