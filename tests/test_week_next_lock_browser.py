@@ -495,3 +495,19 @@ def test_a_player_who_missed_practice_with_no_status_is_on_the_list(lock_page):
     assert "with no game status yet" in row.inner_text()
     row.locator('button:text-is("Plan a swap")').click()
     assert "Missed practice, no game status yet" in pg.locator("#lock").inner_text()
+
+
+def test_checking_the_sheet_says_what_is_there_what_is_not_and_when_it_could_not_look(lock_page):
+    pg, served = lock_page
+    names = nine(served.rows)
+    pg.locator("#lock .cell").nth(3).click()
+    pg.locator('#panel button:text-is("Take him out")').click()
+    check = pg.locator('#lock button:text-is("Check the sheet")')
+    toast = "document.querySelector('#toast').innerText.includes('{}')"
+    check.click()
+    until(pg, toast.format("L1: not on your sheet yet"))
+    served.server.ctx.edits._lineups = lambda: None
+    check.click()
+    until(pg, toast.format("could not be read, so nothing was checked"))
+    assert "not on your sheet" not in pg.locator("#toast").inner_text()
+    type_lineups(served, ("L1", "Cash", names))

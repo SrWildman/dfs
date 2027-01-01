@@ -7,7 +7,7 @@ owns it (the stale notes, the teammate news), so the two pages can never disagre
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from dfs import closed_week, kickoff, slate, week_page, week_playbook, week_shell, week_today
@@ -98,6 +98,14 @@ def who_is_out(inp: WeekInputs, players: list[dict]) -> dict[str, Any]:
     }
 
 
+def _read_at(at: datetime, now: datetime) -> str:
+    """A weekday and time this week, a date before that: "Sat" two weeks ago would read as this one."""
+    if now - at < timedelta(days=6):
+        return kickoff.format_et(at)
+    day = at.astimezone(board.ET)
+    return f"{day:%b} {day.day}"
+
+
 def plain_error(name: str, error: str) -> str:
     """Why a source failed, in a sentence he can act on. The full text is in the sync's own log."""
     if not error:
@@ -128,7 +136,8 @@ def sources(inp: WeekInputs) -> list[dict]:
             )  # a weekday would read as this week
         if error:  # what is on the page is from its last good read, not from the try that failed
             good = odds.snapshots(inp.data_dir, name)
-            when = kickoff.format_et(good[-1][0]) if good else ""
+            in_use = bool(good) and (inp.data_dir / "current" / f"{name}.csv").exists()
+            when = _read_at(good[-1][0], inp.now) if in_use else ""
         out.append({"name": name, "state": state, "at": when, "error": plain_error(name, error)})
     order = {"failed": 0, "pending": 1, "old": 2, "ok": 3}
     return sorted(out, key=lambda s: (order[s["state"]], s["name"]))

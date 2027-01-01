@@ -35,8 +35,8 @@ def snapshots(data_dir: Path, source: str) -> list[tuple[datetime, Path]]:
 
 
 @lru_cache(maxsize=256)
-def _saved(path: Path) -> dict[str, dict]:
-    """A raw snapshot by team. A saved one never changes, so each is read once."""
+def _saved(path: Path, size: int) -> dict[str, dict]:
+    """A raw snapshot by team, read once. `size` is part of the key: one caught half written is read again."""
     return {str(r.get("abbr") or ""): r for r in _read_csv(path)}
 
 
@@ -53,7 +53,11 @@ def history(inp: WeekInputs) -> dict[str, dict[str, list]]:
     if not newest or not inp.week:
         return {}
     since = week_start_date(inp.week, inp.season)
-    seen = [(at, _saved(p)) for at, p in snapshots(inp.data_dir, "nfl_odds") if at.date() >= since]
+    seen = [
+        (at, _saved(p, p.stat().st_size))
+        for at, p in snapshots(inp.data_dir, "nfl_odds")
+        if at.date() >= since
+    ]
     read = parse_time((inp.manifest.get("nfl_odds") or {}).get("synced_at"))
     out: dict[str, dict[str, list]] = {}
     for team, row in newest.items():

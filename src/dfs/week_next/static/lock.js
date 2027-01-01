@@ -76,7 +76,8 @@ function settlePlan() {
     if (lost.length) told.push(`${lost.join(', ')} changed ${tab ? 'on your sheet' : 'in your entries'} where you had planned a swap, so that swap is dropped.`);
     if (done.length) told.push(`${done.join(', ')}: your swap is ${tab ? 'on the sheet' : 'in your entries'}.`);
   }
-  if (told.length) toast(told.join(' '));
+  swaps.told = told.join(' ');
+  if (swaps.told) toast(swaps.told);
   savePlan();
 }
 const pending = () => Object.keys(swaps.want).length > 0;
@@ -179,6 +180,15 @@ PANELS.player = (a) => {
   return sheet;
 };
 
+// he asked whether his swaps are on the sheet: every answer says which are, which are not, or that it could not look
+function checkSheet() {
+  swaps.told = '';
+  return load().then(() => {
+    const waits = Object.keys(swaps.want);
+    if (!ofLock().live) toast('Your Lineups tab could not be read, so nothing was checked. Try again in a moment.');
+    else if (waits.length) toast([swaps.told, `${waits.join(', ')}: not on your sheet yet. Put the swap on the Lineups tab, then check again.`].filter(Boolean).join(' '));
+  }).catch((e) => toast('Could not read the sheet. ' + e.message));
+}
 function toSheet() {
   if (!ofLock().sheet) { toast('No sheet is connected to this page. Open this week\u2019s sheet yourself, at the Lineups tab.'); return; }
   window.open(ofLock().sheet, '_blank', 'noopener');
@@ -212,7 +222,8 @@ function lastSync(listed9, all) {
   const his = [...new Set([...all.flatMap((l) => l.k), ...ALL.filter((x) => markOf(x)).map(key)])].filter((k) => BY[k] && !seen.has(BY[k].id));
   const steps = NOW ? his.map((k) => { const t = D.replay.t[BY[k].id]; return t && { id: BY[k].id, a: t[0][NOW - 1] || 0, b: t[0][NOW] || 0, in: all.filter((l) => l.k.includes(k)).map((l) => l.label) }; }) : [];
   const fresh = steps.filter((m) => m && Math.abs(m.b - m.a) >= 0.7).sort((a, b) => Math.abs(b.b - b.a) - Math.abs(a.b - a.a)).map((m) => ({ ...m, what: `${m.a.toFixed(1)} to ${m.b.toFixed(1)} points in the last sync`, d: +(m.b - m.a).toFixed(1) }));
-  return [...fresh, ...listed9]; // what just moved, then who has a status and since when
+  const bad = (m) => !!BAD[at('p' + m.id).q]; // out or doubtful is never pushed off the list by a busy sync
+  return [...listed9.filter(bad), ...fresh, ...listed9.filter((m) => !bad(m))];
 }
 
 // who he can still move once the first games have started: lineups with the same late players share a line
@@ -293,7 +304,7 @@ function lockValues() {
   // the list: what is left, each with its button, then what is already fine in one line
   const todo = [], fine = [], add = (t, v, b, go, c = 'var(--mb)') => todo.push({ t, v, b, go, c }), red = 'var(--dn)';
   // inactives come out 90 minutes before each kickoff: a sync from before then does not know who sits
-  const stale = live.length && L.synced && Math.max(0, ...Object.values(L.games).map((g) => g.at - 54e5).filter((t) => t <= clockNow())) > L.synced;
+  const stale = live.length && L.synced && Math.max(0, ...live.map((k) => (game9(at(k)) || {}).at - 54e5).filter((t) => t <= clockNow())) > L.synced;
   if (stale) add(`Your last sync was ${L.syncedAt}`, 'Inactives have come out since, so this page does not know who is sitting.', 'Sync', runIt('dfs sync', { live: true }), red);
   for (const l of all.filter((z) => z.k.includes(OPEN))) {
     const gaps = l.k.map((k, j) => (k === OPEN ? SLOT[j] : '')).filter(Boolean);
@@ -366,7 +377,7 @@ function lockValues() {
     sum: holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
     plan: planned.length > 0, planned, plH: !dueAny ? 'Did you make these swaps?' : L.entered || underway ? 'Not in your entries yet' : 'Not on your Lineups tab yet',
     plT: !dueAny ? 'Their games have started. Choose your new entries file: the page checks off the ones you made.' : L.entered || underway ? 'These swaps are a plan on this page. Make them on DraftKings, then choose your new entries file: the page checks them off.' : 'These swaps are a plan on this page. Put them on your sheet, then come back: the page checks them off.',
-    plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : () => load().then(() => { if (pending()) toast('Not on your sheet yet. Put the swap on the Lineups tab, then check again.'); }).catch((e) => toast('Could not read the sheet. ' + e.message)),
+    plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : checkSheet,
     fix, t: tiles, todo, left: left ? left + ' to do' : 'all done', clear: !left, nxt: next, fine: fine.length ? 'Already fine: ' + fine.join(', ') + '.' : '',
     note: 'The color beside a name is how owned he is: blue is nobody, red is half the field. ' + (Object.keys(L.field).length ? `Grey band: the middle half of the field, with a mark at its middle${Object.values(L.field).some((f) => f.rough) ? ', a rough guess until ownership settles' : ''}. White dot: this lineup. ` : 'The middle of the field shows here after a build, or two days before kickoff. ') + (live.some((k) => later(at(k))) ? 'A time beside a player means he plays after the first games. ' : '') + 'Press a player to light him up everywhere.',
     chH: cash && all.filter((l) => l.cash).length > 1 ? `Chalk ${cash.t} lacks` : 'Chalk your cash lineup lacks',

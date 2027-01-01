@@ -105,9 +105,24 @@ def test_a_source_that_failed_says_when_it_last_loaded_and_what_to_do(inp):
     good = inp.data_dir / "raw" / "projections" / "20261218T052813Z.csv"
     good.parent.mkdir(parents=True)
     good.write_text("x\n")
+    (inp.data_dir / "current" / "projections.csv").write_text("x\n")
     failed = next(s for s in data.sources(inp) if s["name"] == "projections")
     assert failed["state"] == "failed" and failed["at"] == "Fri 12:28 am ET"
     assert "http" not in failed["error"] and "dfs auth tffb" in failed["error"]
+
+
+def test_an_old_read_is_a_date_and_one_not_in_use_is_not_claimed(inp):
+    inp.manifest["odds_props"] = {"synced_at": "2026-12-18T15:30:00+00:00", "error": "no"}
+    good = inp.data_dir / "raw" / "odds_props" / "20261205T204453Z.csv"
+    good.parent.mkdir(parents=True)
+    good.write_text("x\n")
+
+    def at():
+        return next(s for s in data.sources(inp) if s["name"] == "odds_props")["at"]
+
+    assert at() == ""  # the new week emptied `current/`: nothing of it is on the page
+    (inp.data_dir / "current" / "odds_props.csv").write_text("x\n")
+    assert at() == "Dec 5"
 
 
 def test_the_page_says_when_its_numbers_were_put_together(inp):
