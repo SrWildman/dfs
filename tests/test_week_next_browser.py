@@ -642,13 +642,16 @@ def test_two_reloads_in_a_row_end_on_what_he_pressed(next_page):
     slow_writes(served)
     first = c_button(pg)
     who = his_id(first)
+    name = pg.evaluate(f"window.dfsNext.week.players.find((p) => p.id === {json.dumps(who)}).name")
     first.click()
     pg.wait_for_timeout(100)
     pg.locator(f'[id="r-{"p" + who}"] button[aria-label$="GPP pool"]').click()
     for _ in range(2):
         pg.reload()
         until(pg, "!!document.querySelector('.rw[id^=r-]')")
-        pg.wait_for_timeout(300)
+        deadline = time.monotonic() + 10
+        while not served.pool(name) and time.monotonic() < deadline:
+            time.sleep(0.02)  # the second one reads what the first press left on the sheet
     settled(pg, [who], "Both")
 
 
