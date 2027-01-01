@@ -1,0 +1,318 @@
+const meta = (name) => document.querySelector(`meta[name="${name}"]`).content;
+const TOKEN = meta('dfs-token');
+const $ = (id) => document.getElementById(id);
+const POLL_MS = 5000;
+const VIEWS = { build: 'Build', lock: 'Lock', close: 'Close', more: 'More' };
+const KIND = { Cash: 'In your cash pool', GPP: 'In your GPP pool', Both: 'In both your pools' };
+const STATUS = { OUT: 'Out', IR: 'Injured reserve', D: 'Doubtful', Q: 'Questionable' };
+
+// what the page is showing; `week` is the last /api/week answer
+const S = { week: null, view: '', panel: null, hit: 0, opener: null, lost: false, claude: null, back: null, from: null };
+window.dfsNext = S;
+
+// -- small helpers: every string from the server goes in as text, never as HTML
+function h(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'on') for (const [name, fn] of Object.entries(v)) node.addEventListener(name, fn);
+    else node.setAttribute(k === 'cls' ? 'class' : k, v === true ? '' : v);
+  }
+  node.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false && k !== ''));
+  return node;
+}
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-\u2010-\u2015]/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
+const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(TOKEN);
+const current = (view) => withToken('/') + '#' + view;
+const byId = (id) => S.week.players.find((p) => p.id === id);
+
+async function call(path, options) {
+  const r = await fetch(withToken(path), options).catch((e) => { throw Object.assign(e, { lost: true }); }), body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.error || 'the server answered ' + r.status), { status: r.status, body });
+  return body;
+}
+const get = (path) => call(path);
+const post = (path, data) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) });
+
+// -- the header
+function drawDays() {
+  const box = $('days');
+  if (!box.firstChild) box.append(...Object.entries(VIEWS).map(([k, label]) => h('button', { type: 'button', 'data-view': k, on: { click: () => show(k) } }, label)));
+  for (const b of box.children) if (b.dataset.view === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+}
+
+function drawHealth() {
+  const w = S.week, box = $('health');
+  let tone = 'ok', text;
+  if (S.lost) { tone = 'bad'; text = 'The page lost its server. Run dfs week serve again.'; }
+  else if (!w) return;
+  else {
+    const failed = w.sources.filter((s) => s.state === 'failed'), due = w.stale.find((n) => n.fix && n.fix !== 'season sync'), fresh = w.synced ? 'Synced ' + w.synced : 'Nothing synced yet';
+    const wrong = w.sheet.closed ? `${w.sheet.title} is closed` : w.sheet.error ? 'Your sheet could not be read'
+      : failed.length ? (failed.length === 1 ? failed[0].name + ' failed to sync' : failed.length + ' sources failed to sync') : due ? due.short : '';
+    if (wrong) tone = w.sheet.closed ? 'bad' : 'warn';
+    // beside the panel there is room for one thing: what is wrong, else how fresh it is
+    text = S.panel ? wrong || fresh : [wrong, fresh, !w.sheet.closed && w.locks && (w.locked ? 'Locked' : 'Locks ' + w.locks)].filter(Boolean).join('. ');
+  }
+  box.className = 'quiet ' + tone;
+  box.title = text;
+  box.lastElementChild.textContent = text;
+}
+
+// -- the views: this step has the frame; each view's own content moves over in the steps after it
+function factsRow(day) {
+  return h('div', { cls: 'facts' }, S.week.facts[day].map((f) =>
+    h('div', { cls: 'fact ' + f.tone }, h('span', null, f.label), h('b', null, f.value === '-' ? 'None' : f.value), h('span', null, f.note))));
+}
+
+function drawMain() {
+  const box = $('main');
+  if (!S.week) return;
+  if (S.view === 'more') {
+    $('sub').hidden = true;
+    box.replaceChildren(h('h2', null, 'Everything else'),
+      h('p', { cls: 'lead' }, 'These open on the current page until they move here.'),
+      h('div', { cls: 'links' }, S.week.more.map((g) => h('section', null, h('h3', null, g.title),
+        g.links.map((l) => h('a', { href: current(l.view) }, l.label))))));
+    return;
+  }
+  if (S.view === 'build') {
+    if (S.week.board.players.length) { if (buildBox.parentNode !== box) box.replaceChildren(buildBox); draw(); return; }
+    $('sub').hidden = true;
+    box.replaceChildren(h('div', { cls: 'card empty' }, h('b', null, `Nothing synced for Week ${S.week.week} yet.`),
+      h('span', null, 'The slate shows up here after the first sync.'), h('button', { type: 'button', cls: 'chip', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync')));
+    return;
+  }
+  $('sub').hidden = true;
+  const name = VIEWS[S.view];
+  box.replaceChildren(h('h2', null, name), factsRow(S.view),
+    h('p', { cls: 'lead' }, `${name} has not moved here yet. Search, player details and who is out already work on this page.`),
+    h('a', { cls: 'go', href: current(S.view) }, `Open ${name} on the current page`));
+}
+
+function show(view, push = true) {
+  if (!Object.hasOwn(VIEWS, view)) return;
+  if (view === S.view) return;
+  S.view = view;
+  if (push) history.replaceState(null, '', '#' + view);
+  drawDays(); drawMain();
+  $('old').href = current(view === 'more' ? S.week ? S.week.now : 'build' : view);
+  window.scrollTo(0, 0);
+}
+
+// -- the one panel: a player, who is out, or the data's health. Nothing else on the page opens anywhere else
+function bullets(items) {
+  return h('ul', null, items.map((i) => h('li', { cls: 't-' + (i.tone || 'none') }, h('span', null, i.text),
+    i.small ? h('small', null, i.small) : null, i.ask ? h('button', { type: 'button', cls: 'text', on: { click: () => askClaude(i.ask) } }, `Ask Claude to \u201c${i.ask}\u201d`) : null)));
+}
+
+function playerRow(p) {
+  return h('button', { type: 'button', cls: 'row', 'data-player': p.id, on: { click: () => open({ kind: 'player', id: p.id }) } },
+    h('b', null, p.name), h('span', null, `${p.pos} ${p.team}, ${money(p.salary)}`),
+    h('em', null, p.pool ? 'In your pool' : p.points >= 1 ? p.points.toFixed(1) + ' points' : ''));
+}
+
+// what we know about why: his own facts, else his team's news, else that there is none, or that nobody has looked
+function reasons(p) {
+  const facts = [STATUS[p.status] && { text: STATUS[p.status], tone: p.status === 'Q' ? 'warn' : 'down' }, ...p.why].filter(Boolean);
+  if (facts.length) return bullets(facts);
+  const o = S.week.out, team = o.teams.find((t) => t.team === p.team);
+  if (team) return [h('p', null, 'Nothing on him. On his team:'), bullets(team.lines)];
+  return h('p', null, o.known ? `No news on him or ${p.team}. His number is his usual role.` : 'Team news needs a sync first.');
+}
+
+const PANELS = {
+  // a player with no projection: the charts and the full panel (build.js) have everyone else
+  player({ id }) {
+    const p = byId(id);
+    if (!p) return h('div', { cls: 'sheet' }, h('h2', null, 'Not on this slate'),
+      h('p', null, 'The last sync took him off. Use Find a player to look up someone else.'));
+    const where = `${p.pos} ${p.team}${p.opp ? ' v ' + p.opp : ''}${p.kickoff ? ', ' + p.kickoff : ''}, ${money(p.salary)}`;
+    const said = has(p.value) ? 'points ' + (p.value < 0 ? 'below' : 'above') + ' his price' : has(p.points) ? 'This sync has no value for him' : 'No projection, so no value yet';
+    return h('div', { cls: 'sheet who' },
+      h('div', null, h('h2', null, p.name), h('span', { cls: 'sub' }, where)),
+      h('div', null, has(p.value) ? h('b', { cls: 'big' }, Math.abs(p.value).toFixed(1)) : null, h('span', { cls: 'sub' }, said)),
+      h('section', null, h('h3', null, 'Why'), reasons(p)),
+      p.pool ? h('p', null, KIND[p.pool] + '.') : null);
+  },
+  hurt() {
+    const all = S.week.players.filter((p) => STATUS[p.status]);
+    return h('div', { cls: 'sheet' }, h('h2', null, 'Everyone with a status'), Object.entries(STATUS).map(([code, word]) => {
+      const list = all.filter((p) => p.status === code);
+      return list.length ? h('section', null, h('h3', null, `${word}, ${list.length}`), list.map(playerRow)) : null;
+    }));
+  },
+  health() {
+    const w = S.week, bad = w.sources.filter((s) => s.state !== 'ok'), old = { failed: 'down', pending: 'warn', old: 'warn' }, good = w.sources.length - bad.length;
+    const sheet = S.lost ? 'The page lost its server. In a terminal, run dfs week serve, then open the link it prints.'
+      : w.sheet.closed ? w.sheet.says
+      : w.sheet.error ? 'Your sheet could not be read, so your pool is from the last sync: ' + w.sheet.error
+        : w.sheet.read ? `${w.sheet.title}, read ${w.sheet.read_at}.` : 'No sheet connected. Your pool is from the last sync.';
+    return h('div', { cls: 'sheet' }, h('h2', null, 'Is the data fresh?'),
+      h('section', null, h('h3', null, 'Your sheet'), h('p', null, sheet)),
+      h('section', null, h('h3', null, 'Needs a look'), w.stale.length
+        ? bullets(w.stale.map((n) => ({ text: n.text, tone: n.fix ? 'warn' : '', ask: n.fix })))
+        : h('p', null, 'Nothing is out of date.')),
+      h('section', null, h('h3', null, 'Sources'), h('p', null, `${good} of ${w.sources.length} read in the last sync.`),
+        bullets(bad.map((s) => ({ text: s.name, tone: old[s.state],
+          small: s.state === 'failed' ? s.error : s.state === 'old' ? 'Last read ' + s.at + '.' : 'Not published yet. The next sync tries again.' })))),
+      w.sheet.closed ? null : h('button', { type: 'button', cls: 'go', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync'));
+  },
+};
+
+function drawPanel() {
+  const at = S.panel, team = !at ? '' : at.kind === 'player' ? (byId(at.id) || {}).team : at.kind === 'game' && G[at.id] ? G[at.id].h : '';
+  const color = S.week && S.week.colors[team];
+  document.body.classList.toggle('open', !!at);
+  document.body.classList.toggle('teamed', !!color);
+  if (color) document.documentElement.style.setProperty('--team', color);
+  $('panel').inert = !at;
+  for (const [id, kind] of [['out', 'out'], ['health', 'health'], ['ask-open', 'chat'], ['job-see', 'job']]) $(id).setAttribute('aria-expanded', String(!!at && at.kind === kind));
+  draw(); // the board gives way to the panel, and the panel's own templates fill
+  drawHealth(); // the line is shorter beside the panel, so it is never cut off
+  if (!at) return;
+  const sheet = PANELS[at.kind](at);
+  $('back').hidden = !S.back;
+  if (S.back) $('back').textContent = 'Back to ' + BACK[S.back.kind];
+  $('panel').classList.toggle('backed', !!S.back);
+  if ($('body').firstChild === sheet) return; // the chat keeps its one element, so typing survives a refresh
+  const all = () => [...$('body').querySelectorAll('button,a,input,select,textarea')], held = all().indexOf(document.activeElement);
+  const key = held >= 0 && document.activeElement.textContent;
+  $('body').replaceChildren(sheet);
+  if (held >= 0) { const now = all(); (now.find((n) => n.textContent === key) || now[held] || $('shut')).focus({ preventScroll: true }); }
+}
+
+const BACK = { out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
+// `from` is what he pressed: where the focus goes back to, and whether it was inside the panel (then there is a way back)
+// `next`: the arrows went on to the next player, so the way back stays
+function open(at, from = S.from, next = false) {
+  if (!S.week) { S.early = [at, from]; return; } // pressed before the week was read: it opens as soon as it is
+  const was = S.panel, inside = was && from && $('panel').contains(from);
+  if (next) { /* as it was */ } else if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
+  else if (S.back && S.back.kind === at.kind) S.back = null;
+  board.state = { ...board.state, quick: !!was, an: board.state.an + 1, menu: '' };
+  S.panel = at;
+  drawPanel();
+  $('panel').scrollTop = at.top || 0;
+  if (!$('panel').contains(document.activeElement)) $('panel').focus({ preventScroll: true });
+}
+
+function shut() {
+  if (!S.panel) return;
+  S.panel = S.back = null;
+  drawPanel();
+  const back = S.opener && (S.opener.isConnected ? S.opener : S.opener.id && $(S.opener.id));
+  if (back) back.focus({ preventScroll: true });
+  S.opener = null;
+}
+function goBack() { const at = S.back; S.back = null; S.from = $('back'); open(at); $('panel').focus({ preventScroll: true }); }
+
+// a short answer at the bottom of the page that leaves by itself
+let toastTimer = 0;
+function toast(text) {
+  const box = $('toast');
+  clearTimeout(toastTimer);
+  box.textContent = text;
+  toastTimer = setTimeout(() => { box.textContent = ''; }, 4000 + text.length * 45);
+}
+const toggle = (kind) => (S.panel && S.panel.kind === kind ? shut() : open({ kind }));
+
+// -- find a player
+// every word he types has to start a word of the player's name, his position, or his team's code, city or nickname
+const words = (p) => p.words || (p.words = (plain(p.name) + ' ' + p.pos.toLowerCase() + ' ' + p.team.toLowerCase() + ' ' + plain(S.week.cities[p.team] || '') + (p.pos === 'DST' ? ' defense' : '')).split(' '));
+function found() {
+  const q = plain($('q').value);
+  if (q.length < 2 || !S.week) return null;
+  const typed = q.split(' '), list = S.week.players.filter((p) => typed.every((t) => words(p).some((w) => w.startsWith(t))));
+  const named = (p) => plain(p.name).split(' ').some((w) => w.startsWith(typed[0]));
+  return list.length ? list.sort((a, b) => named(b) - named(a)) : S.week.players.filter((p) => plain(p.name).replace(/ /g, '').includes(q.replace(/ /g, '')));
+}
+const SHOW = 8;
+
+function drawHits() {
+  const all = found(), list = all && all.slice(0, SHOW), box = $('hits'), q = $('q');
+  box.hidden = !list;
+  q.setAttribute('aria-expanded', String(!!list));
+  S.hit = Math.max(0, Math.min(S.hit, (list || []).length - 1));
+  if (list && list.length) q.setAttribute('aria-activedescendant', 'hit' + S.hit); else q.removeAttribute('aria-activedescendant');
+  if (!list) return;
+  box.replaceChildren(...(list.length ? list.map((p, i) => h('button', { type: 'button', cls: 'hit', role: 'option', id: 'hit' + i,
+    tabindex: '-1', 'aria-selected': String(i === S.hit), on: { mousedown: (e) => e.preventDefault(), mousemove: () => { if (S.hit !== i) { S.hit = i; drawHits(); } }, click: () => pick(p) } },
+  h('b', null, p.name), h('span', null, `${p.pos} ${p.team} ${money(p.salary)}`), h('em', { cls: p.status === 'Q' ? 't-warn' : 't-down' }, STATUS[p.status] || ''), h('strong', null, p.points >= 1 && has(p.value) ? sg(p.value) : '')))
+    .concat(all.length > SHOW ? [h('p', { cls: 'hint' }, `${all.length - SHOW} more. Keep typing.`)] : [])
+    : [h('p', { cls: 'hint' }, 'Nobody on this slate by that name or team.')]));
+}
+
+function pick(p) {
+  $('q').value = ''; S.hit = 0; drawHits();
+  S.from = $('q');
+  open({ kind: 'player', id: p.id });
+}
+
+$('q').addEventListener('input', () => { S.hit = 0; drawHits(); });
+$('q').addEventListener('blur', () => { $('hits').hidden = true; $('q').setAttribute('aria-expanded', 'false'); });
+$('q').addEventListener('focus', drawHits);
+$('run-open').addEventListener('click', () => toggle('run'));
+$('q').addEventListener('keydown', (e) => {
+  const list = (found() || []).slice(0, SHOW);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.hit += e.key === 'ArrowDown' ? 1 : -1; drawHits(); }
+  else if (e.key === 'Enter' && list[S.hit]) { e.preventDefault(); pick(list[S.hit]); }
+  else if (e.key === 'Escape') { e.stopPropagation(); $('q').value = ''; drawHits(); $('q').blur(); }
+});
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
+  else if (e.key === 'Escape') shut();
+});
+$('out').addEventListener('click', () => toggle('out'));
+$('health').addEventListener('click', () => toggle('health'));
+$('shut').addEventListener('click', shut);
+$('back').addEventListener('click', goBack);
+// Firefox does not focus a pressed button, so the page remembers what he pressed
+document.addEventListener('click', (e) => { S.from = e.target.closest('button,a,input') || null; }, true);
+new ResizeObserver(() => document.documentElement.style.setProperty('--top', $('top').offsetHeight + 'px')).observe($('top'));
+window.addEventListener('hashchange', () => show(location.hash.slice(1), false));
+
+// -- the data: read once, then again whenever a command has rebuilt the page's files
+function say(text) { $('say').textContent = text; }
+
+let readAt = 0;
+async function load() {
+  const first = !S.week, before = pool.no;
+  const week = await get('/api/week');
+  if (pool.sending || pool.no !== before) { if (!first) return setTimeout(load, 400); } // read before his last press reached the sheet
+  S.week = week;
+  setBoard(week.board, week.colors);
+  if (first) resumePresses();
+  if (first || !board.state.ro) board.state.ti = NOW;
+  readAt = Date.now();
+  if (first) show(Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : S.week.now, false); else drawMain();
+  drawHealth();
+  if (S.panel) drawPanel();
+  if (S.early) { const [at, from] = S.early; S.early = null; open(at, from); }
+}
+
+let timer = 0, asking = false;
+async function poll(back) {
+  if (asking) return;
+  asking = true;
+  clearTimeout(timer);
+  try {
+    const now = await get('/api/status');
+    const again = S.lost || (back === true && Date.now() - readAt > 20000); // his sheet may have changed while he was away
+    S.lost = false; S.claude = now.claude;
+    noticeRun(now);
+    noticeChat(now);
+    if (!S.week || again || now.page_stamp !== S.week.stamp) await load();
+    say('');
+  } catch (e) {
+    S.lost = !!e.lost;
+    if (!e.status && !e.lost) console.error(e);
+    say(S.lost ? '' : e.status === 403 ? 'This tab is from an earlier run. Open the link dfs week serve printed.'
+      : e.status ? 'Could not read the week: ' + e.message + '. Trying again.' : 'The page hit a problem: ' + e.message + '. Reload it.');
+  }
+  drawHealth();
+  asking = false;
+  timer = setTimeout(poll, POLL_MS);
+}
+window.addEventListener('focus', () => poll(true)); // coming back to the page asks at once, not in five seconds

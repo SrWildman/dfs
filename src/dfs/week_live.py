@@ -906,5 +906,9 @@ def augment(page: str, *, token: str, nonce: str, read_only: bool) -> str:
     page = page.replace("</head>", f"{metas}<style>{CSS}</style></head>", 1)
     # the page's <body> carries attributes (`data-state`, blueprint C2): keep them
     page = re.sub(r"<body([^>]*)>", r'<body class="live"\1><div id="pagecol">', page, count=1)
+    # the redesign, as far as it is built (`dfs.week_next`): on the line under the header, never in the header,
+    # which has no room left (a second row there moved the board's scroll box)
+    new = f' &middot; <a href="/next?t={html.escape(token)}">Try the new page</a></p>'
+    page = re.sub(r'(<p class="sub wk-meta">.*?)</p>', lambda m: m.group(1) + new, page, count=1, flags=re.S)
     page = page.replace("</body>", f'</div>{chat}<script nonce="{nonce}">{JS}</script></body>', 1)
     return page

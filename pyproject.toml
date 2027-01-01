@@ -45,6 +45,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"dfs.week_next" = ["static/*", "static/fonts/*", "static/view/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The repo root on sys.path, so `from tests.<module> import ...` resolves under a bare `pytest` (CI) too.
@@ -64,6 +67,8 @@ ignore = ["B008"]
 [tool.ruff.lint.per-file-ignores]
 # The Week page's inline CSS / HTML / JS are text, kept as the browser reads them.
 "src/dfs/week_live.py" = ["E501"]
+"src/dfs/week_next/page.py" = ["E501"]
+"src/dfs/week_next/teams.py" = ["E501"]
 "src/dfs/week_ui.py" = ["E501"]
 "src/dfs/week_top.py" = ["E501"]
 "src/dfs/week_explorer.py" = ["E501"]

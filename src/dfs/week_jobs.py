@@ -28,6 +28,7 @@ import json
 import os
 import shlex
 import signal
+import statistics
 import subprocess
 import sys
 import threading
@@ -44,6 +45,7 @@ from dfs import commands_doc, launcher, paths, run_lock
 OUTPUT_LINES = 3000
 STOP_WAITS = (4.0, 5.0, 3.0)
 HISTORY_SHOWN = 15
+USUAL_FROM, USUAL_RUNS = 200, 5  # how long a command usually takes: its last five good runs, this far back
 
 # Commands that rewrite tabs or reset a week: the page makes Sam type them out.
 CONFIRM_COMMANDS = frozenset({"dfs week new", "dfs week close", "dfs lineups clear", "dfs pool clear"})
@@ -504,6 +506,26 @@ class JobRunner:
         except (OSError, ValueError):
             rows = []
         return rows[-limit:][::-1]
+
+    def summary(self, job: Job) -> dict[str, Any]:
+        """One run for `/api/status`: what it is, when it started and how long it usually takes (the middle of
+        its last finished runs; None before the first)."""
+        return {
+            "id": job.id,
+            "command": job.command,
+            "started": job.started.isoformat(timespec="seconds"),
+            "done": job.done,
+            "rc": job.returncode,
+            "usual": self.usual_seconds(job.command),
+        }
+
+    def usual_seconds(self, command: str) -> float | None:
+        times = [
+            r["seconds"]
+            for r in self.history(USUAL_FROM)
+            if r.get("command") == command and r.get("rc") == 0 and r.get("seconds") is not None
+        ]  # the first runs ever logged have no time
+        return statistics.median(times[:USUAL_RUNS]) if times else None
 
     # -- watching and stopping
     def stream(self, job: Job, after: int = 0, wait: float = 15.0) -> Iterator[tuple[str, Any] | None]:

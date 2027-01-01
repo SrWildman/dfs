@@ -226,6 +226,40 @@ view). **The page's own writes** (`week_actions.py`
   (a read failure falls back to the last sync, read only). `--sheet-id` points it at a test copy. No DK access; the log
   (`data/week/serve.log`) never holds prompts. Ctrl-C stops it.
 
+## The redesign, beside the current page: `/next` (`src/dfs/week_next/`)
+
+The redesign Sam approved on 2026-12-31 is being built one piece at a time at its own address; the page at `/` stays the
+default until the last piece. **Try the new page**, on the line under the current page's header, opens it; **Current page**
+goes back. Dark and desktop only (Sam's calls). Built so far: the shell, the chat and the commands, and all of Build. Lock,
+Close and More still show that day's status facts and a link to the current page's view, so nothing is a dead end.
+
+- **Data.** `data.payload` (pure) is everything the page draws: one JSON answer from the files and the sheet read the
+  current page uses. Facts, stale notes and teammate news come from the modules that own them (`week_shell`, `week_today`,
+  `news_context`). `board.payload` is the Build views' part of it: each player (short keys, listed in `board.player`), his
+  numbers (`NUMBERS`: a test fails when an EdgeRaw column has no home), the games, the stacks, the flex line and the week
+  sync by sync. `reasons.py` writes the sentences about why a number is what it is. A missing number is None, never 0.
+- **Page.** `page.render` writes the stylesheet, the two fonts (Archivo, Instrument Sans; SIL Open Font License, licences
+  beside them), the templates (`static/view/*.html`) and the scripts (`SCRIPTS`, joined in order into one function) into
+  one HTML file. Its policy is the current page's plus `font-src data:`. `GET /next` and `GET /api/week` only read.
+- **Drawing.** `render.js` fills a template: `{{name}}` in text and attributes, `<sc-if>`, `<sc-for>`, `data-click`.
+  Values go in as text or attributes, never as HTML. `Board.values` in `build.js` works out every value and `draw()` fills
+  the templates; item i of a loop keeps its element, so a player's row glides between Value, Map, Ownership, Workload and
+  Games. Everything else uses `h()` (`page.js`), which also sets text only.
+  The Map runs left to right by ownership, or by salary until ownership is out.
+- **The one panel.** Every detail opens in `#panel` (`PANELS`): a player, a game, who is out, the data's health, the chat,
+  a command and its output. Focus moves into it and back to where it was; something opened from inside it gets a Back
+  button. Arrow keys walk the players in the order shown, Escape closes, `/` finds a player.
+- **His pool.** C and G show at once and go to the sheet through `/api/pool` with `each` (`setPool`, `sendPool`): one
+  request at a time, whatever he pressed meanwhile goes in the next. The sheet's answer wins: a cell changed there is not
+  written, and the page says what it holds. A read that raced a write is thrown away and read again.
+  Presses the sheet has not answered are kept in the tab for half a minute, so a reload sends them again, and only over
+  what the page or the press on its way had put there.
+- **Fresh data.** It asks `/api/status` every five seconds, and at once when he comes back to the tab, and reads the week
+  again when `page_stamp` changes, keeping the panel open. The chat (`chat.js`) and the commands (`run.js`) use the same
+  routes as the current page, with its approvals and typed confirmations.
+- `teams.COLORS` is used only where a thing is a team. Tests: `tests/test_week_next.py`, `test_week_next_board.py`, and in
+  both browsers `test_week_next_browser.py` and `test_week_next_run_browser.py`.
+
 ## The client: one script on both pages
 
 - **Plan N on the Week page** (client side in `week_ui.py`: CSS and one script on the static and the served page; no
