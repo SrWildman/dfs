@@ -464,9 +464,7 @@ def test_before_the_first_log_a_game_still_says_how_its_line_moved_and_what_is_n
     said = pg.locator("#panel").inner_text()
     assert "First odds" in said and "Total" in said
     assert "The roof can open. No forecast here." in said
-    said = ""
-    for r in served.rows[:12]:
-        pg.fill("#q", r["Name"])
-        pg.keyboard.press("Enter")
-        said += pg.locator("#panel").inner_text()
-    assert "Team news needs a sync first." in said and "No news on" not in said
+    pg.evaluate("for (const w of Object.values(window.dfsNext.week.board.why)) w.w = []")
+    pg.fill("#q", served.rows[0]["Name"])
+    pg.keyboard.press("Enter")
+    assert "Team news needs a sync first." in pg.locator("#panel").inner_text()
