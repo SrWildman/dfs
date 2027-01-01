@@ -109,8 +109,8 @@ function usageTab() {
     const l = few.map((p, i) => {
       const q = (p.id && (byId(p.id) || {}).status) || '', share = Math.round(p[k][0]), name = called(p, w.l), part = p.g < w.g ? `${p.g} of ${w.g} games` : '', away = p.to && p.to !== '-' ? 'now ' + p.to : '';
       const said = [`${name} ${share}`, q, away || part].filter(Boolean);
-      const t1 = [[said[0] + (q ? ' ' + q : ''), away || part].filter(Boolean).join(', '), ...(part && !away ? [`${said[0]}${q ? ' ' + q : ''}, ${p.g} of ${w.g}`] : []), said[0] + (q ? ' ' + q : ''), said[0], name].find((s) => wide(s) + 14 < p[k][0] * room) || name;
-      return { w: p[k][0].toFixed(1), t: t1, bg: /D|OUT|IR/.test(q) || away ? 'rgba(255,255,255,.13)' : tint(t, [0.44, 0.35, 0.28, 0.22, 0.18, 0.15][i]), c: 'inherit',
+      const t1 = [[said[0] + (q ? ' ' + q : ''), away || part].filter(Boolean).join(', '), ...(part && !away ? [`${said[0]}${q ? ' ' + q : ''}, ${p.g} of ${w.g}`] : []), said[0] + (q ? ' ' + q : ''), ...(q ? [name + ' ' + q] : []), said[0], name].find((s) => wide(s) + 14 < p[k][0] * room) || name;
+      return { w: p[k][0].toFixed(1), t: t1, bg: /D|OUT|IR/.test(q) || away ? 'repeating-linear-gradient(135deg,rgba(255,255,255,.17) 0 5px,rgba(255,255,255,.06) 5px 10px)' : tint(t, [0.44, 0.35, 0.28, 0.22, 0.18, 0.15][i]), c: 'inherit',
         al: [`${p.n}, ${share}% of ${what}`, `${one(p[k][1])} a game`, part, away, STATUS[q]].filter(Boolean).join(', ') };
     });
     const rest = 100 - few.reduce((a, p) => a + p[k][0], 0);
