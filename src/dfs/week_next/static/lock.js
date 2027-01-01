@@ -183,6 +183,7 @@ PANELS.player = (a) => {
 // he asked whether his swaps are on the sheet: every answer says which are, which are not, or that it could not look
 function checkSheet() {
   swaps.told = '';
+  toast('Checking your Lineups tab\u2026');
   return load().then(() => {
     const waits = Object.keys(swaps.want);
     if (!ofLock().live) toast('Your Lineups tab could not be read, so nothing was checked. Try again in a moment.');
@@ -296,7 +297,7 @@ function lockValues() {
       fix.push({ id: group === groups[0] ? 'fix-' + k : '', n: x.n + (groups.length > 1 ? `, ${SLOT[l.k.indexOf(k)]}` : ''), go: () => board.openPlayer(x), tw: tint(x.t, 0.36),
         w: [BAD[x.q] ? STATUS[x.q] + '.' : x.q === 'Q' ? 'Questionable. ' + wordBy(x) : sat(x) ? 'Missed practice, no game status yet. ' + wordBy(x) : '', `In ${listed(group)}, ${x.c.toFixed(1)} points now.`, out ? `He is not in your ${poolName(l)} pool.` : '',
           `You have ${money(Math.max(0, fit.room))} for his spot${group.length > 1 ? ', and a swap changes ' + (group.length === 2 ? 'both' : 'all ' + group.length) : ''}.`].filter(Boolean).join(' '),
-        b1: 'Take him out', g1: takeOut(group, k), b2: 'Leave him in', g2: leaveIn(k), note: fit.top.length ? 'Or press a player below to swap' : '',
+        b1: 'Take him out', g1: takeOut(group, k), b2: groups.length > 1 ? `Leave him in ${groups.length > 2 ? 'all ' + groups.length : 'both'}` : 'Leave him in', g2: leaveIn(k), note: fit.top.length ? 'Or press a player below to swap' : '',
         none: fit.top.length ? '' : 'Nobody healthy fits that salary. Take him out, then free some by swapping another player.', o: fit.top.map((z) => option(z, l, putIn(group, k, key(z)), x)) });
     }
   }
@@ -371,10 +372,10 @@ function lockValues() {
   const dueAny = planned.some((z) => z.due), underway = Object.values(L.games).some((g) => g.at <= clockNow()), byFile = L.entered || !dueAny || underway;
   const cash = all.find((l) => l.cash), lacks = cash ? ALL.filter((x) => x.own >= 30 && !cash.k.includes(key(x)) && !BAD[x.q]).sort((a, b) => b.own - a.own) : [], chalk = lacks.filter((x) => !begun(x));
   const moved = L.since ? L.moved : lastSync(L.moved, all);
-  const COLS = LW < 900 ? 2 : LW < 1060 ? 3 : 4;
+  const COLS = LW < 900 ? 2 : LW < 1060 ? (all.length === 4 ? 2 : 3) : 4;
   return { ...base, lk: { none: false, some: true, big, bigS, exT: entered, un: swaps.hist.length > 0, undo, cols: Math.min(COLS, 4), low: LW < 1060 ? 2 : 3, tall: LW < 1060 ? '1 / 3' : 'auto', lowMid: LW < 1060 ? 'span 1' : 'auto',
     bt: allOn ? 'After lock' : live.length < ids.length ? 'Before the late games' : 'Before lock',
-    sum: holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
+    sum: stale ? 'Sync first: inactives are out' : holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
     plan: planned.length > 0, planned, plH: !dueAny ? 'Did you make these swaps?' : L.entered || underway ? 'Not in your entries yet' : 'Not on your Lineups tab yet',
     plT: !dueAny ? 'Their games have started. Choose your new entries file: the page checks off the ones you made.' : L.entered || underway ? 'These swaps are a plan on this page. Make them on DraftKings, then choose your new entries file: the page checks them off.' : 'These swaps are a plan on this page. Put them on your sheet, then come back: the page checks them off.',
     plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : checkSheet,

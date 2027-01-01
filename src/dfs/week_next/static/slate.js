@@ -90,7 +90,7 @@ const ONLY = {
   'likely too low': (x) => tag(x, 'Proj \u25b2'),
   'the model\u2019s cash plays': (x) => ['CORE', 'PLAY'].includes(detail(x).cl[0]),
   'the model\u2019s GPP targets': (x) => ['TARGET', 'LEVERAGE'].includes(detail(x).cl[2]),
-  'the model\u2019s fades': (x) => detail(x).cl[0] === 'AVOID' || detail(x).cl[2] === 'FADE',
+  'the model\u2019s cash or GPP fades': (x) => detail(x).cl[0] === 'AVOID' || detail(x).cl[2] === 'FADE',
 };
 // one number from the sheet, as its column says to write it
 const fmt = (v, f) => (!has(v) ? '\u2013' : f === 'p' || f === 'P' ? Math.round(v) + '%' : f === '+' ? sg(v) : f === '0' ? Math.round(v) + ''

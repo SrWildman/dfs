@@ -13,7 +13,7 @@
       </span>
     </sc-for>
     <span style="flex: 1"></span>
-    <sc-if value="{{isN}}"><span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap"><span style="width: 22px; height: 8px; border-radius: 4px; background: rgb(74,81,93)"></span>Ownership not out yet</span></sc-if>
+    <sc-if value="{{isNoOwn}}"><span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap"><span style="width: 22px; height: 8px; border-radius: 4px; background: rgb(74,81,93)"></span>Ownership not out yet</span></sc-if>
     <sc-if value="{{isG}}">
       <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap">
         {{g0}}
@@ -80,6 +80,9 @@
       <sc-if value="{{noDock}}">
         <div class="card fd" style="position: absolute; left: calc({{mp.w}}px + 34px); top: -14px; opacity: {{lowO}}; visibility: {{lowV}}; transition: opacity .18s, visibility .18s; padding: 14px 18px; width: 430px; box-sizing: border-box">
           <h2 class="t">{{lowT}}</h2>
+          <sc-if value="{{lowNone}}">
+            <p style="margin: 6px 0 4px; font-size: 14px; line-height: 21px; color: var(--dim)">{{lowNone}}</p>
+          </sc-if>
           <sc-for list="{{low}}" as="z">
             <div class="pick" style="position: relative; display: grid; grid-template-columns: 50px minmax(0, 1fr) 48px 52px 48px 40px; gap: 4px; align-items: center; height: 34px">
               <span style="position: relative; z-index: 2">

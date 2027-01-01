@@ -121,6 +121,7 @@ function usageTab() {
   };
   const at = WINS.findIndex((z) => z[0] === use.win);
   return { uY: ts.length > 0, uN: !ts.length, sync: runIt('dfs sync'), ui: 3 + at * 108, uw: WINS.map(([k, t]) => ({ t, on: k === use.win, fg: k === use.win ? 'var(--ink)' : 'var(--dim)', go: setUse({ win: k }) })),
+    ft: slim ? 'Plays and Pass are the average of these games.' : 'Plays, Pass, Secs a play and Red zone are the average of these games. Secs a play: lower is faster. Red zone is trips inside the 20.',
     ug: slim ? '46px 44px 44px 58px' : '52px 52px 52px 90px 74px 58px', uh: (slim ? UCOLS.slice(0, 3) : UCOLS).map(([k, t]) => ({ t: t + (k === use.by ? (use.desc ? ' \u2193' : ' \u2191') : ''), al: k === 'team' ? 'left' : 'right', c: k === use.by ? 'var(--ink)' : 'var(--dim)',
       go: setUse({ by: k, desc: k === use.by ? !use.desc : !['team', 'pace'].includes(k) }) })),
     ur: ts.map((t) => { const w = D.usage[t].w[use.win]; return { t, v: [one(w.plays), pct0(w.pass), one(w.pace), one(w.rz)].slice(0, slim ? 2 : 4).map((z) => ({ t: z })), a: bar(t, w, 't', 'targets'), b: bar(t, w, 'c', 'carries'), tw: S.panel && S.panel.kind === 'team' && S.panel.id === t ? tint(t, 0.4) : 'transparent', al: `${t}, who gets the ball`, go: toTeam(t) }; }) };

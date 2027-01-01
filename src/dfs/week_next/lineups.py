@@ -185,7 +185,7 @@ def payload(inp: WeekInputs, sheet, lock: lock_state.LockView | None) -> dict[st
         "lineups": shown,
         "rest": rest,
         "entered": has_started(lock),
-        "readAt": lock.lineups_at,
+        "readAt": lock.lineups_at.replace("as of the last sync", "as last read"),
         # False when the tab could not be read and these are an older sync's: no reason to drop his plan
         "live": lock.lineups_at == "read now",
         "games": games(edge),

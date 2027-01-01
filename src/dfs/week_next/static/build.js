@@ -308,7 +308,7 @@ class Board {
     const MPW = S.iw - 88 - 448,
       // nobody owned has a strip of his own at the left, so a crowd there never reads as a few percent
       MPH = 640, MZ = Math.round(MPW * 0.14), mx = (o) => (o <= 0 ? 8 : MZ + 20 + Math.sqrt(cl(o / 90)) * (MPW - MZ - 70)), ms = (v) => 20 + cl((v - 2000) / 8000) * (MPW - 90), gaps = ALL.filter((x) => x.k && keep(x) && has(V(x))).map(V),
-      yh = Math.max(pos === 'All' ? 12 : 4, ...gaps) + 0.3, yl = Math.min(pos === 'All' ? -5 : -3, ...gaps) - 0.3, my = (v) => (1 - cl((v - yl) / (yh - yl))) * (MPH - 30) + 8;
+      yh = Math.max(pos === 'All' ? 12 : 4, ...gaps) + 0.3, yl = Math.min(pos === 'All' ? -5 : -3, ...gaps) - 0.3, my = (v) => (1 - cl((v - yl) / (yh - yl))) * (MPH - 52) + 30; // the corner words sit above the highest dot
     if (isMap) {
       // before ownership is out, left to right is salary
       const l = ALL.filter((x) => x.k && keep(x) && has(V(x)) && (x.c >= 5 || mark(x))), box = [[0, my(0) - 2, MPW, my(0) + 2]], put = [];
@@ -490,9 +490,10 @@ class Board {
         const q = named(z.qb);
         return { q: z.qb, m: 'with ' + z.m.join(' and '), br: (() => {
           const o = ALL.filter((x) => x.t === q.o && FX.includes(x.p) && !x.q && x.c >= 8).sort((u, v) => v.c - u.c)[0];
-          return o ? 'Bring back ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') : '';
+          return o ? 'Bring back ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') + ', their top projection' : '';
         })(), g: q.t + ' v ' + q.o, s: money(z.s), v: has(z.top) ? z.top.toFixed(2) + '%' : '\u2013', e: sg(z.lev), z: X(1).toFixed(1), l: Math.min(X(z.lift), X(1)).toFixed(1), w: Math.max(0.6, Math.abs(X(z.lift) - X(1))).toFixed(1), tw: tint(q.t, 0.3), c: hue(q), al: 'Open ' + z.qb, go: openAt('', q), big: z.lift >= 1.2 ? 21 : 16.5, ...(() => {
           const of = (o) => [o.qb, ...o.m].map(named).filter(Boolean), id = (o) => [o.qb, ...o.m].join(), P = of(z), on = P.every((x) => inP(x, 'G'));
+          if (P.some(started)) return { ab: 'Started', ag: () => toast(`${sn(q)}'s game has started, so this stack is locked.`), af: 'var(--dim)', abg: 'transparent', abs: 'none' };
           return { ab: on ? 'Take out of GPP' : 'Add to GPP', ag: () => {
             const was = stacked.read();
             if (!on) {
@@ -589,6 +590,8 @@ class Board {
       set({ menu: '' });
     }
     })) });
+    const NONE = isT ? !tl.length : !isS && !Object.keys(PL).length, span = yh - yl, step = span <= 7 ? 1 : span <= 12 ? 2 : 4;
+    const LOW = !isMap ? [] : ALL.filter((x) => x.k && keep(x) && !started(x) && (!OWNIN || own(x) < 10) && V(x) > 0);
     return {
     LW, sp: ' ',
     vi: thumb(VIEWNAMES, view, snug ? 18 : 32), pi: thumb(['All', ...PZ], pos, snug ? 14 : 26), views: sized(tabs(VIEWNAMES, view, (t) => {
@@ -644,25 +647,25 @@ class Board {
       Games: 'Away team left, home team right. Bars are projected points. Press a game for its details.', Stacks: '',
       Table: 'Press a heading to sort, a player to open him.'
     }[view] + (RW && isB ? ' On the right: a bad day to a good day, in points, with a tick at his projection.' : ''),
-    isG: !!gb && !tight && !(open && view === 'Games') && (S.by !== 'ownership' || OWNIN), isN: S.by === 'ownership' && !OWNIN && !tight,
+    isG: !!gb && !tight && !(open && view === 'Games') && (S.by !== 'ownership' || OWNIN), isNoOwn: S.by === 'ownership' && !OWNIN && !tight,
     grad: 'linear-gradient(90deg,' + HOT.map((c, i) => c + ' ' + AT[i] * 100 + '%').join(',') + ')', g0: gb ? gb[1] : '', g1: gb ? gb[2] : '',
     stkG: open || LW < 1250 ? 'minmax(0, 1fr)' : 'minmax(0, 1.5fr) minmax(0, 1fr)',
-    lowO: open ? 0 : 1, lowV: open ? 'hidden' : 'visible', lowT: OWNIN ? 'Worth more, under 10% owned' : 'Worth more, before ownership is in', rOn: S.ro || !live, rOff: !S.ro && live,
+    lowO: open ? 0 : 1, lowV: open ? 'hidden' : 'visible', lowNone: !isMap || LOW.length ? '' : ALL.some((x) => x.k && keep(x) && !started(x)) ? 'Nobody in what you are showing. Widen it with the words at the top.' : 'Every game in what you are showing has started.', lowT: OWNIN ? 'Worth more, under 10% owned' : 'Worth more, before ownership is in', rOn: S.ro || !live, rOff: !S.ro && live,
     live, cards, clr: () => set({ f: 'everyone', tier: 0, pos: 'All' }),
     rp: { can: NOW > 0, go: () => this.play(), t: S.play ? 'Pause' : 'Play', ic: S.play ? '\u2759\u2759' : '\u25b6', w: (ti / NOW * 100).toFixed(2), when: live ? 'Now' : D.replay.cap[ti][0], back: () => this.quit(), start: () => {
       this.setState({ ro: true });
       this.play();
-    }, cap: live ? '' : D.replay.cap[ti][1], ck: 'cp' + ti % 2, st: D.replay.cap.map((z, i) => ({
+    }, cap: live ? '' : D.replay.cap[ti][1] + ' The notes under each name are today\u2019s.', ck: 'cp' + ti % 2, st: D.replay.cap.map((z, i) => ({
       x: (i / NOW * 100).toFixed(2), al: 'Show the board at ' + (i === NOW ? 'now' : z[0]), t: z[0] + ': ' + z[1],
       c: i <= ti ? 'var(--ink)' : '#5a6270', go: () => this.step(i)
     })) },
     noOwn: NO,
     sync: () => showPanel({ kind: 'run', command: 'dfs sync' }), isStk: isS, noStk: isS && !D.stacks.length, yesStk: isS && D.stacks.length > 0,
-    isBill: isB || isMap, isTable: isT && tl.length > 0, stk: isS ? stacks() : [], pairs: isS ? pairs() : [], isMap, H: Math.max(200, Math.round(y)), empty: isT ? !tl.length : !isS && !Object.keys(PL).length, heads,
+    isBill: isB || isMap, isTable: isT && tl.length > 0, stk: isS ? stacks() : [], pairs: isS ? pairs() : [], isMap, H: NONE && !isT ? 0 : Math.max(200, Math.round(y)), empty: NONE, heads,
     rows, more,
     mp: {
       w: MPW, h: MPH, zy: my(0).toFixed(1), xt: NO ? [3, 4, 5, 6, 7, 8, 9].map((o) => ({ x: ms(o * 1000).toFixed(0), t: `$${o}k` })) : [0, 2, 5, 10, 25, 50, 85].map((o) => ({ x: mx(o).toFixed(0), t: o + '%' })),
-      yt: (flex ? [-4, 2, 4] : [-4, 4, 8]).map((v) => ({ y: my(v).toFixed(0), t: sg(v).replace('.0', '') })),
+      yt: [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map((n) => n * step).filter((v) => v < yh && v > yl && my(v) > 34 && my(v) < MPH - 66).map((v) => ({ y: my(v).toFixed(0), t: sg(v).replace('.0', '') })),
       lt: NO ? 'Salary, until ownership is out' : (ownT === 'GPP own' ? 'GPP' : 'Cash') + ' ownership, spread out at the low end',
       c: NO ? ['Worth more, expensive', 'Worth less, expensive', 'Worth more, cheap'] : ['Worth more, popular', 'Worth less, popular', 'Worth more, hardly owned'], vt: flex ? 'Flex value' : 'Value'
     },
@@ -672,7 +675,7 @@ class Board {
     wk: dw && S.tab === 'Weeks' ? weeks(BY[SL]) : [], wkN: dw && detail(BY[SL]).wk.length > 0, wkE: dw && !detail(BY[SL]).wk.length, wkT: dw && (BY[SL].p === 'DST' ? 'Week-by-week usage is for players, not defenses. Numbers has what this defense allows.' : 'No week-by-week usage in the tool: he has not played this season, or is new to it.'),
     md: dw ? model(BY[SL]) : { l: [], tg: [] }, isGm: !!GP, gp: GP ? game(GP) : {}, p: dw || {}, pa: (S.quick ? 'dq' : 'dr') + S.an % 2, isN: isOut,
     synced: shell.week.synced ? 'Synced ' + shell.week.synced + '.' : '', noDock: isMap,
-    low: !isMap ? [] : ALL.filter((x) => x.k && keep(x) && (!OWNIN || own(x) < 10) && V(x) > 0).sort((a, b) => V(b) - V(a)).slice(0, 14).map(
+    low: LOW.sort((a, b) => V(b) - V(a)).slice(0, 14).map(
       (x) => ({
         ...tog(x), sn: sn(x), p: x.p, s: k1(x.s), c: x.c.toFixed(1), v: sg(V(x)), o: pc(own0(x)), fg: mark(x) ? 'var(--ink)' : 'var(--nm)',
         go: openAt('Map', x)
@@ -726,11 +729,12 @@ function teamOut(t) {
 function whoIsOut(openG) {
   const all = shell.week.players.filter((p) => ALSO[p.status]), worst = (p) => ['OUT', 'IR', 'D', 'Q', ''].indexOf(STATUS[p.status] ? p.status : '');
   const sat = shell.week.players.filter((p) => p.missed && !ALSO[p.status]);
-  const mine = [...all, ...sat].filter((p) => markOf({ id: p.id })).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
+  const built = (p) => (((shell.week.lock || {}).lineups || []).filter((l) => l.k.includes(String(p.id))).map((l) => l.t));
+  const mine = [...all, ...sat].filter((p) => markOf({ id: p.id }) || built(p).length).sort((a, b) => worst(a) - worst(b) || (b.points || 0) - (a.points || 0));
   const gone = (p) => ['OUT', 'IR', 'D'].includes(p.status);
   const row = (p) => {
     const x = BY['p' + p.id], m = markOf({ id: p.id }), w = x && (D.why[x.id] || { w: [] }).w;
-    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: gone(p) ? 'var(--dn)' : 'var(--mb)', p: `${p.pos} ${p.team}, ${POOLED[m] || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '').split('. Last checked')[0]), go: () => open({ kind: 'player', id: p.id }) };
+    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: gone(p) ? 'var(--dn)' : 'var(--mb)', p: `${p.pos} ${p.team}, ${[POOLED[m], built(p).length && 'in ' + built(p).join(', ')].filter(Boolean).join(', ') || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '').split('. Last checked')[0]), go: () => open({ kind: 'player', id: p.id }) };
   };
   const teams = [...new Set([...Object.keys(D.news), ...all.map((p) => p.team)])].sort().map((t) => ({ t, tw: tint(t, 0.3), go: gid(t) ? openG(gid(t)) : () => {}, l: teamOut(t) })).filter((z) => z.l.length);
   const known = shell.week.out.known;

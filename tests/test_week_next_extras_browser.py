@@ -7,7 +7,7 @@ import csv
 from datetime import UTC, datetime
 
 import pytest
-from test_week_ui_browser import EDGE, Served, until
+from test_week_ui_browser import EDGE, Served, before_kickoff, until
 from week_season_files import write_season
 
 from dfs import practice
@@ -51,15 +51,6 @@ def usage_files(folder, rows):
     )
 
 
-def _before_kickoff(route):
-    """The week's games were played long ago by the test machine's clock: put them a year ahead of it."""
-    got = route.fetch()
-    week = got.json()
-    for game in ((week.get("lock") or {}).get("games") or {}).values():
-        game["at"] = week["lock"]["now"] + 365 * 864e5
-    route.fulfill(response=got, json=week)
-
-
 @pytest.fixture
 def extras(browser, tmp_path):
     served = Served(tmp_path)
@@ -79,12 +70,13 @@ def extras(browser, tmp_path):
             ],
         )
     pg = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
-    pg.route("**/api/week*", _before_kickoff)
+    pg.route("**/api/week*", before_kickoff)
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto(served.url.replace("/old?t=", "/?t=") + "#build")
     until(pg, "!!document.querySelector('.rw[id^=r-]')")
     yield pg, served, hurt
+    pg.unroute_all(behavior="ignoreErrors")
     pg.context.close()
     served.close()
     assert errors == []

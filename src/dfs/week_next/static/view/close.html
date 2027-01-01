@@ -319,7 +319,7 @@
         <section class="card" style="padding: 14px 16px; margin-bottom: 16px; break-inside: avoid">
           <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
             What won
-            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">grey runs from the cash line to the winner, the white dot is you</span>
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">cash line to winner, <span style="white-space: nowrap">white dot is you</span></span>
           </h2>
           <sc-for list="{{cz.won}}" as="z">
             <div style="padding: 8px 0">
@@ -335,7 +335,7 @@
               <div style="display: flex; justify-content: space-between; gap: 10px; font-size: 13px; line-height: 18px; color: var(--dim)">
                 <span>Cashing took {{z.lt}}</span>
                 <sc-if value="{{z.hm}}">
-                  <span>{{z.mt}}</span>
+                  <span style="white-space: nowrap">{{z.mt}}</span>
                 </sc-if>
               </div>
               <div style="line-height: 20px; color: var(--nm)">
@@ -368,7 +368,7 @@
         <section class="card" style="padding: 14px 16px; margin-bottom: 16px; break-inside: avoid">
           <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
             Your GPP players against the field
-            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">mark is the field</span>
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">mark is the field, widest gap first</span>
           </h2>
           <sc-for list="{{cz.ex}}" as="z">
             <div style="display: grid; grid-template-columns: 172px 1fr 40px; gap: 8px; align-items: center; height: 30px">
