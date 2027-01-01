@@ -23,7 +23,7 @@ def next_page(browser, tmp_path, request):
     pg = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.goto(served.url.replace("/?t=", "/next?t="))
+    pg.goto(served.url.replace("/old?t=", "/?t="))
     until(pg, "!!(window.dfsNext && window.dfsNext.week)")
     pg.click('#days button:text-is("Build")')  # the test week is over, so the page opens on Close
     until(pg, "!!document.querySelector('.rw[id^=r-]')")
@@ -324,7 +324,7 @@ def test_the_page_fits_the_window_it_opens_in(browser, tmp_path):
     served = Served(tmp_path)
     for width in (1280, 1728):
         pg = browser.new_context(viewport={"width": width, "height": 900}).new_page()
-        pg.goto(served.url.replace("/?t=", "/next?t=") + "#build")
+        pg.goto(served.url.replace("/old?t=", "/?t=") + "#build")
         until(pg, "!!document.querySelector('.rw[id^=r-]')")
         assert pg.evaluate("document.documentElement.scrollWidth") <= width
         assert pg.evaluate("document.getElementById('build').firstElementChild.offsetWidth") == width - 88
@@ -472,8 +472,7 @@ def test_a_stack_taken_out_after_a_reload_leaves_what_another_one_needs(next_pag
     stack(third).click()  # the same receiver with another quarterback
     now(qb, mate, third)
     pg.reload()
-    until(pg, "!!document.querySelector('.rw[id^=r-]')")
-    pg.click('#sub button:text-is("Stacks")')
+    until(pg, "!!document.querySelector('#build .st')")  # the address keeps him on Stacks
     stack(qb).click()
     now(mate, third)  # he stays: the other stack still needs him
     stack(third).click()

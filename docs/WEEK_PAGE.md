@@ -226,21 +226,21 @@ view). **The page's own writes** (`week_actions.py`
   (a read failure falls back to the last sync, read only). `--sheet-id` points it at a test copy. No DK access; the log
   (`data/week/serve.log`) never holds prompts. Ctrl-C stops it.
 
-## The redesign, beside the current page: `/next` (`src/dfs/week_next/`)
+## The page `dfs week serve` opens (`src/dfs/week_next/`)
 
-The redesign Sam approved on 2026-12-31 is being built one piece at a time at its own address; the page at `/` stays the
-default until the last piece. **Try the new page**, on the line under the current page's header, opens it; **Current page**
-goes back. Dark and desktop only (Sam's calls). Built so far: the shell, the chat and the commands, and all of Build. Lock,
-Close and More still show that day's status facts and a link to the current page's view, so nothing is a dead end.
+The redesign Sam approved on 2026-12-31, and the default since 2027-01-01: Build, Lock, Close and More, dark and desktop only
+(Sam's calls). The page before it is at `/old` on the same server, unchanged: **Old page** in the header and the links on
+More's Run tab open it, **New page** under its header comes back. The rest of this file is about that page and the static
+file `dfs week page` writes, except where it names `week_next`.
 
 - **Data.** `data.payload` (pure) is everything the page draws: one JSON answer from the files and the sheet read the
-  current page uses. Facts, stale notes and teammate news come from the modules that own them (`week_shell`, `week_today`,
+  old page uses. Facts, stale notes and teammate news come from the modules that own them (`week_shell`, `week_today`,
   `news_context`). `board.payload` is the Build views' part of it: each player (short keys, listed in `board.player`), his
   numbers (`NUMBERS`: a test fails when an EdgeRaw column has no home), the games, the stacks, the flex line and the week
   sync by sync. `reasons.py` writes the sentences about why a number is what it is. A missing number is None, never 0.
 - **Page.** `page.render` writes the stylesheet, the two fonts (Archivo, Instrument Sans; SIL Open Font License, licences
   beside them), the templates (`static/view/*.html`) and the scripts (`SCRIPTS`, joined in order into one function) into
-  one HTML file. Its policy is the current page's plus `font-src data:`. `GET /next` and `GET /api/week` only read.
+  one HTML file. Its policy is the old page's plus `font-src data:`. `GET /` and `GET /api/week` only read.
 - **Drawing.** `render.js` fills a template: `{{name}}` in text and attributes, `<sc-if>`, `<sc-for>`, `data-click`.
   Values go in as text or attributes, never as HTML. `Board.values` in `build.js` works out every value and `draw()` fills
   the templates; item i of a loop keeps its element, so a player's row glides between Value, Map, Ownership, Workload and
@@ -256,9 +256,31 @@ Close and More still show that day's status facts and a link to the current page
   what the page or the press on its way had put there.
 - **Fresh data.** It asks `/api/status` every five seconds, and at once when he comes back to the tab, and reads the week
   again when `page_stamp` changes, keeping the panel open. The chat (`chat.js`) and the commands (`run.js`) use the same
-  routes as the current page, with its approvals and typed confirmations.
+  routes as the old page, with its approvals and typed confirmations.
+- **Lock** (`lineups.py`, `lock.js`; `plan.js`, what becomes of a planned swap when a lineup is read again). His lineups as
+  the last sync read them, the clock, the to-do list (every line has a button) and who fits a spot. **A swap is a plan**: it
+  lives in the browser (`localStorage`), never on the sheet. It shows under "Not on your Lineups tab yet" until the sheet has
+  it, then is checked off. A change to a spot he planned on, or a new lineup under the same name, drops the plan and says so;
+  a change elsewhere in the lineup keeps it.
+- **Close and More** (`season.js`). They read `GET /api/season` when one first opens, and again when the stamp changes:
+  `season.payload` (the contest log, and what each close saved; cached until a file changes) and `color_wars.payload` (the
+  scores he types on Results, the nine behind each, and this week's best nine per color). Contests of $1 or less count in
+  a week's money and in no result; no DraftKings opponent is ever named (Leagues names his own
+  leagues' trade partners). `builds.payload` (the rules, the last build, the tool's cash
+  lineup, the most-owned nines) comes with `/api/week`. `POST /api/rules` writes one rules line through
+  `SheetEdits.edit_rule`: refused when the line changed, when the week is closed, over 500 characters, or when it starts
+  with a sign the sheet would read as a formula.
+- **What the browser keeps**, for this week only: where he is, in the address (`#close/14`, `#more/Bankroll`, `#build/Map`;
+  `placeNow`, `goPlace`), so a reload stays there and Back undoes a move; his planned swaps; and a rule he typed and has not
+  saved, which says so under its box. Once games start and his entries are recorded, Lock shows the nines he
+  entered, never the tab's: each goes by the tab's name for it (`lineups.pair_up`: six or more of the nine in common with a
+  finished lineup), so a plan keeps its lineup, and is checked off by the next entries file. Where the tab and DraftKings
+  differ over players who have not started, it names both and leaves the choice to him. Once either player of a planned
+  swap has started it is too late to make: the card goes back to what he entered, a hurt player is on the list again, and
+  the plan asks him to choose his new entries file (if he made it) or pick someone else.
 - `teams.COLORS` is used only where a thing is a team. Tests: `tests/test_week_next.py`, `test_week_next_board.py`, and in
-  both browsers `test_week_next_browser.py` and `test_week_next_run_browser.py`.
+  both browsers `test_week_next_browser.py`, `_run_browser`, `_lock_browser` and `_season_browser`; the season's data in
+  `test_week_next_season.py`; a planned swap read again in `test_week_next_plan.py` (node).
 
 ## The client: one script on both pages
 

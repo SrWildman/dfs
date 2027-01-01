@@ -251,7 +251,10 @@ def short_label(field_spec: dict, path: str = "") -> str:
     text = str(field_spec.get("question") or field_spec["name"])
     for stop in (" (", ": ", ". ", "; ", " -- "):
         text = text.split(stop)[0]
-    return text[:48]
+    if len(text) > 48:  # never mid-sentence: the last whole clause, else the last whole word, that fits
+        fits = text[:49]
+        text = fits[: fits.rfind(", ")] if ", " in fits else fits[: max(fits.rfind(" "), 1)]
+    return text
 
 
 def panel(known: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:

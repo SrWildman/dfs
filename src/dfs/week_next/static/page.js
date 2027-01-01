@@ -23,7 +23,11 @@ function h(tag, props, ...kids) {
 }
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-\u2010-\u2015]/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
 const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(TOKEN);
-const current = (view) => withToken('/') + '#' + view;
+// each source in his words; one without a name here shows its own
+const SOURCE = { draftkings: 'DraftKings salaries', projections: 'TFFB projections', fantasypros: 'FantasyPros', espn: 'ESPN', sleeper: 'Sleeper', nfl_odds: 'Odds', odds_props: 'Player props', nflverse_injuries: 'Injuries', nflverse_depth: 'Depth charts', nflverse_games: 'The schedule', usage: 'Usage', usage_weeks: 'Usage by week', snaps: 'Snaps', pbp: 'Play by play', ffopportunity: 'Expected points from usage',
+  tffb_gps: 'Pace scores', sos_qb: 'QB matchups', sos_rb: 'RB matchups', sos_wr: 'WR matchups', sos_te: 'TE matchups', sos_dst: 'DST matchups', team_weeks: 'Team weeks', player_log: 'Player game logs', weather: 'Weather', edge: 'Everything put together' };
+const sourceName = (n) => SOURCE[n] || n;
+const current = (view) => withToken('/old') + '#' + view;
 const byId = (id) => S.week.players.find((p) => p.id === id);
 
 async function call(path, options) {
@@ -49,7 +53,7 @@ function drawHealth() {
   else {
     const failed = w.sources.filter((s) => s.state === 'failed'), due = w.stale.find((n) => n.fix && n.fix !== 'season sync'), fresh = w.synced ? 'Synced ' + w.synced : 'Nothing synced yet';
     const wrong = w.sheet.closed ? `${w.sheet.title} is closed` : w.sheet.error ? 'Your sheet could not be read'
-      : failed.length ? (failed.length === 1 ? failed[0].name + ' failed to sync' : failed.length + ' sources failed to sync') : due ? due.short : '';
+      : failed.length ? (failed.length === 1 ? sourceName(failed[0].name) + ' failed to sync' : failed.length + ' sources failed to sync') : due ? due.short : '';
     if (wrong) tone = w.sheet.closed ? 'bad' : 'warn';
     // beside the panel there is room for one thing: what is wrong, else how fresh it is
     text = S.panel ? wrong || fresh : [wrong, fresh, !w.sheet.closed && w.locks && (w.locked ? 'Locked' : 'Locks ' + w.locks)].filter(Boolean).join('. ');
@@ -59,23 +63,10 @@ function drawHealth() {
   box.lastElementChild.textContent = text;
 }
 
-// -- the views: this step has the frame; each view's own content moves over in the steps after it
-function factsRow(day) {
-  return h('div', { cls: 'facts' }, S.week.facts[day].map((f) =>
-    h('div', { cls: 'fact ' + f.tone }, h('span', null, f.label), h('b', null, f.value === '-' ? 'None' : f.value), h('span', null, f.note))));
-}
-
+// -- the views
 function drawMain() {
   const box = $('main');
   if (!S.week) return;
-  if (S.view === 'more') {
-    $('sub').hidden = true;
-    box.replaceChildren(h('h2', null, 'Everything else'),
-      h('p', { cls: 'lead' }, 'These open on the current page until they move here.'),
-      h('div', { cls: 'links' }, S.week.more.map((g) => h('section', null, h('h3', null, g.title),
-        g.links.map((l) => h('a', { href: current(l.view) }, l.label))))));
-    return;
-  }
   if (S.view === 'build') {
     if (S.week.board.players.length) { if (buildBox.parentNode !== box) box.replaceChildren(buildBox); draw(); return; }
     $('sub').hidden = true;
@@ -83,19 +74,33 @@ function drawMain() {
       h('span', null, 'The slate shows up here after the first sync.'), h('button', { type: 'button', cls: 'chip', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync')));
     return;
   }
-  $('sub').hidden = true;
-  const name = VIEWS[S.view];
-  box.replaceChildren(h('h2', null, name), factsRow(S.view),
-    h('p', { cls: 'lead' }, `${name} has not moved here yet. Search, player details and who is out already work on this page.`),
-    h('a', { cls: 'go', href: current(S.view) }, `Open ${name} on the current page`));
+  if (S.view === 'lock') drawLock(); else drawSeason();
+}
+
+// the address holds where he is (#close/14, #more/Bankroll, #build/Map): a reload keeps it and Back undoes a move
+const placeNow = () => S.view + (S.view === 'build' ? (board.state.view === 'Value' ? '' : '/' + board.state.view) : S.view === 'close' ? (past.w && past.w !== past.home ? '/' + past.w : '')
+  : S.view === 'more' && past.tab !== 'Builds' ? '/' + past.tab : '');
+function markPlace() { if (S.view && location.hash !== '#' + placeNow()) { tops[spot1] = S.top || 0; spot1 = String(Date.now()); history.pushState({ spot1 }, '', '#' + placeNow()); } }
+// Back and Forward return to where on the page he was, in both browsers
+history.scrollRestoration = 'manual';
+const tops = {}; // each step's scroll, by the step's own mark
+let spot1 = (history.state || {}).spot1 || String(Date.now());
+function goPlace(hash) {
+  const [view, part = ''] = decodeURIComponent(hash.replace(/^#/, '')).split('/');
+  if (!Object.hasOwn(VIEWS, view)) return false;
+  if (view === 'build') board.see(VIEWNAMES.includes(part) ? part : 'Value');
+  if (view === 'close') past.w = +part || 0;
+  if (view === 'more') past.tab = MTABS.includes(part) ? part : 'Builds';
+  if (view === S.view) { drawMain(); window.scrollTo(0, 0); } else show(view, false);
+  return true;
 }
 
 function show(view, push = true) {
   if (!Object.hasOwn(VIEWS, view)) return;
   if (view === S.view) return;
   S.view = view;
-  if (push) history.replaceState(null, '', '#' + view);
   drawDays(); drawMain();
+  if (push) markPlace();
   $('old').href = current(view === 'more' ? S.week ? S.week.now : 'build' : view);
   window.scrollTo(0, 0);
 }
@@ -154,7 +159,7 @@ const PANELS = {
         ? bullets(w.stale.map((n) => ({ text: n.text, tone: n.fix ? 'warn' : '', ask: n.fix })))
         : h('p', null, 'Nothing is out of date.')),
       h('section', null, h('h3', null, 'Sources'), h('p', null, `${good} of ${w.sources.length} read in the last sync.`),
-        bullets(bad.map((s) => ({ text: s.name, tone: old[s.state],
+        bullets(bad.map((s) => ({ text: sourceName(s.name), tone: old[s.state],
           small: s.state === 'failed' ? s.error : s.state === 'old' ? 'Last read ' + s.at + '.' : 'Not published yet. The next sync tries again.' })))),
       w.sheet.closed ? null : h('button', { type: 'button', cls: 'go', on: { click: () => open({ kind: 'run', command: 'dfs sync' }) } }, 'Sync'));
   },
@@ -182,6 +187,20 @@ function drawPanel() {
   if (held >= 0) { const now = all(); (now.find((n) => n.textContent === key) || now[held] || $('shut')).focus({ preventScroll: true }); }
 }
 
+// Lock, Close and More reflow beside the panel: what he pressed stays where it was on the screen
+function staying(el) {
+  if (!el || S.view === 'build' || !el.isConnected || !$('main').contains(el)) return () => {};
+  const top = el.getBoundingClientRect().top, t0 = performance.now();
+  let his = false;
+  const mine = () => { his = true; }, hold = () => {
+    if (his || !el.isConnected || performance.now() - t0 > 700) { removeEventListener('wheel', mine); return; }
+    const by = el.getBoundingClientRect().top - top;
+    if (Math.abs(by) >= 1) window.scrollBy(0, by);
+    requestAnimationFrame(hold);
+  };
+  return () => { addEventListener('wheel', mine, { once: true, passive: true }); hold(); };
+}
+
 const BACK = { out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
 // `from` is what he pressed: where the focus goes back to, and whether it was inside the panel (then there is a way back)
 // `next`: the arrows went on to the next player, so the way back stays
@@ -192,7 +211,9 @@ function open(at, from = S.from, next = false) {
   else if (S.back && S.back.kind === at.kind) S.back = null;
   board.state = { ...board.state, quick: !!was, an: board.state.an + 1, menu: '' };
   S.panel = at;
+  const stay = inside ? () => {} : staying(from);
   drawPanel();
+  stay();
   $('panel').scrollTop = at.top || 0;
   if (!$('panel').contains(document.activeElement)) $('panel').focus({ preventScroll: true });
 }
@@ -200,7 +221,9 @@ function open(at, from = S.from, next = false) {
 function shut() {
   if (!S.panel) return;
   S.panel = S.back = null;
+  const stay = staying(S.opener);
   drawPanel();
+  stay();
   const back = S.opener && (S.opener.isConnected ? S.opener : S.opener.id && $(S.opener.id));
   if (back) back.focus({ preventScroll: true });
   S.opener = null;
@@ -269,9 +292,9 @@ $('health').addEventListener('click', () => toggle('health'));
 $('shut').addEventListener('click', shut);
 $('back').addEventListener('click', goBack);
 // Firefox does not focus a pressed button, so the page remembers what he pressed
-document.addEventListener('click', (e) => { S.from = e.target.closest('button,a,input') || null; }, true);
+document.addEventListener('click', (e) => { S.from = e.target.closest('button,a,input') || null; S.top = window.scrollY; }, true);
 new ResizeObserver(() => document.documentElement.style.setProperty('--top', $('top').offsetHeight + 'px')).observe($('top'));
-window.addEventListener('hashchange', () => show(location.hash.slice(1), false));
+window.addEventListener('popstate', (e) => { if (!S.week) return; tops[spot1] = window.scrollY; spot1 = (e.state || {}).spot1 || ''; goPlace(location.hash); const top = tops[spot1] || 0; requestAnimationFrame(() => window.scrollTo(0, top)); });
 
 // -- the data: read once, then again whenever a command has rebuilt the page's files
 function say(text) { $('say').textContent = text; }
@@ -286,7 +309,8 @@ async function load() {
   if (first) resumePresses();
   if (first || !board.state.ro) board.state.ti = NOW;
   readAt = Date.now();
-  if (first) show(Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : S.week.now, false); else drawMain();
+  settlePlan();
+  if (!first) drawMain(); else { if (!goPlace(location.hash)) show(S.week.now, false); history.replaceState({ spot1 }, '', '#' + placeNow()); } // so Back has the first place to come back to
   drawHealth();
   if (S.panel) drawPanel();
   if (S.early) { const [at, from] = S.early; S.early = null; open(at, from); }
@@ -299,7 +323,7 @@ async function poll(back) {
   clearTimeout(timer);
   try {
     const now = await get('/api/status');
-    const again = S.lost || (back === true && Date.now() - readAt > 20000); // his sheet may have changed while he was away
+    const again = S.lost || (back === true && Date.now() - readAt > (pending() ? 1500 : 20000)); // his sheet may have changed while he was away
     S.lost = false; S.claude = now.claude;
     noticeRun(now);
     noticeChat(now);

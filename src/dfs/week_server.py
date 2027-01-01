@@ -56,6 +56,7 @@ from urllib.parse import parse_qs, urlsplit
 from dfs import (
     commands_doc,
     nfl_calendar,
+    paths,
     run_lock,
     week_actions,
     week_chat,
@@ -73,6 +74,7 @@ from dfs.week_next import page as next_page
 
 LOOPBACK = "127.0.0.1"
 MAX_JSON_BYTES = 1_000_000
+RULE_CHARS = 500
 KEEPALIVE_SECONDS = 15.0
 
 
@@ -146,6 +148,42 @@ def week_data(ctx: Context) -> dict[str, Any]:
     inp = week_inputs.gather(ctx.season, ctx.week, ctx.now(), ctx.data_dir)
     sheet = ctx.edits.read() if ctx.edits is not None else None
     return next_data.payload(inp, sheet, stamp=stamp)
+
+
+def season_data(ctx: Context) -> dict[str, Any]:
+    """The Close and More views' season. Read only: the saved files, and the Results tab's Color Wars scores
+    (None when the sheet cannot be read: the page says so and shows the rest)."""
+    from dfs.week_next import color_wars
+    from dfs.week_next import season as next_season
+
+    here = ctx.data_dir or _slate_root()
+    # one contest log and one season, whichever slate this page is for
+    account = ctx.data_dir or paths.DATA_DIR
+    grid = None
+    if ctx.edits is not None:
+        try:
+            grid = ctx.edits.client.read_range(color_wars.TAB, color_wars.RANGE)
+        except Exception as exc:  # noqa: BLE001 - the page lives without it
+            ctx.log(f"results tab not read: {type(exc).__name__}")
+    edge = week_inputs.load_edge(here) or []
+    return {
+        **next_season.payload(account, ctx.season, ctx.week),
+        "wars": color_wars.payload(grid, edge, account, ctx.season),
+    }
+
+
+def rule_answer(ctx: Context, data: dict) -> dict[str, Any]:
+    """`/api/rules`: one line of the rules box, rewritten only when it still reads what the page showed."""
+    label, was, text = (str(data.get(k) or "") for k in ("label", "was", "text"))
+    text = " ".join(text.split())
+    if len(text) > RULE_CHARS:
+        raise HttpError(400, f"A rules line holds up to {RULE_CHARS} characters.")
+    if text[:1] in ("=", "+", "-", "@"):
+        raise HttpError(
+            400, "A rules line starts with a name or a number, not a sign: the sheet would read a formula."
+        )
+    back = sheet_write(ctx, lambda edits, _inp: edits.edit_rule(label, was, lambda _now: text))
+    return {"label": label, "text": back}
 
 
 def page_stamp(ctx: Context) -> float:
@@ -441,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
 
     def next_page(self) -> None:
-        """The redesigned page, beside the current one until it is complete (`dfs.week_next`)."""
+        """The Week page (`dfs.week_next`). The one before it is at `/old`."""
         ctx, nonce = self.ctx, secrets.token_urlsafe(16)
         body = next_page.render(week=ctx.week, token=ctx.token, nonce=nonce, read_only=ctx.read_only).encode()
         policy = {"Content-Security-Policy": next_page.policy(nonce)}
@@ -645,6 +683,14 @@ def _post_lock(self: Handler) -> None:
     self._json(200, lock_answer(self.ctx, self._json_body()))
 
 
+def _get_season(self: Handler) -> None:
+    self._json(200, season_data(self.ctx))
+
+
+def _post_rules(self: Handler) -> None:
+    self._json(200, rule_answer(self.ctx, self._json_body()))
+
+
 def _post_reason(self: Handler) -> None:
     self._json(200, reason_answer(self.ctx, self._json_body()))
 
@@ -653,9 +699,11 @@ Handler.post_lock = _post_lock  # type: ignore[attr-defined]
 Handler.post_reason = _post_reason  # type: ignore[attr-defined]
 
 GET_ROUTES: dict[str, Callable[[Handler], None]] = {
-    "/": Handler.page,
-    "/next": Handler.next_page,
+    "/": Handler.next_page,
+    "/next": Handler.next_page,  # where it was while it was being built
+    "/old": Handler.page,
     "/api/week": Handler.get_week,
+    "/api/season": _get_season,
     "/api/status": Handler.get_status,
     "/api/commands": Handler.get_commands,
     "/api/chat/stream": Handler.get_chat_stream,
@@ -676,6 +724,7 @@ POST_ROUTES: dict[str, Callable[[Handler], None]] = {
     "/api/decide": _post_decide,
     "/api/lock": _post_lock,
     "/api/reason": _post_reason,
+    "/api/rules": _post_rules,
 }
 
 
@@ -759,6 +808,7 @@ def sheet_edits(sheet_id: str | None, read_only: bool) -> tuple[Any, str]:
         title=title,
         lineups_tab=cfg.lineups.builder_tab,
         upload_tab=cfg.lineups.upload_tab,
+        url=url,
     )
     return edits, f"Sheet: {title} ({url}){' (read only)' if read_only else ''}"
 

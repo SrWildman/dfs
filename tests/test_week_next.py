@@ -122,7 +122,6 @@ def test_a_failed_source_is_first_with_its_error_and_an_empty_week_still_answers
     assert [(s["name"], s["state"]) for s in out["sources"]] == [("weather", "failed"), ("edge", "ok")]
     empty = data.payload(inputs(tmp_path, edge=None))
     assert empty["players"] == [] and empty["locks"] == "" and empty["out"]["known"] is False
-    assert set(empty["facts"]) == {"build", "lock", "close"}
 
 
 def test_every_nfl_team_has_a_colour():
@@ -153,7 +152,7 @@ def ask(server, path, host=None):
     return r.status, dict(r.getheaders()), r.read().decode()
 
 
-@pytest.mark.parametrize("path", ["/next", "/api/week"])
+@pytest.mark.parametrize("path", ["/", "/next", "/api/week"])
 def test_both_routes_need_the_token_and_a_local_host(server, path):
     assert ask(server, path)[0] == 403
     assert ask(server, f"{path}?t=wrong")[0] == 403
@@ -162,7 +161,7 @@ def test_both_routes_need_the_token_and_a_local_host(server, path):
 
 
 def test_the_page_loads_nothing_from_outside_and_runs_one_script_by_nonce(server):
-    _, headers, body = ask(server, f"/next?t={TOKEN}")
+    _, headers, body = ask(server, f"/?t={TOKEN}")
     policy = headers["Content-Security-Policy"]
     nonce = re.search(r"script-src 'nonce-([^']+)'", policy).group(1)
     assert body.count("<script") == 1 and f'<script nonce="{nonce}">' in body
@@ -177,10 +176,11 @@ def test_a_token_is_escaped_into_the_page():
     assert 'content="a&quot;&gt;&lt;script&gt;"' in html and 'name="dfs-readonly" content="1"' in html
 
 
-def test_the_current_page_links_to_the_new_one(server):
-    body = ask(server, f"/?t={TOKEN}")[2]
-    assert body.count(f'<a href="/next?t={TOKEN}">Try the new page</a>') == 1
-    assert "/next?" not in body[body.index('<header class="wk-top"') : body.index("</header>")]
+def test_the_old_page_is_one_link_away_and_links_back(server):
+    assert '<a id="old"' in ask(server, f"/?t={TOKEN}")[2]
+    body = ask(server, f"/old?t={TOKEN}")[2]
+    assert body.count(f'<a href="/?t={TOKEN}">New page</a>') == 1
+    assert "New page" not in body[body.index('<header class="wk-top"') : body.index("</header>")]
 
 
 def test_the_first_runs_ever_logged_have_no_time_and_break_nothing(tmp_path):
@@ -193,3 +193,28 @@ def test_the_first_runs_ever_logged_have_no_time_and_break_nothing(tmp_path):
     assert runner.usual_seconds("dfs sync") == 230
     log.write_text(json.dumps(run) + "\n")
     assert runner.usual_seconds("dfs sync") is None
+
+
+def loop_names_out_of_place(html):
+    """Values read from a loop's item outside that loop: the page shows nothing there, and says nothing."""
+    names = set(re.findall(r'<sc-for[^>]* as="(\w+)"', html))
+    inside, wrong = [], []
+    for m in re.finditer(r'<sc-for[^>]*? as="(\w+)"[^>]*>|</sc-for>|\{\{\s*(\w+)[^}]*\}\}', html):
+        said = m.group(0)
+        if said == "</sc-for>":
+            inside.pop()
+            continue
+        read = re.search(r'list="\{\{(\w+)', said).group(1) if m.group(1) else m.group(2)
+        if read in names and read not in inside:
+            wrong.append(said)
+        if m.group(1):
+            inside.append(m.group(1))
+    return wrong
+
+
+@pytest.mark.parametrize("path", sorted((page.STATIC / "view").glob("*.html")), ids=lambda p: p.stem)
+def test_a_template_reads_a_loops_item_only_inside_that_loop(path):
+    html = path.read_text()
+    assert loop_names_out_of_place(html) == []
+    if path.stem == "lock":
+        assert loop_names_out_of_place(html.replace("{{k.noneT}}", "{{z.noneT}}")) == ["{{z.noneT}}"]

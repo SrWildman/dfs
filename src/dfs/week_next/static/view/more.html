@@ -1,0 +1,464 @@
+<div class="w" style="width: {{LW}}px; margin-top: 7px">
+  <div class="seg" role="group" aria-label="More" style="width: max-content">
+    <span class="th1" style="left: {{at.l}}px; width: {{at.w}}px"></span>
+    <sc-for list="{{tabs}}" as="v">
+      <button type="button" class="hv" data-click="{{v.go}}" aria-pressed="{{v.on}}" style="position: relative; width: {{v.w}}px; height: 32px; font-family: var(--head); font-size: 14.5px; font-weight: 600; color: {{v.fg}}">{{v.t}}</button>
+    </sc-for>
+  </div>
+</div>
+<div class="w" style="margin: 18px -16px 0; width: calc({{LW}}px + 32px)">
+  <sc-if value="{{mz.Builds}}">
+    <div style="display: grid; grid-template-columns: {{g2}}; gap: 16px; align-items: start">
+      <div style="display: grid; gap: 16px">
+        <sc-if value="{{mz.bdN}}">
+          <section class="card" style="padding: 14px 16px 16px; ">
+            <h2 style="margin: 4px 0 4px; font-family: var(--head); font-size: 24px; line-height: 30px; font-weight: 600">No lineups for this week yet</h2>
+            <p style="margin: 0 0 14px; font-size: 15px; line-height: 21px; color: var(--nm)">{{mz.np}}</p>
+            <div style="display: flex; gap: 8px">
+              <button type="button" class="cg" data-click="{{mz.build}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Build me lineups</button>
+              <button type="button" class="cg" data-click="{{mz.toBuild}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Change my pool</button>
+            </div>
+          </section>
+        </sc-if>
+        <sc-if value="{{mz.bdY}}">
+          <section class="card" style="padding: 14px 16px 16px; ">
+            <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+              Your lineups
+              <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{mz.bAt}}</span>
+            </h2>
+            <sc-for list="{{mz.builds}}" as="z">
+              <div style="display: grid; grid-template-columns: 54px minmax(0, 1fr) 56px; gap: 10px; padding: 9px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+                <b style="font-weight: 600">{{z.t}}</b>
+                <span>
+                  <span style="color: var(--dim)">{{z.v}}</span>
+                  <br>
+                  {{z.n}}
+                </span>
+                <b style="text-align: right; font-size: 18px; font-weight: 650">{{z.p}}</b>
+              </div>
+            </sc-for>
+            <div style="margin-top: 14px">
+              <button type="button" class="cg" data-click="{{mz.toLock}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Check them on Lock</button>
+            </div>
+          </section>
+        </sc-if>
+        <sc-if value="{{mz.tcY}}">
+          <section class="card" style="padding: 14px 16px 16px; ">
+            <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+              The tool’s cash lineup
+              <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">what it thinks of each player</span>
+            </h2>
+            <sc-for list="{{mz.tc}}" as="z">
+              <button type="button" class="pick" data-click="{{z.go}}" style="display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 60px 44px; gap: 8px; align-items: center; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 32px; text-align: left">
+                <span style="font-size: 13px; color: var(--dim)">{{z.s}}</span>
+                <span style="font-family: var(--head); font-size: 15px; font-weight: 600; white-space: nowrap">{{z.n}}</span>
+                <span style="color: {{z.cc}}; white-space: nowrap">{{z.c}}</span>
+                <span style="text-align: right; color: var(--dim)">{{z.v}}</span>
+                <b style="text-align: right; font-weight: 600">{{z.p}}</b>
+              </button>
+            </sc-for>
+            <div style="display: flex; gap: 8px; margin-top: 12px">
+              <button type="button" class="cg" data-click="{{mz.build}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Build again</button>
+              <button type="button" class="cg" data-click="{{mz.toLock}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Check it on Lock</button>
+            </div>
+          </section>
+        </sc-if>
+        <section class="card" style="padding: 14px 16px 16px; ">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            Your rules
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">used in every build</span>
+          </h2>
+          <sc-if value="{{mz.hasR}}"><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px">
+            <sc-for list="{{mz.rules}}" as="z">
+              <label style="display: block">
+                <b style="font-weight: 600">{{z.t}}</b>
+                <input class="ph" type="text" maxlength="500" autocomplete="off" value="{{z.val}}" data-input="{{z.inp}}" placeholder="{{z.ph}}" style="box-sizing: border-box; width: 100%; height: 36px; padding: 0 12px; font: inherit; color: var(--ink); border: 0; border-radius: 9px; background: rgba(0,0,0,.34); box-shadow: inset 0 1px 3px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.05); margin: 5px 0 4px">
+                <span style="font-size: 13px; line-height: 17px; color: {{z.vc}}">{{z.v}}</span>
+              </label>
+            </sc-for>
+          </div>
+          <sc-if value="{{mz.saveOk}}"><div style="margin-top: 14px">
+            <button type="button" class="cg" data-click="{{mz.save}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">{{mz.saveT}}</button>
+          </div></sc-if><sc-if value="{{mz.saveNo}}"><p style="margin: 14px 0 0; color: var(--dim)">This week is closed, so its rules cannot be changed.</p></sc-if></sc-if><sc-if value="{{mz.noR}}"><p style="margin: 0 0 12px; line-height: 20px; color: var(--nm)">{{mz.noRT}}</p><button type="button" class="cg" data-click="{{mz.fixR}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">{{mz.noRB}}</button></sc-if>
+        </section>
+      </div>
+      <div style="display: grid; gap: 16px">
+        <section class="card" style="padding: 14px 16px 16px; ">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            The most popular double-up lineup
+            <sc-if value="{{mz.fc.has}}"><span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{mz.fc.s}}, {{mz.fc.o}} owned in all</span></sc-if>
+          </h2>
+          <sc-for list="{{mz.fc.l}}" as="z">
+            <button type="button" class="pick" data-click="{{z.go}}" style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 84px 1fr 40px; gap: 8px; align-items: center; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 32px; text-align: left">
+              <span style="font-size: 13px; color: var(--dim)">{{z.s}}</span>
+              <span style="font-family: var(--head); font-size: 15px; font-weight: 600; white-space: nowrap">{{z.n}}</span>
+              <span style="font-size: 13px; color: var(--dim)">{{z.m}}</span>
+              <span style="height: 10px">
+                <span style="display: block; height: 10px; width: {{z.w}}%; border-radius: 0 3px 3px 0; background: {{z.c}}"></span>
+              </span>
+              <span style="text-align: right">{{z.o}}</span>
+            </button>
+          </sc-for>
+          <sc-if value="{{mz.fc.has}}"><p style="margin: 8px 0 0; color: var(--dim)">
+            {{mz.fc.p}} in your cash pool. It is the most-owned nine that fit the cap.{{sp}}
+            <button type="button" class="hv" data-click="{{mz.toBuild}}" style="font-weight: 600; text-decoration: underline; text-decoration-color: #5a6270; text-underline-offset: 4px">Change your pool</button>
+          </p></sc-if><sc-if value="{{mz.fc.none}}"><p style="margin: 0; line-height: 20px; color: var(--dim)">Shows up here once ownership is out, usually Wednesday night. Sync again then.</p></sc-if>
+        </section>
+        <section class="card" style="padding: 14px 16px 16px; ">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            The most popular GPP lineup
+            <sc-if value="{{mz.fg.has}}"><span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{mz.fg.s}}, {{mz.fg.o}} owned in all</span></sc-if>
+          </h2>
+          <sc-for list="{{mz.fg.l}}" as="z">
+            <button type="button" class="pick" data-click="{{z.go}}" style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 84px 1fr 40px; gap: 8px; align-items: center; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 32px; text-align: left">
+              <span style="font-size: 13px; color: var(--dim)">{{z.s}}</span>
+              <span style="font-family: var(--head); font-size: 15px; font-weight: 600; white-space: nowrap">{{z.n}}</span>
+              <span style="font-size: 13px; color: var(--dim)">{{z.m}}</span>
+              <span style="height: 10px">
+                <span style="display: block; height: 10px; width: {{z.w}}%; border-radius: 0 3px 3px 0; background: {{z.c}}"></span>
+              </span>
+              <span style="text-align: right">{{z.o}}</span>
+            </button>
+          </sc-for>
+          <sc-if value="{{mz.fg.has}}"><p style="margin: 8px 0 0; color: var(--dim)">
+            {{mz.fg.p}} in your GPP pool. It is the most-owned nine that fit the cap.{{sp}}
+            <button type="button" class="hv" data-click="{{mz.toBuild}}" style="font-weight: 600; text-decoration: underline; text-decoration-color: #5a6270; text-underline-offset: 4px">Change your pool</button>
+          </p></sc-if><sc-if value="{{mz.fg.none}}"><p style="margin: 0; line-height: 20px; color: var(--dim)">Shows up here once ownership is out, usually Wednesday night. Sync again then.</p></sc-if>
+        </section>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{mz.Contests}}">
+    <div style="display: grid; gap: 16px">
+      <section class="card" style="padding: 14px 16px 16px; ">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            Your GPP plan for Week {{mz.wk}}
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">$39 to $45, or around $60 with extras</span>
+          </h2>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+          <sc-for list="{{mz.plan}}" as="z">
+            <div class="opt" style="padding: 12px 14px">
+              <div style="display: flex; justify-content: space-between; gap: 8px">
+                <b style="font-weight: 600">{{z.t}}</b>
+                <b style="font-weight: 600; white-space: nowrap">{{z.m}}</b>
+              </div>
+              <span style="line-height: 20px; color: var(--dim)">{{z.v}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-top: 14px">
+          <span style="color: var(--nm)">{{mz.recT}}</span>
+          <button type="button" class="cg" data-click="{{mz.rec}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Choose file</button>
+        </div>
+      </section>
+      <section class="card" style="padding: 14px 16px 16px; ">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            Which contests pay you
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{mz.yrT}}, contests over $1</span>
+          </h2>
+          <button type="button" class="cg" data-click="{{mz.yrG}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">{{mz.yrB}}</button>
+        </div>
+        <div style="display: grid; grid-template-columns: minmax(0, 1.1fr) 52px 46px minmax(0, 1.6fr) 54px 66px minmax(0, 1.05fr); gap: 12px; align-items: center; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">
+          <span></span>
+          <span style="text-align: right">Entries</span>
+          <span style="text-align: right">Rake</span>
+          <span style="text-align: center">Break even</span>
+          <span style="text-align: right">Return</span>
+          <span style="text-align: right">Money</span>
+          <span></span>
+        </div>
+        <sc-for list="{{mz.ct}}" as="z">
+          <div style="display: grid; grid-template-columns: minmax(0, 1.1fr) 52px 46px minmax(0, 1.6fr) 54px 66px minmax(0, 1.05fr); gap: 12px; align-items: center; height: 34px">
+            <b style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{z.t}}</b>
+            <span style="text-align: right; color: var(--dim)">{{z.n}}</span>
+            <span style="text-align: right; color: var(--dim)">{{z.rk}}</span>
+            <span style="position: relative; height: 12px">
+              <span style="position: absolute; left: {{z.a}}%; width: {{z.aw}}%; top: 5px; height: 2px; background: #59626f"></span>
+              <span class="bar" style="position: absolute; left: {{z.l}}%; width: {{z.w}}%; top: 0; height: 12px; border-radius: {{z.r}}; background: {{z.c}}; opacity: .92"></span>
+              <span aria-hidden="true" style="position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: #e6eaf1"></span>
+            </span>
+            <b style="text-align: right; font-weight: 600">{{z.v}}</b>
+            <span style="text-align: right; color: {{z.mc}}">{{z.m}}</span>
+            <span style="font-size: 13px; line-height: 16px; color: var(--nm)">{{z.w2}}</span>
+          </div>
+        </sc-for>
+        <h3 style="margin: 16px 0 2px; font-family: var(--head); font-size: 15px; font-weight: 600">GPPs by number of entries</h3>
+        <sc-for list="{{mz.sz}}" as="z">
+          <div style="display: grid; grid-template-columns: minmax(0, 1.1fr) 52px 46px minmax(0, 1.6fr) 54px 66px minmax(0, 1.05fr); gap: 12px; align-items: center; height: 34px">
+            <b style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{z.t}}</b>
+            <span style="text-align: right; color: var(--dim)">{{z.n}}</span>
+            <span style="text-align: right; color: var(--dim)">{{z.rk}}</span>
+            <span style="position: relative; height: 12px">
+              <span style="position: absolute; left: {{z.a}}%; width: {{z.aw}}%; top: 5px; height: 2px; background: #59626f"></span>
+              <span class="bar" style="position: absolute; left: {{z.l}}%; width: {{z.w}}%; top: 0; height: 12px; border-radius: {{z.r}}; background: {{z.c}}; opacity: .92"></span>
+              <span aria-hidden="true" style="position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: #e6eaf1"></span>
+            </span>
+            <b style="text-align: right; font-weight: 600">{{z.v}}</b>
+            <span style="text-align: right; color: {{z.mc}}">{{z.m}}</span>
+            <span style="font-size: 13px; line-height: 16px; color: var(--nm)">{{z.w2}}</span>
+          </div>
+        </sc-for>
+        <p style="margin: 10px 0 0; line-height: 20px; color: var(--dim)">The thin line is how far luck alone could move it. A red bar means the loss is probably not just luck.</p>
+      </section>
+      <sc-if value="{{mz.hasDuel}}"><section class="card" style="padding: 14px 16px 16px; ">
+        <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+          Head-to-head this season
+          <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">all fees</span>
+        </h2>
+        <p style="margin: 0 0 12px; font-size: 15px; line-height: 22px">
+          Against regulars, people you have met five times or more, you are{{sp}}
+          <b style="font-weight: 650; color: {{mz.hrc}}">{{mz.hr}}</b>
+          . Against everyone else you are{{sp}}
+          <b style="font-weight: 650">{{mz.ho}}</b>
+          .
+        </p>
+        <button type="button" class="cg" data-click="{{mz.avoid}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Show who to avoid</button>
+      </section></sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{mz.Bankroll}}">
+    <sc-if value="{{mz.noB}}"><section class="card" style="padding: 18px 20px"><h2 style="margin: 0 0 6px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">Your Bankroll tab has not been read yet</h2><p style="margin: 0 0 14px; color: var(--nm)">A sync reads it, and your balance by week shows up here.</p><button type="button" class="cg" data-click="{{mz.toSheet}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Open the sheet</button></section></sc-if>
+    <sc-if value="{{mz.hasB}}">
+    <div style="display: grid; gap: 16px">
+      <section class="card" style="padding: 18px 20px 14px">
+        <div style="display: flex; align-items: flex-end; gap: 40px">
+          <div>
+            <b style="display: block; font-size: 58px; line-height: 56px; font-weight: 700; letter-spacing: -.02em">{{mz.now}}</b>
+            <span style="font-size: 15px; color: var(--dim)">before this week’s bets and entries</span>
+          </div>
+          <div>
+            <b style="display: block; font-family: var(--head); font-size: 24px; line-height: 32px; font-weight: 600">{{mz.up}}</b>
+            <span style="font-size: 15px; color: var(--nm)">{{mz.why}}</span>
+          </div>
+        </div>
+        <h2 style="margin: 0 0 10px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600; margin: 26px 0 10px">
+          Where it came from{{sp}}
+          <span style="font-size: 14px; font-weight: 400; color: var(--dim)">running total since Week 1. Press a week to open it.</span>
+        </h2>
+        <div style="position: relative; display: grid; grid-template-columns: 104px repeat({{mz.NC}}, minmax(0, 1fr)) 124px; font-size: 13px">
+          <sc-for list="{{mz.wk}}" as="z">
+            <button type="button" class="hv" aria-label="{{z.al}}" title="{{z.al}}" data-click="{{z.go}}" style="grid-column: {{z.i}}; grid-row: 1 / 8; border-radius: 8px"></button>
+          </sc-for>
+          <span style="position: relative; grid-column: 1; grid-row: 1; height: 300px; pointer-events: none">
+            <sc-for list="{{mz.tk}}" as="z">
+              <span style="position: absolute; right: 12px; top: {{z.y}}px; line-height: 18px; color: var(--dim)">{{z.t}}</span>
+            </sc-for>
+          </span>
+          <span role="img" aria-label="Running totals by week: DFS, betting, promos and all together" style="grid-column: 2 / {{mz.NE}}; grid-row: 1; height: 300px; background-size: 100% 100%; background-image: {{mz.chart}}; pointer-events: none"></span>
+          <span style="position: relative; grid-column: {{mz.NL}}; grid-row: 1; height: 300px; pointer-events: none">
+            <sc-for list="{{mz.ends}}" as="z">
+              <span style="position: absolute; left: 4px; top: {{z.y}}px; line-height: 17px; white-space: nowrap">
+                <b style="font-size: 15px; font-weight: 650; color: {{z.c}}">{{z.v}}</b>
+                <br>
+                {{z.t}}
+              </span>
+            </sc-for>
+          </span>
+          <span style="grid-column: 1; grid-row: 2; line-height: 28px; color: var(--dim)">Week</span>
+          <sc-for list="{{mz.wk}}" as="z">
+            <span style="grid-column: {{z.i}}; grid-row: 2; line-height: 28px; text-align: center; color: var(--dim); pointer-events: none">{{z.t}}</span>
+          </sc-for>
+          <span style="grid-column: {{mz.NL}}; grid-row: 2; line-height: 28px; text-align: right; color: var(--dim)">Season</span>
+        </div>
+        <div style="display: grid; font-size: 13px; pointer-events: none">
+          <sc-for list="{{mz.btab}}" as="z">
+            <div style="display: grid; grid-template-columns: 104px repeat({{mz.NC}}, minmax(0, 1fr)) 124px; line-height: 28px; box-shadow: 0 -1px 0 var(--ln); font-weight: {{z.bw}}">
+              <span style="white-space: nowrap">
+                <span style="display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 3px; background: {{z.c}}"></span>
+                {{z.t}}
+              </span>
+              <sc-for list="{{z.l}}" as="q">
+                <span style="text-align: center; color: {{q.c}}">{{q.v}}</span>
+              </sc-for>
+              <b style="text-align: right; font-size: 14px; font-weight: 600">{{z.s}}</b>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+      <div style="display: grid; grid-template-columns: {{g2}}; gap: 16px; align-items: start">
+        <section class="card" style="padding: 14px 16px 16px; ">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            This week
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px"><sc-if value="{{mz.hasBu}}">{{mz.sp}} of {{mz.bu}}</sc-if></span>
+          </h2>
+          <sc-if value="{{mz.hasBu}}"><span style="display: block; height: 12px; border-radius: 4px; background: rgba(255,255,255,.08)">
+            <span style="display: block; height: 12px; width: {{mz.pw}}%; border-radius: 4px; background: #b4bbc7"></span>
+          </span>
+          <p style="margin: 10px 0 12px; line-height: 20px; color: var(--nm)">{{mz.wkT}}</p>
+          </sc-if><sc-if value="{{mz.noBu}}"><p style="margin: 0 0 12px; line-height: 20px; color: var(--nm)">No weekly budget yet. Type it on your Bankroll tab, then sync.</p></sc-if><button type="button" class="cg" data-click="{{mz.toCon}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">See the plan</button>
+        </section>
+        <section class="card" style="padding: 14px 16px 16px; ">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            By season
+            <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">all NFL contests on DraftKings</span>
+          </h2>
+          <sc-for list="{{mz.yr}}" as="z">
+            <div style="display: grid; grid-template-columns: 46px 1fr 62px minmax(0, 1.2fr); gap: 12px; align-items: center; height: 32px">
+              <b style="font-weight: 600">{{z.t}}</b>
+              <span style="position: relative; height: 12px">
+                <span class="bar" style="position: absolute; left: {{z.l}}%; width: {{z.w}}%; top: 0; height: 12px; border-radius: {{z.r}}; background: {{z.c}}"></span>
+                <span aria-hidden="true" style="position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: #e6eaf1"></span>
+              </span>
+              <b style="text-align: right; font-weight: 600; color: {{z.c}}">{{z.v}}</b>
+              <span style="font-size: 13px; color: var(--dim)">{{z.n}}</span>
+            </div>
+          </sc-for>
+          <p style="margin: 10px 0 0; line-height: 20px; color: var(--dim)">From DraftKings’ own history. The DFS total above is your Bankroll tab, which also counts what you type in by hand.</p>
+        </section>
+      </div>
+    </div>
+    </sc-if>
+  </sc-if>
+  <sc-if value="{{mz.Leagues}}">
+    <sc-if value="{{mz.noL}}"><section class="card" style="padding: 18px 20px"><h2 style="margin: 0 0 6px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">Your leagues have not been synced yet</h2><p style="margin: 0 0 14px; color: var(--nm)">One sync reads every league and fills this tab.</p><button type="button" class="cg" data-click="{{mz.lgS}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Sync my leagues</button></section></sc-if>
+    <sc-if value="{{mz.hasL}}">
+    <section class="card" style="display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 16px; margin-bottom: 16px">
+      <span style="font-size: 15px">
+        <b style="font-weight: 600; color: {{mz.ageC}}">{{mz.ageT}}</b>
+        {{sp}}{{mz.ageV}}
+      </span>
+      <button type="button" class="cg" data-click="{{mz.lgS}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Sync my leagues</button>
+    </section>
+    <div style="display: grid; grid-template-columns: {{g2}}; gap: 16px; align-items: start">
+      <sc-for list="{{mz.lg}}" as="z">
+        <section class="card" style="padding: 14px 16px 16px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+              {{z.t}}
+              <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{z.team}}</span>
+            </h2>
+          </div>
+          <b style="display: block; font-size: 18px; line-height: 24px; font-weight: 650">{{z.od}}</b>
+          <p style="margin: 2px 0 10px; color: var(--dim)">{{z.nd}}</p>
+          <sc-for list="{{z.al}}" as="q">
+            <div style="display: grid; grid-template-columns: 8px 1fr; gap: 10px; padding: 3px 0; line-height: 20px">
+              <span style="width: 8px; height: 8px; margin-top: 6px; border-radius: 4px; background: {{q.c}}"></span>
+              <span>{{q.t}}</span>
+            </div>
+          </sc-for>
+            <sc-if value="{{z.fine}}"><p style="margin: 0; color: var(--dim)">Nobody in your lineup needs a change.</p></sc-if>
+          <div style="display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; margin-top: 10px; line-height: 20px">
+            <span style="color: var(--dim)">Pickup</span>
+            <span>
+              {{z.pu}}.{{sp}}
+              <span style="color: var(--dim)">{{z.pv}}</span>
+            </span>
+            <span style="color: var(--dim)">Trade</span>
+            <span>
+              {{z.tr}}.{{sp}}
+              <span style="color: var(--mb)">{{z.bad}}</span>
+            </span>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+    </sc-if>
+  </sc-if>
+  <sc-if value="{{mz.Sources}}">
+    <section class="card" style="padding: 14px 16px 16px; ">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+          Where the numbers come from
+          <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{mz.srcT}}</span>
+        </h2>
+        <button type="button" class="cg" data-click="{{mz.srcB}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Sync everything</button>
+      </div>
+      <sc-if value="{{mz.noSrc}}"><p style="margin: 0; color: var(--nm)">Nothing has been synced this week. Sync everything fills this list.</p></sc-if>
+      <sc-for list="{{mz.src}}" as="z">
+        <div style="display: grid; grid-template-columns: 8px minmax(0, 1.1fr) 120px minmax(0, 1.6fr) 150px; gap: 14px; align-items: center; min-height: 44px; padding: 4px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+          <span style="width: 8px; height: 8px; border-radius: 4px; background: {{z.c}}"></span>
+          <b style="font-weight: 600">{{z.t}}</b>
+          <span style="color: var(--nm)">{{z.s}}</span>
+          <span style="color: var(--dim)">{{z.v}}</span>
+          <sc-if value="{{z.b}}">
+            <button type="button" class="cg" data-click="{{z.go}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; justify-self: end">{{z.b}}</button>
+          </sc-if>
+        </div>
+      </sc-for>
+    </section>
+  </sc-if>
+  <sc-if value="{{mz.Glossary}}">
+    <div style="display: grid; grid-template-columns: {{g2}}; gap: 16px; align-items: start">
+      <section class="card" style="padding: 14px 16px 16px; ">
+        <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+          What each number means
+        </h2>
+        <sc-for list="{{mz.gl}}" as="z">
+          <div style="padding: 8px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+            <b style="font-weight: 600">{{z.t}}</b>
+            <br>
+            {{z.v}}
+            <br>
+            <span style="color: var(--dim)">{{z.s}}</span>
+          </div>
+        </sc-for>
+      </section>
+      <sc-if value="{{mz.hasSig}}"><section class="card" style="padding: 14px 16px 16px; ">
+        <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+          Every signal, and how it has done
+          <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">points above or below his projection</span>
+        </h2>
+        <div style="display: grid; grid-template-columns: minmax(0, 1.7fr) 1fr 44px 46px; gap: 10px; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">
+          <span></span>
+          <span style="text-align: center">As projected</span>
+          <span style="text-align: right">Points</span>
+          <span style="text-align: right">Players</span>
+        </div>
+        <sc-for list="{{mz.sigs}}" as="z">
+          <div style="display: grid; grid-template-columns: minmax(0, 1.7fr) 1fr 44px 46px; gap: 10px; align-items: center; min-height: 30px; line-height: 18px">
+            <span>{{z.t}}</span>
+            <span style="position: relative; height: 10px">
+              <span class="bar" style="position: absolute; left: {{z.l}}%; width: {{z.w}}%; top: 0; height: 10px; border-radius: {{z.r}}; background: {{z.c}}"></span>
+              <span aria-hidden="true" style="position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: #e6eaf1"></span>
+            </span>
+            <b style="text-align: right; font-weight: 600">{{z.v}}</b>
+            <span style="text-align: right; font-size: 13px; color: var(--dim)">{{z.n}}</span>
+          </div>
+        </sc-for>
+        <p style="margin: 10px 0 0; line-height: 20px; color: var(--dim)">{{mz.sigT}}</p>
+      </section></sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{mz.Run}}">
+    <div style="display: grid; grid-template-columns: {{g2}}; gap: 16px; align-items: start">
+      <sc-for list="{{mz.run}}" as="z">
+        <section class="card" style="padding: 14px 16px">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+            {{z.h}}
+          </h2>
+          <sc-for list="{{z.l}}" as="q">
+            <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 0; line-height: 20px; box-shadow: 0 1px 0 var(--ln)">
+              <span>
+                <b style="font-weight: 600">{{q.t}}</b>
+                <br>
+                <span style="color: var(--dim)">{{q.v}}</span>
+              </span>
+              <button type="button" class="cg" aria-label="Run {{q.t}}" data-click="{{q.go}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Run</button>
+            </div>
+          </sc-for>
+        </section>
+      </sc-for>
+    </div>
+    <section class="card" style="display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 16px; margin-top: 16px">
+      <span>Every other command, with its options and your recent runs.</span>
+      <button type="button" class="cg" data-click="{{mz.allRun}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">All commands</button>
+    </section>
+    <section class="card" style="padding: 14px 16px 16px; margin-top: 16px">
+      <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
+        Still on the old page
+        <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">the same data, the way it looked before</span>
+      </h2>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px">
+        <sc-for list="{{mz.old}}" as="z">
+          <div>
+            <b style="font-weight: 600; color: var(--dim)">{{z.t}}</b>
+            <sc-for list="{{z.l}}" as="q"><a href="{{q.u}}" class="hv" style="display: block; line-height: 26px; color: var(--nm)">{{q.t}}</a></sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-if>
+</div>

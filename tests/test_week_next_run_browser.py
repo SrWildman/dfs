@@ -13,8 +13,8 @@ def _open(browser, served):
     pg = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.goto(served.url.replace("/?t=", "/next?t="))
-    until(pg, "!!(window.dfsNext && window.dfsNext.week && document.querySelector('.fact'))")
+    pg.goto(served.url.replace("/old?t=", "/?t="))
+    until(pg, "!!(window.dfsNext && window.dfsNext.week && document.querySelector('#main button'))")
     return pg, errors
 
 
@@ -176,3 +176,17 @@ def test_a_turn_that_ends_while_its_chat_is_read_is_drawn_once(opened):
     until(pg, "(document.getElementById('log') || {textContent: ''}).textContent.includes('two')")
     log = pg.evaluate("document.getElementById('log').textContent")
     assert [log.count(w) for w in ("first", "one", "second", "two")] == [1, 1, 1, 1]
+
+
+def test_a_file_dropped_anywhere_is_filed_and_an_unknown_one_says_so(opened):
+    pg, _ = opened
+    drop = """(name) => {
+      const d = new DataTransfer();
+      d.items.add(new File(['a,b\\n1,2\\n'], name));
+      const how = { dataTransfer: d, bubbles: true, cancelable: true };
+      for (const t of ['dragover', 'drop']) document.body.dispatchEvent(new DragEvent(t, how));
+    }"""
+    pg.evaluate(drop, "notes.csv")
+    until(pg, "document.getElementById('toast').textContent.trim() !== ''")
+    assert not pg.evaluate("document.body.classList.contains('dropping')")
+    assert "undefined" not in pg.locator("#toast").inner_text()
