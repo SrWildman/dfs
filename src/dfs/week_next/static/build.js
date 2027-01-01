@@ -641,7 +641,7 @@ class Board {
     }),
     how: flex ? 'RB, WR and TE all start at one salary line here, so they compare with each other.' : {
       Value: 'Every bar starts at what his salary usually buys. Right of the line is better.',
-      Map: `Higher: worth more than his salary. ${NO ? 'Further right: a higher salary, until ownership is out.' : 'Further right: more of the field has him.'} Ringed: in your pool.`,
+      Map: `Higher: worth more than his salary. ${NO ? 'Further right: a higher salary, until ownership is out.' : 'Further right: more of the field has him.'} Ringed: in your pool.${open ? '' : ' Crowded dots sit a little off their spot; hover for the exact value.'}`,
       Ownership: 'How much of the field has him.',
       Workload: 'Carries and targets a game over his last five. The dark part is carries, the bright part is targets.',
       Games: 'Away team left, home team right. Bars are projected points. Press a game for its details.', Stacks: '',
@@ -650,7 +650,7 @@ class Board {
     isG: !!gb && !tight && !(open && view === 'Games') && (S.by !== 'ownership' || OWNIN), isNoOwn: S.by === 'ownership' && !OWNIN && !tight,
     grad: 'linear-gradient(90deg,' + HOT.map((c, i) => c + ' ' + AT[i] * 100 + '%').join(',') + ')', g0: gb ? gb[1] : '', g1: gb ? gb[2] : '',
     stkG: open || LW < 1250 ? 'minmax(0, 1fr)' : 'minmax(0, 1.5fr) minmax(0, 1fr)',
-    lowO: open ? 0 : 1, lowV: open ? 'hidden' : 'visible', lowNone: !isMap || LOW.length ? '' : ALL.some((x) => x.k && keep(x) && !started(x)) ? 'Nobody in what you are showing. Widen it with the words at the top.' : 'Every game in what you are showing has started.', lowT: OWNIN ? 'Worth more, under 10% owned' : 'Worth more, before ownership is in', rOn: S.ro || !live, rOff: !S.ro && live,
+    lowO: open ? 0 : 1, lowV: open ? 'hidden' : 'visible', lowNone: !isMap || LOW.length ? '' : ALL.some((x) => x.k && keep(x) && !started(x)) ? `Nobody you are showing is worth more than his salary${OWNIN ? ' and under 10% owned' : ''}. Widen it with the words at the top.` : 'Every game in what you are showing has started.', lowT: OWNIN ? 'Worth more, under 10% owned' : 'Worth more, before ownership is in', rOn: S.ro || !live, rOff: !S.ro && live,
     live, cards, clr: () => set({ f: 'everyone', tier: 0, pos: 'All' }),
     rp: { can: NOW > 0, go: () => this.play(), t: S.play ? 'Pause' : 'Play', ic: S.play ? '\u2759\u2759' : '\u25b6', w: (ti / NOW * 100).toFixed(2), when: live ? 'Now' : D.replay.cap[ti][0], back: () => this.quit(), start: () => {
       this.setState({ ro: true });
@@ -674,7 +674,7 @@ class Board {
     ptabs: sized(tabs(PT, S.tab, (t) => set({ tab: t })), 42), pti: thumb(PT, S.tab, 42), num: dw ? numbers(BY[SL]) : [],
     wk: dw && S.tab === 'Weeks' ? weeks(BY[SL]) : [], wkN: dw && detail(BY[SL]).wk.length > 0, wkE: dw && !detail(BY[SL]).wk.length, wkT: dw && (BY[SL].p === 'DST' ? 'Week-by-week usage is for players, not defenses. Numbers has what this defense allows.' : 'No week-by-week usage in the tool: he has not played this season, or is new to it.'),
     md: dw ? model(BY[SL]) : { l: [], tg: [] }, isGm: !!GP, gp: GP ? game(GP) : {}, p: dw || {}, pa: (S.quick ? 'dq' : 'dr') + S.an % 2, isN: isOut,
-    synced: shell.week.synced ? 'Synced ' + shell.week.synced + '.' : '', noDock: isMap,
+    synced: shell.week.synced ? 'Synced ' + shell.week.synced + '.' : '', mapOn: isMap && !NONE, noDock: isMap && !NONE,
     low: LOW.sort((a, b) => V(b) - V(a)).slice(0, 14).map(
       (x) => ({
         ...tog(x), sn: sn(x), p: x.p, s: k1(x.s), c: x.c.toFixed(1), v: sg(V(x)), o: pc(own0(x)), fg: mark(x) ? 'var(--ink)' : 'var(--nm)',
@@ -734,7 +734,7 @@ function whoIsOut(openG) {
   const gone = (p) => ['OUT', 'IR', 'D'].includes(p.status);
   const row = (p) => {
     const x = BY['p' + p.id], m = markOf({ id: p.id }), w = x && (D.why[x.id] || { w: [] }).w;
-    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: gone(p) ? 'var(--dn)' : 'var(--mb)', p: `${p.pos} ${p.team}, ${[POOLED[m], built(p).length && 'in ' + built(p).join(', ')].filter(Boolean).join(', ') || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '').split('. Last checked')[0]), go: () => open({ kind: 'player', id: p.id }) };
+    return { n: p.name, s: STATUS[p.status] || 'Missed practice', col: gone(p) ? 'var(--dn)' : 'var(--mb)', p: `${p.pos} ${p.team}, ${[POOLED[m], built(p).length && 'in ' + (built(p).length > 4 ? built(p).length + ' of your lineups' : built(p).join(', '))].filter(Boolean).join(', ') || 'not in your pool'}`, c: upper(((w || []).find((z) => z[1] !== STATUS[p.status]) || ['', ''])[1].replace(/^On the injury report.*?: /, '').replace(STATUS[p.status] + ', ', '').split('. Last checked')[0]), go: () => open({ kind: 'player', id: p.id }) };
   };
   const teams = [...new Set([...Object.keys(D.news), ...all.map((p) => p.team)])].sort().map((t) => ({ t, tw: tint(t, 0.3), go: gid(t) ? openG(gid(t)) : () => {}, l: teamOut(t) })).filter((z) => z.l.length);
   const known = shell.week.out.known;

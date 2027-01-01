@@ -479,6 +479,9 @@ def test_after_inactives_an_older_sync_is_the_first_thing_to_do(lock_page):
     todo = pg.locator("#lock section", has_text="Before lock")
     assert said in todo.locator(".dv").first.inner_text()
     assert "Sync first: inactives are out" in pg.locator("#lock").inner_text()
+    pg.locator("#lock button:text-is('Sync')").first.click()  # right beside the headline
+    until(pg, "window.dfsNext.panel && window.dfsNext.panel.kind === 'run'")
+    pg.keyboard.press("Escape")
     todo.locator('.dv >> button:text-is("Sync")').first.click()
     assert "sync" in pg.locator("#panel").inner_text().lower()
     pg.keyboard.press("Escape")

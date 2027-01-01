@@ -185,6 +185,7 @@ function checkSheet() {
   swaps.told = '';
   toast('Checking your Lineups tab\u2026');
   return load().then(() => {
+    if (pool.sending) { toast('A pool change is still saving. Check again in a moment.'); return; }
     const waits = Object.keys(swaps.want);
     if (!ofLock().live) toast('Your Lineups tab could not be read, so nothing was checked. Try again in a moment.');
     else if (waits.length) toast([swaps.told, `${waits.join(', ')}: not on your sheet yet. Put the swap on the Lineups tab, then check again.`].filter(Boolean).join(' '));
@@ -224,7 +225,7 @@ function lastSync(listed9, all) {
   const steps = NOW ? his.map((k) => { const t = D.replay.t[BY[k].id]; return t && { id: BY[k].id, a: t[0][NOW - 1] || 0, b: t[0][NOW] || 0, in: all.filter((l) => l.k.includes(k)).map((l) => l.label) }; }) : [];
   const fresh = steps.filter((m) => m && Math.abs(m.b - m.a) >= 0.7).sort((a, b) => Math.abs(b.b - b.a) - Math.abs(a.b - a.a)).map((m) => ({ ...m, what: `${m.a.toFixed(1)} to ${m.b.toFixed(1)} points in the last sync`, d: +(m.b - m.a).toFixed(1) }));
   const bad = (m) => !!BAD[at('p' + m.id).q]; // out or doubtful is never pushed off the list by a busy sync
-  return [...listed9.filter(bad), ...fresh, ...listed9.filter((m) => !bad(m))];
+  return [...listed9.filter(bad), ...fresh.slice(0, Math.max(3, 9 - listed9.length)), ...listed9.filter((m) => !bad(m))];
 }
 
 // who he can still move once the first games have started: lineups with the same late players share a line
@@ -305,7 +306,7 @@ function lockValues() {
   // the list: what is left, each with its button, then what is already fine in one line
   const todo = [], fine = [], add = (t, v, b, go, c = 'var(--mb)') => todo.push({ t, v, b, go, c }), red = 'var(--dn)';
   // inactives come out 90 minutes before each kickoff: a sync from before then does not know who sits
-  const kicks = live.map((k) => (game9(at(k)) || {}).at).filter(Boolean), out = Math.max(0, ...kicks.map((t) => t - 54e5).filter((t) => t <= clockNow())) > L.synced;
+  const kicks = live.length ? Object.values(L.games).map((g) => g.at).filter((t) => t > clockNow()) : [], out = Math.max(0, ...kicks.map((t) => t - 54e5).filter((t) => t <= clockNow())) > L.synced;
   const stale = L.synced && kicks.length && (out || (Math.min(...kicks) - clockNow() < 216e5 && clockNow() - L.synced > 216e5)); // or hours old on the day
   if (stale) add(`Your last sync was ${L.syncedAt}`, out ? 'Inactives have come out since, so this page does not know who is sitting.' : 'The injuries and projections here are from then.', 'Sync', runIt('dfs sync', { live: true }), red);
   for (const l of all.filter((z) => z.k.includes(OPEN))) {
@@ -374,9 +375,9 @@ function lockValues() {
   const cash = all.find((l) => l.cash), lacks = cash ? ALL.filter((x) => x.own >= 30 && !cash.k.includes(key(x)) && !BAD[x.q]).sort((a, b) => b.own - a.own) : [], chalk = lacks.filter((x) => !begun(x));
   const moved = L.since ? L.moved : lastSync(L.moved, all);
   const COLS = LW < 900 ? 2 : LW < 1060 ? (all.length === 4 ? 2 : 3) : 4;
-  return { ...base, lk: { none: false, some: true, big, bigS, exT: entered, un: swaps.hist.length > 0, undo, cols: Math.min(COLS, 4), low: LW < 1060 ? 2 : 3, tall: LW < 1060 ? '1 / 3' : 'auto', lowMid: LW < 1060 ? 'span 1' : 'auto',
+  return { ...base, lk: { none: false, some: true, big, bigS, old: !!stale, syncGo: runIt('dfs sync', { live: true }), exT: entered, un: swaps.hist.length > 0, undo, cols: Math.min(COLS, 4), low: LW < 1060 ? 2 : 3, tall: LW < 1060 ? '1 / 3' : 'auto', lowMid: LW < 1060 ? 'span 1' : 'auto',
     bt: allOn ? 'After lock' : live.length < ids.length ? 'Before the late games' : 'Before lock',
-    sum: stale ? (out ? 'Sync first: inactives are out' : 'Sync first: this is hours old') : holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
+    sum: stale ? (out ? 'Sync first: inactives are out' : `Sync first: last synced ${L.syncedAt}`) : holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
     plan: planned.length > 0, planned, plH: !dueAny ? 'Did you make these swaps?' : L.entered || underway ? 'Not in your entries yet' : 'Not on your Lineups tab yet',
     plT: !dueAny ? 'Their games have started. Choose your new entries file: the page checks off the ones you made.' : L.entered || underway ? 'These swaps are a plan on this page. Make them on DraftKings, then choose your new entries file: the page checks them off.' : 'These swaps are a plan on this page. Put them on your sheet, then come back: the page checks them off.',
     plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : checkSheet,

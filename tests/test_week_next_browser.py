@@ -863,3 +863,16 @@ def test_opening_who_is_out_never_says_ownership_is_missing_and_the_map_has_a_tr
         assert len(marks) > 1, pos
         each = [(a[1] - b[1]) / (b[0] - a[0]) for a, b in zip(marks, marks[1:], strict=False)]
         assert max(each) - min(each) < 1, (pos, marks)  # every point of value is the same height
+
+
+@valued
+def test_a_filter_nobody_fits_takes_the_map_away_and_leaves_a_way_back(next_page):
+    pg, _ = next_page
+    pg.click('#sub button:text-is("Map")')
+    still(pg)
+    pg.click('#build button:text-is("everyone")')
+    pg.click('#build button:text-is("who moved in the last sync")')
+    until(pg, "document.querySelector('#build').innerText.includes('Nobody fits those filters')")
+    assert "has started" not in pg.locator("#build").inner_text()
+    pg.locator('#build button:text-is("Show everyone")').click(timeout=4000)  # nothing is lying over it
+    until(pg, "document.querySelectorAll('.rw.dot[id^=r-]').length > 10")

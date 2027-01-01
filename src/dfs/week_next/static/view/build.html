@@ -59,7 +59,7 @@
 </sc-if>
   <sc-if value="{{isBill}}">
     <div class="w" style="position: relative; width: {{LW}}px; height: {{H}}px">
-      <sc-if value="{{isMap}}">
+      <sc-if value="{{mapOn}}">
         <div class="card fd" style="position: absolute; left: -16px; top: -14px; width: calc({{mp.w}}px + 32px); height: calc({{mp.h}}px + 50px)"></div>
         <div class="fd" style="position: absolute; left: 0; top: 0; width: {{mp.w}}px; height: {{mp.h}}px">
           <sc-for list="{{mp.yt}}" as="k">
@@ -295,7 +295,7 @@
             <button type="button" class="cg" data-click="{{z.ag}}" style="position: relative; height: 30px; border-radius: 9px; background: {{z.abg}}; box-shadow: {{z.abs}}; font-size: 14px; font-weight: 600; color: {{z.af}}">{{z.ab}}</button>
           </div>
         </sc-for>
-        <p style="margin: 10px 0 0; font-size: 13px; line-height: 19px; color: var(--dim)">How often a lineup with this stack lands in the best 1% of simulated GPPs. An average lineup does it 1% of the time. v owned is that set against how owned the stack is: above zero, the field has too little of it. Bring back is the other team’s top receiver or back. Not proven.</p>
+        <p style="margin: 10px 0 0; font-size: 13px; line-height: 19px; color: var(--dim)">How often a lineup with this stack lands in the best 1% of simulated GPPs. An average lineup does it 1% of the time. v owned is that set against how owned the stack is: above zero, the field has too little of it. Opponent is the other team’s top healthy receiver, tight end or back, for bringing one back. The quarterback card’s bring-backs come from the simulated lineups. Not proven.</p>
       </section>
       <section class="card" style="padding: 12px 16px 16px">
         <h2 style="margin: 0 0 4px; font-family: var(--head); font-size: 18px; line-height: 30px; font-weight: 600">Who each quarterback wins with</h2>

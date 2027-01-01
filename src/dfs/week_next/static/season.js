@@ -51,6 +51,11 @@ function colorWars(w) {
     nl: shown ? nineOf(shown).map((x) => ({ n: x.n + (x.q ? `, ${STATUS[x.q].toLowerCase()}` : ''), p: x.p, t: x.t, s: money(x.s), v: x.c.toFixed(1), tw: tint(x.t, 0.26), go: () => board.openPlayer(x) })) : [], nOpen: !!shown };
 }
 
+// the other moves a trade needs: "(you add A (free agent); you drop B)" as ", and you add A and drop B"
+function alsoDo(text) {
+  const all = (text.match(/ \((you (?:add|drop) .*)\)$/) || ['', ''])[1].split('; ').filter(Boolean).map((z) => z.replace(/^you /, '').replace(' (free agent)', ''));
+  return all.length ? `, and you ${all.join(' and ').replace(/\.$/, '')}` : ''; // the line ends with its own full stop
+}
 const REASONS = { projection: 'Projection', news: 'News', source: 'A source', gut: 'Gut', price: 'Price', correlation: 'Stack', ownership: 'Ownership' };
 const KINDLY = { cash: 'Cash games', small_gpp: 'Single-entry GPPs', fun: 'Other GPPs and small contests', free: 'Free', other: 'Everything else' };
 // one saved decision in words: what he chose, and what the tool had
@@ -279,7 +284,7 @@ function leaguesTab(C0) {
   const lg = L.l.map((q) => {
     const pk = q.pickup, id = q.trade, bid = pk[2] ? pk[2].split(';')[0].replace(' to win', '').replace(/\$(\d+)-(\d+)/, (z, a, b) => (a === b ? '$' + a : `$${a} to $${b}`)).replace(/ \(.*/, '') : '', out = ALL.filter((x) => BAD[x.q] && (id[0] + ' ' + (id[1] || '')).includes(x.n));
     return { t: q.t, team: q.team, od: upper(q.odds.replace(/, last man/, '. Last man')), nd: q.needs ? 'Weakest at ' + q.needs.replace(/ -([\d.]+)\/wk \(#(\d+)\)/, ', $1 points a week short (ranked $2)') : '', al: q.alerts.map((a) => ({ c: a.startsWith('SWAP') ? 'var(--dn)' : 'var(--mb)', t: clean(a) })), fine: !q.alerts.length && !old,
-      pu: pk[0] ? upper(pk[0]) : 'None worth it', pv: bid ? 'Bid ' + bid : '', tr: id.length > 2 ? `${upper(id[0])}, get ${id[1].replace(/^get /, '').replace(/ \(you add.*$/, '')}, ${id[2]}` : 'None worth it', bad: out.map((x) => `${x.n} is ${BAD[x.q]} this week.`).join(' ') };
+      pu: pk[0] ? upper(pk[0]) : 'None worth it', pv: bid ? 'Bid ' + bid : '', tr: id.length > 2 ? `${upper(id[0])}, get ${id[1].replace(/^get /, '').replace(/ \(you (add|drop).*$/, '')}, ${id[2]}${alsoDo(id[1])}` : 'None worth it', bad: out.map((x) => `${x.n} is ${BAD[x.q]} this week.`).join(' ') };
   });
   return { hasL: true, noL: false, lg, lgS: sync1, ageT: old ? (wks > 1 ? `${upper(lower(WORDS[wks] || String(wks)))} weeks old.` : 'Over a week old.') : 'Up to date.', ageC: old ? 'var(--mb)' : 'var(--up)', ageV: old ? `Your leagues last synced on ${when}, so treat everything below as out of date.` : `Your leagues last synced on ${when}.` };
 }
