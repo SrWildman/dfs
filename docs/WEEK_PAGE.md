@@ -245,6 +245,7 @@ Close and More still show that day's status facts and a link to the current page
   Values go in as text or attributes, never as HTML. `Board.values` in `build.js` works out every value and `draw()` fills
   the templates; item i of a loop keeps its element, so a player's row glides between Value, Map, Ownership, Workload and
   Games. Everything else uses `h()` (`page.js`), which also sets text only.
+  The Map runs left to right by ownership, or by salary until ownership is out.
 - **The one panel.** Every detail opens in `#panel` (`PANELS`): a player, a game, who is out, the data's health, the chat,
   a command and its output. Focus moves into it and back to where it was; something opened from inside it gets a Back
   button. Arrow keys walk the players in the order shown, Escape closes, `/` finds a player.

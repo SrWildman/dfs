@@ -170,6 +170,7 @@ def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any
     first, synced = week_playbook.first_kickoff(inp), week_playbook.last_sync(inp)
     shown = {p["team"] for p in players}
     return {
+        "season": inp.season,
         "week": inp.week,
         "stamp": stamp,
         "now": lock.state if lock is not None else "build",

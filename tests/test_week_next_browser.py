@@ -430,6 +430,30 @@ def test_taking_out_a_stack_keeps_who_was_there_and_the_arrows_pass_a_repeated_q
 
 
 @pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
+def test_a_refused_take_out_still_knows_who_was_there_before(next_page):
+    pg, served = next_page
+    qb, mate = served.pair
+    in_gpp = "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').map((p) => p.name).sort().join()"
+    pg.keyboard.press("/")
+    pg.keyboard.type(qb)
+    pg.keyboard.press("Enter")
+    pg.locator('#panel button[aria-pressed]:text-is("GPP")').click()  # his own, before any stack
+    until(pg, in_gpp + " === " + json.dumps(qb))
+    pg.click('#sub button:text-is("Stacks")')
+    button = pg.locator(f'#build .st:has(button[aria-label="Open {qb}"]) button.cg').first
+    button.click()
+    until(pg, in_gpp + " === " + json.dumps(",".join(sorted((qb, mate)))))
+    busy = {"error": "A sync is running."}
+    pg.route("**/api/pool*", lambda r: r.fulfill(status=409, json=busy))
+    button.click()
+    until(pg, "document.getElementById('toast').textContent.includes('Not saved')")
+    pg.unroute("**/api/pool*")
+    until(pg, "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').length === 2")
+    button.click()
+    until(pg, in_gpp + " === " + json.dumps(qb))
+
+
+@pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
 def test_a_stack_taken_out_after_a_reload_leaves_what_another_one_needs(next_page):
     pg, served = next_page
     qb, mate = served.pair
@@ -492,6 +516,24 @@ def test_on_the_map_a_crowd_of_unowned_players_never_reads_as_a_few_percent(next
         const y = d.getBoundingClientRect().top + 6;
         return Math.abs(v) >= 0.1 && (v > 0 ? y > line + 2 : y < line - 2); }).length; }""")
     assert wrong == 0  # nobody worth more than his salary is drawn under the line, nor the other way
+
+
+@valued
+def test_before_ownership_is_out_the_map_goes_by_salary_and_says_so(next_page):
+    pg, served = next_page
+    for r in served.rows:
+        r["CashOwn"] = r["GppOwn"] = r["Own%"] = ""
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+    pg.reload()
+    until(pg, "!!document.querySelector('.rw[id^=r-]')")
+    pg.click('#sub button:text-is("Map")')
+    pg.wait_for_timeout(900)
+    near = pg.evaluate("""() => { const at = [...document.querySelectorAll('.rw.dot[id^=r-]')]
+        .map((d) => d.getBoundingClientRect());
+      const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      return Math.min(...at.flatMap((a, i) => at.slice(i + 1).map((b) => far(a, b)))); }""")
+    said = pg.locator("#build").inner_text()
+    assert near >= 12 and "Salary, until ownership is out" in said and "Worth more, popular" not in said
 
 
 def read_again(pg):

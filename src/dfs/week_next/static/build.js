@@ -18,7 +18,7 @@ const line1 = (v, signed) => (!has(v) ? 'no line' : (signed && v > 0 ? '+' : '')
 // where a crowded dot on the Map may go instead, nearest first: [sideways, up or down], in pixels
 const steps = (from, to, by) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by);
 const nearest = (xs, ys) => xs.flatMap((dx) => ys.map((dy) => [dx, dy])).sort((a, b) => Math.hypot(a[0], a[1] * 1.6) - Math.hypot(b[0], b[1] * 1.6));
-const AROUND = nearest(steps(-20, 20, 4), steps(-36, 36, 4)), ASIDE = nearest(steps(0, 240, 4), steps(-36, 36, 4));
+const AROUND = nearest(steps(-20, 20, 4), steps(-36, 36, 4)), WIDE = nearest(steps(-60, 60, 4), steps(-36, 36, 4)), ASIDE = nearest(steps(0, 240, 4), steps(-36, 36, 4));
 class Board {
   state = {
     view: 'Value', pos: 'All', f: 'everyone', tier: 0, by: 'ownership', ord: 'best first', field: 'cash', menu: '', sel: '', an: 0, all: {}, sort: 3,
@@ -299,20 +299,21 @@ class Board {
     // the map: the same bars, folded into dots
     const MPW = S.iw - 88 - 448,
       // nobody owned has a strip of his own at the left, so a crowd there never reads as a few percent
-      MPH = 640, MZ = Math.round(MPW * 0.14), mx = (o) => (o <= 0 ? 8 : MZ + 20 + Math.sqrt(cl(o / 90)) * (MPW - MZ - 70)), gaps = ALL.filter((x) => x.k && keep(x) && has(V(x))).map(V),
+      MPH = 640, MZ = Math.round(MPW * 0.14), mx = (o) => (o <= 0 ? 8 : MZ + 20 + Math.sqrt(cl(o / 90)) * (MPW - MZ - 70)), ms = (v) => 20 + cl((v - 2000) / 8000) * (MPW - 90), gaps = ALL.filter((x) => x.k && keep(x) && has(V(x))).map(V),
       yh = Math.max(flex ? 6 : 12, ...gaps), yl = Math.min(-5, ...gaps), my = (v) => (1 - cl((v - yl) / (yh - yl))) * (MPH - 30) + 8;
     if (isMap) {
+      // before ownership is out, left to right is salary
       const l = ALL.filter((x) => x.k && keep(x) && has(V(x)) && (x.c >= 5 || mark(x))), box = [[0, my(0) - 2, MPW, my(0) + 2]], put = [];
       l.sort((a, b) => V(b) - V(a));
       // those nearest the line find their places first, so a crowd grows away from it
       l.map((x, i) => [x, i]).sort((a, b) => Math.abs(V(a[0])) - Math.abs(V(b[0]))).forEach(([x, i]) => {
         // the free spot nearest to where he belongs: never further off than a point or so of ownership or of value
-        const Y0 = my(V(x)), b0 = mx(own(x));
+        const Y0 = my(V(x)), b0 = NO ? ms(x.s) : mx(own(x));
         let X = b0, Y = Y0, far = -1;
-        for (const [dx, dy] of own(x) > 0 ? AROUND : ASIDE) {
+        for (const [dx, dy] of NO ? WIDE : own(x) > 0 ? AROUND : ASIDE) {
           const px = b0 + dx, py = Y0 + dy;
           // never into the other ownership group, nor over the line to the other side of what his salary buys
-          if ((own(x) > 0 ? px < MZ + 14 : px > MZ) || (dy && (Y0 - my(0)) * (py - my(0)) <= 0)) continue;
+          if ((NO ? px < 8 || px > MPW - 8 : own(x) > 0 ? px < MZ + 14 : px > MZ) || (dy && (Y0 - my(0)) * (py - my(0)) <= 0)) continue;
           const d = Math.min(99, ...put.map((z) => Math.hypot(z[0] - px, z[1] - py)));
           if (d > far) { X = px; Y = py; far = d; }
           if (d >= 13) break;
@@ -490,9 +491,9 @@ class Board {
               was[id(z)] = Object.fromEntries(P.map((x) => [key(x), inP(x, 'G')]));
               setPool(P.map((x) => [x, inP(x, 'C') ? 'B' : 'G']));
             } else {
-              // taking a stack out leaves whoever was in his pool before it, and whoever another stack he added still needs
+              // taking a stack out leaves whoever was in his pool before it, and whoever another stack he added still needs. What was
+              // there before is kept until they have left: if the sheet refuses, the next press must still know
               const before = was[id(z)] || {}, others = D.stacks.filter((o) => id(o) !== id(z) && was[id(o)] && of(o).every((x) => inP(x, 'G')));
-              delete was[id(z)];
               const out = P.filter((x) => {
                 if (before[key(x)]) return false;
                 const keep = others.filter((o) => of(o).some((q) => key(q) === key(x)));
@@ -500,7 +501,7 @@ class Board {
                 return !keep.length;
               });
               if (out.length) setPool(out.map((x) => [x, inP(x, 'C') ? 'C' : '']));
-              else toast('Nobody left your GPP pool: each of them was in it before, or is in another stack you added.');
+              else { delete was[id(z)]; toast('Nobody left your GPP pool: each of them was in it before, or is in another stack you added.'); }
             }
             stacked.keep(was);
           }, af: on ? 'var(--ink)' : 'var(--dim)', abg: on ? 'var(--chip)' : 'transparent', abs: on ? 'none' : 'inset 0 0 0 1px rgba(255,255,255,.14)' };
@@ -613,7 +614,7 @@ class Board {
       pick('w', isT ? 'and' : 'with', S.field + ' ownership', ['cash ownership', 'GPP ownership'], (t) => set({ field: t.split(' ')[0] })),
       pick('c', 'colored by', S.by, ['ownership', 'boom', 'bust', 'matchup', 'team'], (t) => set({ by: t }))
     ],
-    saving: !!pool.sending, avgs: !tight,
+    saving: !!pool.sending, avgs: !NO && !tight,
     pools: [['Cash pool', 'C', 'my cash pool', 'own'], ['GPP pool', 'G', 'my GPP pool', 'g']].map(([t, k, f, o]) => {
       const l = ALL.filter((x) => inP(x, k));
       return {
@@ -630,7 +631,7 @@ class Board {
     }),
     how: flex ? 'RB, WR and TE are all measured against one salary line here, so they compare with each other.' : {
       Value: 'Every bar starts at what his salary usually buys. Right of the line is better.',
-      Map: 'Higher: worth more than his salary. Further right: more of the field has him. Ringed: in your pool.',
+      Map: `Higher: worth more than his salary. ${NO ? 'Further right: a higher salary, until ownership is out.' : 'Further right: more of the field has him.'} Ringed: in your pool.`,
       Ownership: 'How much of the field has him.',
       Workload: 'Touches a game over his last five. The dark part is carries, the bright part is targets.',
       Games: 'Away team left, home team right. Bars are projected points. Press a game for its details.', Stacks: '',
@@ -653,9 +654,10 @@ class Board {
     isBill: isB || isMap, isTable: isT && tl.length > 0, stk: isS ? stacks() : [], pairs: isS ? pairs() : [], isMap, H: Math.max(200, Math.round(y)), empty: isT ? !tl.length : !isS && !Object.keys(PL).length, heads,
     rows, more,
     mp: {
-      w: MPW, h: MPH, zy: my(0).toFixed(1), xt: [0, 2, 5, 10, 25, 50, 85].map((o) => ({ x: mx(o).toFixed(0), t: o + '%' })),
+      w: MPW, h: MPH, zy: my(0).toFixed(1), xt: NO ? [3, 4, 5, 6, 7, 8, 9].map((o) => ({ x: ms(o * 1000).toFixed(0), t: `$${o}k` })) : [0, 2, 5, 10, 25, 50, 85].map((o) => ({ x: mx(o).toFixed(0), t: o + '%' })),
       yt: (flex ? [-4, 2, 4] : [-4, 4, 8]).map((v) => ({ y: my(v).toFixed(0), t: sg(v).replace('.0', '') })),
-      lt: ownT === 'GPP own' ? 'GPP ownership' : 'Cash ownership', vt: flex ? 'Flex value' : 'Value'
+      lt: NO ? 'Salary, until ownership is out' : (ownT === 'GPP own' ? 'GPP' : 'Cash') + ' ownership, spread out at the low end',
+      c: NO ? ['Worth more, expensive', 'Worth less, expensive', 'Worth more, cheap'] : ['Worth more, popular', 'Worth less, popular', 'Worth more, hardly owned'], vt: flex ? 'Flex value' : 'Value'
     },
     isP: !!dw,
     t1: S.tab === 'Why', t2: S.tab === 'Numbers', t3: S.tab === 'Weeks', t4: S.tab === 'Model',
