@@ -77,7 +77,7 @@
         </div>
       </sc-if>
       <sc-if value="{{noDock}}">
-        <div class="card fd" style="position: absolute; left: calc({{mp.w}}px + 34px); top: -14px; opacity: {{lowO}}; transition: opacity .18s; padding: 14px 18px; width: 400px">
+        <div class="card fd" style="position: absolute; left: calc({{mp.w}}px + 34px); top: -14px; opacity: {{lowO}}; visibility: {{lowV}}; transition: opacity .18s, visibility .18s; padding: 14px 18px; width: 430px; box-sizing: border-box">
           <h2 class="t">{{lowT}}</h2>
           <sc-for list="{{low}}" as="z">
             <div class="pick" style="position: relative; display: grid; grid-template-columns: 50px minmax(0, 1fr) 48px 52px 48px 40px; gap: 4px; align-items: center; height: 34px">
@@ -162,7 +162,7 @@
               </span>
             </span>
             <button type="button" title="{{w.tt}}" aria-expanded="{{w.exp}}" aria-label="{{w.al}}" data-click="{{w.go}}" style="position: absolute; inset: 0; width: 100%; text-align: left">
-              <span class="nn mk" style="position: absolute; left: {{w.nl}}px; top: {{w.ny}}px; height: {{w.nh}}; width: {{w.nw}}px; color: {{w.nc}}; opacity: {{w.no}}">
+              <span class="nn mk" style="pointer-events: {{w.pe}}; position: absolute; left: {{w.nl}}px; top: {{w.ny}}px; height: {{w.nh}}; width: {{w.nw}}px; color: {{w.nc}}; opacity: {{w.no}}">
                 <span class="lt" style="height: 100%; display: flex; flex-direction: column; justify-content: center; white-space: nowrap">
                   <span style="display: flex; align-items: baseline; gap: 6px">
                     <span class="mk" style="font-family: var(--head); font-stretch: 88%; font-size: {{w.fs}}px; line-height: 20px; font-weight: 600">{{w.t}}</span>
@@ -174,7 +174,7 @@
                   </sc-if>
                 </span>
               </span>
-              <span class="mk" style="position: absolute; left: {{w.mx}}px; top: 50%; height: 0">
+              <span class="mk bx" style="position: absolute; left: {{w.mx}}px; top: 50%; height: 0">
                 <span class="mk bar" style="position: absolute; left: {{w.bl}}px; width: {{w.bcw}}px; top: 0; height: {{w.bh}}px; transform: translateY(-50%); transform-origin: {{w.og}}; background-color: {{w.c1}}; border-radius: {{w.br1}}; box-shadow: {{w.rg}}"></span>
                 <span class="mk bar" style="position: absolute; left: {{w.tl}}px; width: {{w.tw}}px; top: 0; height: {{w.bh}}px; transform: translateY(-50%); transform-origin: left; background-color: {{w.c}}; border-radius: 0 3px 3px 0; opacity: {{w.to}}"></span>
                 <span class="mk {{w.rn}}" style="position: absolute; left: {{w.rl}}px; width: {{w.rw}}px; top: -1px; height: 2px; background: #6b7380; opacity: {{w.ro}}"></span>
@@ -208,15 +208,9 @@
         </div>
       </sc-for>
     </div>
-    <sc-if value="{{empty}}">
-      <p style="margin: 0 0 40px; font-size: 17px">
-        Nobody fits those filters.{{sp}}
-        <button type="button" class="hv" data-click="{{clr}}" style="font-weight: 600; text-decoration: underline; text-underline-offset: 4px">Show everyone</button>
-      </p>
-    </sc-if>
   </sc-if>
   <sc-if value="{{isTable}}">
-    <div class="card fd" role="table" aria-label="Every player" style="width: {{LW}}px; margin: -12px 0 0 -16px; padding: 4px 16px 14px">
+    <div class="card fd" role="table" aria-label="Every player" style="box-sizing: border-box; width: calc({{LW}}px + 32px); margin: -12px 0 0 -16px; padding: 4px 16px 14px">
       <div role="row" style="position: sticky; top: var(--top); z-index: 20; background: var(--cd); align-items: end; display: grid; grid-template-columns: {{grid}}; box-shadow: 0 1px 0 rgba(255,255,255,.16)">
         <sc-for list="{{tcols}}" as="c">
           <button type="button" role="columnheader" aria-sort="{{c.as}}" class="hv" data-click="{{c.go}}" style="min-height: 40px; padding: 7px 0 8px 6px; font-size: 13px; line-height: 16px; text-align: {{c.al}}; color: {{c.c}}; font-weight: {{c.fw}}">{{c.t}}</button>
@@ -250,6 +244,12 @@
       </sc-if>
     </div>
   </sc-if>
+    <sc-if value="{{empty}}">
+      <p style="margin: 0 0 40px; font-size: 17px">
+        Nobody fits those filters.{{sp}}
+        <button type="button" class="hv" data-click="{{clr}}" style="font-weight: 600; text-decoration: underline; text-underline-offset: 4px">Show everyone</button>
+      </p>
+    </sc-if>
   <sc-if value="{{noStk}}">
     <div class="card empty">
       <b>No stacks worked out yet.</b>

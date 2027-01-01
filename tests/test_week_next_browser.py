@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -473,3 +474,67 @@ def test_before_the_first_log_a_game_still_says_how_its_line_moved_and_what_is_n
     pg.fill("#q", served.rows[0]["Name"])
     pg.keyboard.press("Enter")
     assert "Team news needs a sync first." in pg.locator("#panel").inner_text()
+
+
+@valued
+def test_a_dot_on_the_map_opens_the_player_it_is(next_page):
+    pg, _ = next_page
+    pg.click('#sub button:text-is("Map")')
+    pg.wait_for_timeout(1000)
+    wrong = pg.evaluate("""() => [...document.querySelectorAll('.rw.dot[id^=r-]')].filter((d) => {
+      const r = d.getBoundingClientRect();
+      return !d.contains(document.elementFromPoint(r.left + 6, r.top + 6)); }).map((d) => d.id)""")
+    assert wrong == [] and pg.locator(".rw.dot[id^=r-]").count() > 10
+
+
+@valued
+def test_leaving_a_long_view_never_leaves_the_page_longer_or_wider_than_what_is_on_it(next_page):
+    pg, _ = next_page
+    for view in ("Games", "Value", "QB", "Map", "All", "Value"):
+        pg.click(f'#sub button:text-is("{view}")')
+        pg.wait_for_timeout(50)
+        below, aside = pg.evaluate("""() => { const d = document.documentElement;
+          const end = document.getElementById('main').getBoundingClientRect().bottom + scrollY;
+          return [d.scrollHeight - Math.max(end, innerHeight), d.scrollWidth - innerWidth]; }""")
+        assert below <= 1 and aside <= 0, view
+
+
+@valued
+def test_the_arrow_keys_follow_the_table_as_it_is_sorted(next_page):
+    pg, _ = next_page
+    pg.click('#sub button:text-is("Table")')
+    pg.click('#build [role=columnheader]:has-text("Salary")')
+    rows = pg.evaluate("[...document.querySelectorAll('#build [role=row][id]')].map((r) => r.id)")
+    pg.locator(f'[id="{rows[0]}"] button[aria-expanded]').click()
+    pg.keyboard.press("ArrowDown")
+    assert "r-p" + pg.evaluate("window.dfsNext.panel.id") == rows[1]
+
+
+@valued
+def test_a_table_nobody_fits_offers_everyone_back(next_page):
+    pg, _ = next_page
+    pg.click('#sub button:text-is("Table")')
+    pg.locator('#build button[aria-expanded]:text-is("everyone")').click()
+    pg.locator('#build .pop button:text-is("my GPP pool")').click()
+    assert "Nobody fits those filters" in pg.locator("#build").inner_text()
+    pg.click('#build button:text-is("Show everyone")')
+    assert pg.locator("#build [role=row][id]").count() > 5
+
+
+@valued
+def test_presses_still_on_their_way_survive_a_reload(next_page):
+    pg, served = next_page
+    write = served.sheet.update_ranges
+    served.sheet.update_ranges = lambda *a: (time.sleep(0.8), write(*a))[1]  # as slow as Google
+    buttons = [c_button(pg, i) for i in range(4)]
+    ids = [his_id(b) for b in buttons]
+    for b in buttons:
+        b.click()
+    assert "Saving" in pg.locator("#sub").inner_text()
+    pg.reload()
+    want = "window.dfsNext && window.dfsNext.week && " + json.dumps(ids)
+    until(pg, want + ".every((id) => window.dfsNext.week.players.find((p) => p.id === id).pool === 'Cash')")
+    until(pg, "!document.getElementById('sub').innerText.includes('Saving')")
+    pg.reload()
+    until(pg, want + ".every((id) => window.dfsNext.week.players.find((p) => p.id === id).pool === 'Cash')")
+    assert pg.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('dfs-pool-')).length") == 0

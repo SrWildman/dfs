@@ -185,7 +185,7 @@ function drawPanel() {
 const BACK = { out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
 // `from` is what he pressed: where the focus goes back to, and whether it was inside the panel (then there is a way back)
 function open(at, from = S.from) {
-  if (!S.week) return;
+  if (!S.week) { S.early = [at, from]; return; } // pressed before the week was read: it opens as soon as it is
   const was = S.panel, inside = was && from && $('panel').contains(from);
   if (!inside) { S.back = null; if (from) S.opener = from; } else if (from !== $('back') && BACK[was.kind] && was.kind !== at.kind) S.back = { ...was, top: $('panel').scrollTop };
   else if (S.back && S.back.kind === at.kind) S.back = null;
@@ -204,7 +204,7 @@ function shut() {
   if (back) back.focus({ preventScroll: true });
   S.opener = null;
 }
-function goBack() { const at = S.back; S.back = null; S.from = $('back'); open(at); }
+function goBack() { const at = S.back; S.back = null; S.from = $('back'); open(at); $('panel').focus({ preventScroll: true }); }
 
 // a short answer at the bottom of the page that leaves by itself
 let toastTimer = 0;
@@ -282,11 +282,13 @@ async function load() {
   if (pool.sending || pool.no !== before) { if (!first) return setTimeout(load, 400); } // read before his last press reached the sheet
   S.week = week;
   setBoard(week.board, week.colors);
+  if (first) resumePresses();
   if (first || !board.state.ro) board.state.ti = NOW;
   readAt = Date.now();
   if (first) show(Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : S.week.now, false); else drawMain();
   drawHealth();
   if (S.panel) drawPanel();
+  if (S.early) { const [at, from] = S.early; S.early = null; open(at, from); }
 }
 
 let timer = 0, asking = false;

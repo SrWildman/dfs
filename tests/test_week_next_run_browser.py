@@ -6,6 +6,8 @@ import pytest
 from test_week_server import FakeRunner, delta, init, replay, result
 from test_week_ui_browser import Served, until
 
+pytestmark = [pytest.mark.browser, pytest.mark.slow]
+
 
 def _open(browser, served):
     pg = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
@@ -65,6 +67,20 @@ def test_a_reload_picks_the_run_up_again_and_stop_stops_it(opened):
     until(pg, "(document.querySelector('.output') || {textContent: ''}).textContent.includes('one')")
     pg.click("#job-stop")
     until(pg, "document.getElementById('job').className === 'stopped'")
+
+
+@pytest.mark.parametrize("opened", ["echo done"], indirect=True)
+def test_a_button_pressed_before_the_week_is_read_opens_once_it_is(opened):
+    pg, _ = opened
+    held = []
+    pg.route("**/api/week*", lambda r: held.append(r))
+    pg.reload()
+    until(pg, "!!window.dfsNext && window.dfsNext.claude !== undefined")
+    pg.click("#run-open")
+    assert pg.evaluate("!window.dfsNext.panel")
+    held[0].continue_()
+    until(pg, "!!window.dfsNext.panel")
+    assert pg.locator("#panel h2").inner_text() == "Run something"
 
 
 def test_without_claude_the_page_says_so_and_offers_the_commands(opened):

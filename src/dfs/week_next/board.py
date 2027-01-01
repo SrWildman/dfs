@@ -57,7 +57,7 @@ NUMBERS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("AggPts", "Average of sources", "1", "AggPts%ile"),
         ("vs Price", "Value", "+"),
         ("Val", "TFFB points per $1K", "2", "Val%ile"),
-        ("ValAdj", "Value rank at position", "r"),
+        ("ValAdj", "Points and value together, rank at position", "r"),
     ),
     "Range": (
         ("Floor", "Floor", "1"),
