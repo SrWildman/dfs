@@ -76,7 +76,8 @@ function settlePlan() {
     if (lost.length) told.push(`${lost.join(', ')} changed ${tab ? 'on your sheet' : 'in your entries'} where you had planned a swap, so that swap is dropped.`);
     if (done.length) told.push(`${done.join(', ')}: your swap is ${tab ? 'on the sheet' : 'in your entries'}.`);
   }
-  if (told.length) toast(told.join(' '));
+  swaps.told = told.join(' ');
+  if (swaps.told) toast(swaps.told);
   savePlan();
 }
 const pending = () => Object.keys(swaps.want).length > 0;
@@ -97,8 +98,9 @@ const holding = (k) => mine().filter((l) => l.k.includes(k));
 const listed = (ls) => (ls.length > 4 ? ls.length + ' of your lineups' : ls.map((l) => l.t).join(', '));
 const inKind = (x, l) => { const m = markOf(x); return !!x.id && (m === 'B' || m === (l.cash ? 'C' : 'G')); };
 const ownOf = (x, l) => (l.cash ? x.own : x.g);
-const ownHue = (v) => (!has(v) ? ramp(0.5) : ramp(v < 12 ? v / 24 : v < 30 ? 0.5 + (v - 12) / 18 * 0.22 : 0.72 + cl((v - 30) / 20) * 0.28));
 const canPlay = (x) => !x.q && x.c > 0 && !begun(x) && !x.gone;
+// did not practice in the newest report, and no game status to say so
+const sat = (x) => !x.q && !!(byId(x.id) || {}).missed;
 const poolName = (l) => (l.cash ? 'cash' : 'GPP');
 
 // every change he plans: `putsOf` a lineup is its [slot, player] pairs, or nothing when it has no part in this
@@ -139,6 +141,16 @@ function whoFits(x, ls, j = null) {
   if (pooled && !top.includes(pooled)) top[3] = pooled;
   return { room, list, top };
 }
+// the lineups that hold him, split where one answer would not do: a FLEX takes more players than an RB spot, and one lineup
+// may have the salary for someone better than all of them can share
+function bySpot(x, ls) {
+  const groups = new Map();
+  for (const l of ls) { const s = SLOT[l.k.indexOf(key(x))]; if (!groups.has(s)) groups.set(s, []); groups.get(s).push(l); }
+  return [...groups.values()].flatMap((g) => {
+    const shared = whoFits(x, g).list[0], own1 = g.map((l) => whoFits(x, [l]).list[0]);
+    return g.length > 1 && own1.some((z) => z && (!shared || z.c - shared.c >= 1)) ? g.map((l) => [l]) : [g];
+  });
+}
 // the cheapest way to get a player into one lineup: who he replaces, or what he is short
 function wayIn(x, l) {
   if (begun(x)) return { t: 'His game has started' };
@@ -168,6 +180,17 @@ PANELS.player = (a) => {
   return sheet;
 };
 
+// he asked whether his swaps are on the sheet: every answer says which are, which are not, or that it could not look
+function checkSheet() {
+  swaps.told = '';
+  toast('Checking your Lineups tab\u2026');
+  return load().then(() => {
+    if (pool.sending) { toast('A pool change is still saving. Check again in a moment.'); return; }
+    const waits = Object.keys(swaps.want);
+    if (!ofLock().live) toast('Your Lineups tab could not be read, so nothing was checked. Try again in a moment.');
+    else if (waits.length) toast([swaps.told, `${waits.join(', ')}: not on your sheet yet. Put the swap on the Lineups tab, then check again.`].filter(Boolean).join(' '));
+  }).catch((e) => toast('Could not read the sheet. ' + e.message));
+}
 function toSheet() {
   if (!ofLock().sheet) { toast('No sheet is connected to this page. Open this week\u2019s sheet yourself, at the Lineups tab.'); return; }
   window.open(ofLock().sheet, '_blank', 'noopener');
@@ -185,12 +208,24 @@ function countdown(L) {
   return [hrs >= 24 ? `${Math.floor(hrs / 24)}d ${hrs % 24}h` : hrs ? `${hrs}h ${m % 60}m` : `${m}m`, next === waves[0] ? `to first lock, ${when} ET` : `to the next games, ${when} ET`];
 }
 
+// what a GPP lineup stacks: its quarterback, who catches his passes, and who comes back from the other side
+function stackOf(l) {
+  const xs = l.k.map(at), q = xs[0];
+  if (l.cash || !q || q.e || q.lost) return '';
+  const n = xs.filter((x) => x !== q && x.t === q.t && ['WR', 'TE'].includes(x.p)).length, back = xs.filter((x) => x.t === q.o && FX.includes(x.p));
+  const run = xs.filter((x) => x !== q && x.t === q.t && x.p === 'RB'), from = back.length ? `, ${back.map(short).join(' and ')} coming back` : '';
+  if (n) return `${short(q)} with ${n} ${n > 1 ? 'catchers' : 'catcher'}${from}`;
+  return (run.length ? `${short(q)} with ${run.map(short).join(' and ')}, no receiver of his` : `${short(q)} has no teammate here`) + from;
+}
+
 // before the night the list counts from, it is what the last sync moved by a point or so, and anyone with a status
 function lastSync(listed9, all) {
   const seen = new Set(listed9.map((m) => m.id));
   const his = [...new Set([...all.flatMap((l) => l.k), ...ALL.filter((x) => markOf(x)).map(key)])].filter((k) => BY[k] && !seen.has(BY[k].id));
   const steps = NOW ? his.map((k) => { const t = D.replay.t[BY[k].id]; return t && { id: BY[k].id, a: t[0][NOW - 1] || 0, b: t[0][NOW] || 0, in: all.filter((l) => l.k.includes(k)).map((l) => l.label) }; }) : [];
-  return [...listed9, ...steps.filter((m) => m && Math.abs(m.b - m.a) >= 0.7).sort((a, b) => Math.abs(b.b - b.a) - Math.abs(a.b - a.a)).map((m) => ({ ...m, what: `${m.a.toFixed(1)} to ${m.b.toFixed(1)} points`, d: +(m.b - m.a).toFixed(1) }))];
+  const fresh = steps.filter((m) => m && Math.abs(m.b - m.a) >= 0.7).sort((a, b) => Math.abs(b.b - b.a) - Math.abs(a.b - a.a)).map((m) => ({ ...m, what: `${m.a.toFixed(1)} to ${m.b.toFixed(1)} points in the last sync`, d: +(m.b - m.a).toFixed(1) }));
+  const bad = (m) => !!BAD[at('p' + m.id).q]; // out or doubtful is never pushed off the list by a busy sync
+  return [...listed9.filter(bad), ...fresh.slice(0, Math.max(3, 9 - listed9.length)), ...listed9.filter((m) => !bad(m))];
 }
 
 // who he can still move once the first games have started: lineups with the same late players share a line
@@ -227,7 +262,7 @@ function lockValues() {
   const scales = { true: [scale(true, 'points'), scale(true, 'own')], false: [scale(false, 'points'), scale(false, 'own')] };
   const tiles = all.map((l) => {
     const p = points(l), o = owned(l), f = L.field[poolName(l).toLowerCase()], gaps = l.k.filter((k) => k === OPEN).length, off = f ? Math.round(p - f.points[1]) : 0, left = CAP - spent(l), [sp1, so1] = scales[l.cash], full = !gaps;
-    return { t: l.t, bg: at(l.k[0]).t ? `radial-gradient(260px 130px at 14% 0, ${tint(at(l.k[0]).t, 0.44)}, transparent)` : 'none', p: p.toFixed(1),
+    return { t: l.t, stk: stackOf(l), bg: at(l.k[0]).t ? `radial-gradient(260px 130px at 14% 0, ${tint(at(l.k[0]).t, 0.44)}, transparent)` : 'none', p: p.toFixed(1),
       d: gaps ? `with ${gaps > 1 ? gaps + ' spots' : 'a spot'} open` : !f ? '' : off ? `about ${Math.abs(off)} ${off < 0 ? 'below' : 'above'} a typical lineup` : 'even with a typical lineup',
       left: left < 0 ? money(-left) + ' over' : left ? money(left) + ' left' : 'Full salary', o: noOwn(l) ? '\u2013' : Math.round(o) + '%',
       hp: !!sp1, bp: sp1 ? sp1(p, full) : {}, ho: !!so1 && !noOwn(l), bo: so1 ? so1(o, full) : {},
@@ -235,15 +270,15 @@ function lockValues() {
         const x = at(k), bad = BAD[x.q], on = begun(x);
         if (x.e) return { s: SLOT[j], n: 'Open', p: '', c: 'transparent', go: () => toCard(l.label + '|' + j), al: `Fill ${SLOT[j]} in ${l.t}`, tm: '', st: 'Pick a player', sc: 'var(--mb)', nc: 'var(--mb)', bg: 'rgba(255,255,255,.05)', tk: '' };
         return { s: SLOT[j], n: short(x), p: x.lost ? '\u2013' : x.c.toFixed(1), c: ownHue(ownOf(x, l)), go: x.id ? () => board.openPlayer(x) : toSheet, al: `${x.n} in ${l.t}`, tm: on ? '' : later(x),
-          st: on ? 'Playing' : x.lost ? 'Not on this slate' : bad ? STATUS[x.q] : x.q === 'Q' ? 'Questionable' : l.sheet[j] !== k ? 'Planned' : '',
-          sc: on ? 'var(--dim)' : bad || x.lost ? 'var(--dn)' : x.q === 'Q' ? 'var(--mb)' : 'var(--dim)', nc: on ? 'var(--dim)' : bad || x.lost ? 'var(--dn)' : 'var(--ink)',
+          st: on ? 'Started' + (bad ? `, was ${bad}` : x.q === 'Q' ? ', was questionable' : '') : x.lost ? 'Not on this slate' : bad ? STATUS[x.q] : x.q === 'Q' ? 'Questionable' : l.sheet[j] !== k ? 'Planned' : sat(x) ? 'Missed practice' : '',
+          sc: on ? 'var(--dim)' : bad || x.lost ? 'var(--dn)' : x.q === 'Q' || sat(x) ? 'var(--mb)' : 'var(--dim)', nc: on ? 'var(--dim)' : bad || x.lost ? 'var(--dn)' : 'var(--ink)',
           bg: x.id && sel === key(x) ? 'var(--selr)' : 'transparent', tk: l.sheet[j] !== k ? 'tk1' : '' };
       }) };
   });
 
   // one card per player who needs him, with who fits instead; an open spot gets one too
   const option = (z, l, go, from) => ({ n: short(z), s: money(z.s), p: z.c.toFixed(1), d: from ? sg(z.c - from.c) : z.c.toFixed(1), ow: has(ownOf(z, l)) ? ownOf(z, l) + '% owned' : 'Ownership not out',
-    c: ownHue(ownOf(z, l)), m: inKind(z, l) ? `In your ${poolName(l)} pool` : '', al: (from ? 'Swap in ' : 'Put in ') + z.n, go });
+    c: ownHue(ownOf(z, l)), m: [inKind(z, l) ? `In your ${poolName(l)} pool` : '', sat(z) ? 'missed practice' : ''].filter(Boolean).join(', ').replace(/^m/, 'M'), al: (from ? 'Swap in ' : 'Put in ') + z.n, go });
   const live = ids.filter((k) => !begun(at(k))), need = live.filter((k) => BAD[at(k).q] && !swaps.keep[k]), asked = live.filter((k) => need.includes(k) || swaps.look[k]), fix = [];
   for (const l of all) l.k.forEach((k, j) => {
     if (k !== OPEN) return;
@@ -257,19 +292,23 @@ function lockValues() {
       o: fit.top.map((z) => option(z, l, putAt(l, j, key(z)))) });
   });
   for (const k of asked) {
-    const x = at(k), ls = holding(k), together = whoFits(x, ls).list.length > 1 || ls.length === 1;
-    for (const group of together ? [ls] : ls.map((l) => [l])) {
+    const x = at(k), ls = holding(k), groups = bySpot(x, ls);
+    for (const group of groups) {
       const fit = whoFits(x, group), l = group[0], out = group.some((z) => !inKind(x, z));
-      fix.push({ id: 'fix-' + k, n: x.n, go: () => board.openPlayer(x), tw: tint(x.t, 0.36),
-        w: [BAD[x.q] ? STATUS[x.q] + '.' : x.q === 'Q' ? 'Questionable. ' + wordBy(x) : '', `In ${listed(group)}, ${x.c.toFixed(1)} points now.`, out ? `He is not in your ${poolName(l)} pool.` : '',
+      fix.push({ id: group === groups[0] ? 'fix-' + k : '', n: x.n + (groups.length > 1 ? `, ${SLOT[l.k.indexOf(k)]}` : ''), go: () => board.openPlayer(x), tw: tint(x.t, 0.36),
+        w: [BAD[x.q] ? STATUS[x.q] + '.' : x.q === 'Q' ? 'Questionable. ' + wordBy(x) : sat(x) ? 'Missed practice, no game status yet. ' + wordBy(x) : '', `In ${listed(group)}, ${x.c.toFixed(1)} points now.`, out ? `He is not in your ${poolName(l)} pool.` : '',
           `You have ${money(Math.max(0, fit.room))} for his spot${group.length > 1 ? ', and a swap changes ' + (group.length === 2 ? 'both' : 'all ' + group.length) : ''}.`].filter(Boolean).join(' '),
-        b1: 'Take him out', g1: takeOut(group, k), b2: 'Leave him in', g2: leaveIn(k), note: fit.top.length ? 'Or press a player below to swap' : '',
+        b1: 'Take him out', g1: takeOut(group, k), b2: groups.length > 1 ? `Leave him in ${groups.length > 2 ? 'all ' + groups.length : 'both'}` : 'Leave him in', g2: leaveIn(k), note: fit.top.length ? 'Or press a player below to swap' : '',
         none: fit.top.length ? '' : 'Nobody healthy fits that salary. Take him out, then free some by swapping another player.', o: fit.top.map((z) => option(z, l, putIn(group, k, key(z)), x)) });
     }
   }
 
   // the list: what is left, each with its button, then what is already fine in one line
   const todo = [], fine = [], add = (t, v, b, go, c = 'var(--mb)') => todo.push({ t, v, b, go, c }), red = 'var(--dn)';
+  // inactives come out 90 minutes before each kickoff: a sync from before then does not know who sits
+  const kicks = live.length ? Object.values(L.games).map((g) => g.at).filter((t) => t > clockNow()) : [], out = Math.max(0, ...kicks.map((t) => t - 54e5).filter((t) => t <= clockNow())) > L.synced;
+  const stale = L.synced && kicks.length && (out || (Math.min(...kicks) - clockNow() < 216e5 && clockNow() - L.synced > 216e5)); // or hours old on the day
+  if (stale) add(`Your last sync was ${L.syncedAt}`, out ? 'Inactives have come out since, so this page does not know who is sitting.' : 'The injuries and projections here are from then.', 'Sync', runIt('dfs sync', { live: true }), red);
   for (const l of all.filter((z) => z.k.includes(OPEN))) {
     const gaps = l.k.map((k, j) => (k === OPEN ? SLOT[j] : '')).filter(Boolean);
     const each = [...new Set(gaps)].map((s) => { const n = gaps.filter((z) => z === s).length; return n > 1 ? `${n === 2 ? 'two' : 'three'} ${s}s` : s; });
@@ -278,9 +317,10 @@ function lockValues() {
   for (const k of need) add(`${at(k).n} is ${BAD[at(k).q]}`, `In ${listed(holding(k))}. Pick who replaces him.`, 'Show options', () => toCard(k), red);
   for (const k of ids.filter((z) => at(z).lost)) add(`${at(k).n} is not on this slate`, `In ${listed(holding(k))}. Check the spelling on your Lineups tab.`, 'Open the sheet', toSheet, red);
   if (live.length && !live.some((k) => BAD[at(k).q])) fine.push(live.length < ids.length ? 'nobody still to play is out or doubtful' : 'nobody out or doubtful');
-  for (const k of live.filter((z) => at(z).q === 'Q' && !swaps.keep[z] && !swaps.look[z])) {
-    const x = at(k), best = whoFits(x, holding(k)).list[0];
-    add(`${x.n} is questionable`, wordBy(x) + (best ? ` If he sits, ${short(best)} fits (${sg(best.c - x.c)}).` : ''), 'Plan a swap', lookAt(k));
+  for (const k of live.filter((z) => (at(z).q === 'Q' || sat(at(z))) && !swaps.keep[z] && !swaps.look[z])) {
+    const x = at(k), groups = bySpot(x, holding(k)), best = groups.map((g) => [whoFits(x, g).list[0], g]).filter(([z]) => z);
+    const one1 = new Set(best.map(([z]) => z)).size === 1, fits = best.map(([z, g]) => `${short(z)} fits${one1 ? '' : ' ' + listed(g)} (${sg(z.c - x.c)})`);
+    add(x.q ? `${x.n} is questionable` : `${x.n} missed practice`, (x.q ? '' : `In ${listed(holding(k))}, with no game status yet. `) + wordBy(x) + (fits.length ? ` If he sits, ${(one1 ? fits.slice(0, 1) : fits).join(', ')}.` : ''), 'Plan a swap', lookAt(k));
   }
   for (const l of all.filter((z) => z.k[7] !== OPEN && !begun(at(z.k[7])))) {
     const f = at(l.k[7]), when = (x) => (game9(x) || { at: 0 }).at;
@@ -315,9 +355,9 @@ function lockValues() {
   // props come once a week, on the first sync on Saturday: before that, last week's are not late
   const propsDue = clockNow() > Math.min(...live.map((k) => (game9(at(k)) || {}).at).filter(has)) - 864e5;
   const behind = shell.week.sources.filter((s) => s.state === 'failed' || (s.state === 'old' && (s.name !== 'odds_props' || propsDue)));
-  if (behind.length && L.state !== 'close') add(behind.length > 1 ? `${behind.length} sources did not update` : `${sourceName(behind[0].name)} did not update`, 'The numbers from ' + (behind.length > 1 ? 'them' : 'it') + ' may be old.', 'See the data', () => open({ kind: 'health' }));
+  if (behind.length && L.state !== 'close') add(behind.length > 1 ? `${behind.length} sources did not update` : `${sourceName(behind[0].name)} did not update`, (behind.every((s) => s.at) && behind.length < 4 ? behind.map((s) => `${sourceName(s.name)}: last read ${s.at}.`).join(' ') : 'The numbers from them may be old.'), 'See the data', () => open({ kind: 'health' }));
   const left = todo.length;
-  for (const k of live.filter((z) => swaps.keep[z] && at(z).q)) add(`You left ${at(k).n} in`, `${STATUS[at(k).q]}. ${wordBy(at(k))}`, 'Show options', lookAt(k), 'var(--dim)');
+  for (const k of live.filter((z) => swaps.keep[z] && (at(z).q || sat(at(z))))) add(`You left ${at(k).n} in`, `${STATUS[at(k).q] || 'Missed practice'}. ${wordBy(at(k))}`, 'Show options', lookAt(k), 'var(--dim)');
 
   // what to come back for
   const soon = live.map((k) => game9(at(k))).filter((g) => g && g.at - 54e5 > clockNow()).sort((a, b) => a.at - b.at)[0], allOn = !live.length, holes = all.filter((l) => l.k.includes(OPEN)).length;
@@ -331,24 +371,24 @@ function lockValues() {
     return { t: l.t, due: due.length > 0, w: [due.length ? tell(due) + (waiting.includes(l) ? '. It has no entry of its own, so there is nothing to swap on DraftKings' : '') : '', gone].filter(Boolean).join('. '), cp: () => copyNine(l),
       no: () => act(() => dropPlan(l.label)) };
   });
-  const dueAny = planned.some((z) => z.due), byFile = L.entered || !dueAny;
+  const dueAny = planned.some((z) => z.due), underway = Object.values(L.games).some((g) => g.at <= clockNow()), byFile = L.entered || !dueAny || underway;
   const cash = all.find((l) => l.cash), lacks = cash ? ALL.filter((x) => x.own >= 30 && !cash.k.includes(key(x)) && !BAD[x.q]).sort((a, b) => b.own - a.own) : [], chalk = lacks.filter((x) => !begun(x));
   const moved = L.since ? L.moved : lastSync(L.moved, all);
-  const COLS = LW < 900 ? 2 : LW < 1060 ? 3 : 4;
-  return { ...base, lk: { none: false, some: true, big, bigS, exT: entered, un: swaps.hist.length > 0, undo, cols: Math.min(COLS, 4), low: LW < 1060 ? 2 : 3, tall: LW < 1060 ? '1 / 3' : 'auto', lowMid: LW < 1060 ? 'span 1' : 'auto',
+  const COLS = LW < 900 ? 2 : LW < 1060 ? (all.length === 4 ? 2 : 3) : 4;
+  return { ...base, lk: { none: false, some: true, big, bigS, old: !!stale, syncGo: runIt('dfs sync', { live: true }), exT: entered, un: swaps.hist.length > 0, undo, cols: Math.min(COLS, 4), low: LW < 1060 ? 2 : 3, tall: LW < 1060 ? '1 / 3' : 'auto', lowMid: LW < 1060 ? 'span 1' : 'auto',
     bt: allOn ? 'After lock' : live.length < ids.length ? 'Before the late games' : 'Before lock',
-    sum: holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
-    plan: planned.length > 0, planned, plH: !dueAny ? 'Did you make these swaps?' : L.entered ? 'Not in your entries yet' : 'Not on your Lineups tab yet',
-    plT: !dueAny ? 'Their games have started. Choose your new entries file: the page checks off the ones you made.' : L.entered ? 'These swaps are a plan on this page. Make them on DraftKings, then choose your new entries file: the page checks them off.' : 'These swaps are a plan on this page. Put them on your sheet, then come back: the page checks them off.',
-    plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : () => load().catch((e) => toast('Could not read the sheet. ' + e.message)),
+    sum: stale ? (out ? 'Sync first: inactives are out' : `Sync first: last synced ${L.syncedAt}`) : holes && !need.length ? (holes > 1 ? `${holes} lineups have open spots` : `1 lineup has ${all.find((l) => l.k.includes(OPEN)).k.filter((k) => k === OPEN).length > 1 ? 'open spots' : 'an open spot'}`) : need.length ? `${need.length} ${need.length > 1 ? 'players need' : 'player needs'} you` : left ? `${left} ${left > 1 ? 'things' : 'thing'} left to check` : allOn ? 'Everything has started' : soon ? `You are set until ${soon.w}` : 'You are set',
+    plan: planned.length > 0, planned, plH: !dueAny ? 'Did you make these swaps?' : L.entered || underway ? 'Not in your entries yet' : 'Not on your Lineups tab yet',
+    plT: !dueAny ? 'Their games have started. Choose your new entries file: the page checks off the ones you made.' : L.entered || underway ? 'These swaps are a plan on this page. Make them on DraftKings, then choose your new entries file: the page checks them off.' : 'These swaps are a plan on this page. Put them on your sheet, then come back: the page checks them off.',
+    plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : checkSheet,
     fix, t: tiles, todo, left: left ? left + ' to do' : 'all done', clear: !left, nxt: next, fine: fine.length ? 'Already fine: ' + fine.join(', ') + '.' : '',
-    note: (Object.keys(L.field).length ? `Grey band: the middle half of the field${Object.values(L.field).some((f) => f.rough) ? ', a rough guess until ownership settles' : ''}. White dot: this lineup. ` : 'The middle of the field shows here after a build, or two days before kickoff. ') + (live.some((k) => later(at(k))) ? 'A time beside a player means he plays after the first games. ' : '') + 'Press a player to light him up everywhere.',
+    note: 'The color beside a name is how owned he is: blue is nobody, red is half the field. ' + (Object.keys(L.field).length ? `Grey band: the middle half of the field, with a mark at its middle${Object.values(L.field).some((f) => f.rough) ? ', a rough guess until ownership settles' : ''}. White dot: this lineup. ` : 'The middle of the field shows here after a build, or two days before kickoff. ') + (live.some((k) => later(at(k))) ? 'A time beside a player means he plays after the first games. ' : '') + 'Press a player to light him up everywhere.',
     chH: cash && all.filter((l) => l.cash).length > 1 ? `Chalk ${cash.t} lacks` : 'Chalk your cash lineup lacks',
     ch: chalk.slice(0, 8).map((x) => { const w = wayIn(x, cash); return { n: short(x), p: x.p, v: x.own + '%', c: ownHue(x.own), go: () => board.openPlayer(x), s: (x.q === 'Q' ? 'Questionable. ' : '') + w.t, can: !!w.go, sw: w.go || (() => {}) }; }),
     noCh: !chalk.length, noChT: !cash ? 'You have no cash lineup. Mark one Cash on your Lineups tab to compare it with the chalk.' : !D.owned ? 'Ownership is not out yet. It usually comes Wednesday evening.' : lacks.length ? `Too late to add any. You went without ${lacks.slice(0, 4).map((x) => `${short(x)} (${x.own}%)`).join(', ')}${lacks.length > 4 ? ` and ${lacks.length - 4} more` : ''}.` : 'You have all of it.',
     ex: ids.map((k) => ({ x: at(k), n: all.filter((l) => l.k.includes(k)).length })).sort((a, b) => b.n - a.n || (b.x.g || 0) - (a.x.g || 0)).slice(0, 8)
       .map(({ x, n }) => ({ n: short(x), v: `${n} of ${all.length}`, w: n / all.length * 100, f: x.g || 0, fo: has(x.g) ? 1 : 0, go: x.id ? () => board.openPlayer(x) : toSheet })),
-    mvH: (L.since ? L.since.replace(/^since/, 'Since') : 'Since the last sync') + (moved.length > 9 ? `, the top 9 of ${moved.length}` : ''), noMv: !moved.length, mv: moved.slice(0, 9).map((m) => ({ n: short(at('p' + m.id)), what: m.what.replace(/^./, (z) => z.toUpperCase()),
+    mvH: 'News on your players' + (moved.length > 9 ? `, the top 9 of ${moved.length}` : ''), noMv: !moved.length, mv: moved.slice(0, 9).map((m) => ({ n: short(at('p' + m.id)), what: m.what.replace(/^./, (z) => z.toUpperCase()) + (m.at ? `, ${m.at}` : ''),
       w: m.in.length ? 'In ' + (m.in.length > 4 ? m.in.length + ' lineups' : m.in.join(', ')) : 'In your pool', d: m.d ? sg(m.d) : '', c: m.d > 0 ? 'var(--up)' : 'var(--dn)', go: () => open({ kind: 'player', id: m.id }) })),
     ko: lateOnes(all, later, begun), 
     koT: live.some((k) => later(at(k))) ? 'You can swap each one until his own kickoff. Press one, then \u201cSee who fits instead\u201d.' : ids.some((k) => later(at(k))) ? 'Your late players have all started, so every lineup is final.' : 'Every game starts together, so nothing can be swapped after lock.' } };

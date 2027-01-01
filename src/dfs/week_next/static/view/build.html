@@ -1,4 +1,4 @@
-  <div class="w" style="display: flex; align-items: center; gap: 7px; margin: 14px 0 0; width: {{LW}}px; position: relative; z-index: 55; height: 28px; font-size: 15px; color: var(--dim)">
+  <div class="w" style="display: flex; align-items: center; gap: {{sgap}}; margin: 14px 0 0; width: {{LW}}px; position: relative; z-index: 55; height: 28px; font-size: {{sfs}}; color: var(--dim)">
     <sc-for list="{{sent}}" as="s">
       <span style="position: relative; white-space: nowrap">
         {{s.pre}}{{sp}}
@@ -6,13 +6,14 @@
         <sc-if value="{{s.open}}">
           <span class="pop" style="position: absolute; left: 0; top: 32px; z-index: 50; min-width: 180px; padding: 5px; display: block">
             <sc-for list="{{s.items}}" as="i">
-              <button type="button" class="pick" data-click="{{i.go}}" aria-pressed="{{i.on}}" style="display: block; width: 100%; height: 32px; padding: 0 11px; text-align: left; color: var(--ink)">{{i.t}}</button>
+              <button type="button" class="pick" data-click="{{i.go}}" aria-pressed="{{i.on}}" style="display: block; width: 100%; font-weight: {{i.fw}}; background: {{i.bg}}; height: 32px; padding: 0 11px; text-align: left; color: var(--ink)">{{i.t}}</button>
             </sc-for>
           </span>
         </sc-if>
       </span>
     </sc-for>
     <span style="flex: 1"></span>
+    <sc-if value="{{isNoOwn}}"><span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap"><span style="width: 22px; height: 8px; border-radius: 4px; background: rgb(74,81,93)"></span>Ownership not out yet</span></sc-if>
     <sc-if value="{{isG}}">
       <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap">
         {{g0}}
@@ -58,7 +59,7 @@
 </sc-if>
   <sc-if value="{{isBill}}">
     <div class="w" style="position: relative; width: {{LW}}px; height: {{H}}px">
-      <sc-if value="{{isMap}}">
+      <sc-if value="{{mapOn}}">
         <div class="card fd" style="position: absolute; left: -16px; top: -14px; width: calc({{mp.w}}px + 32px); height: calc({{mp.h}}px + 50px)"></div>
         <div class="fd" style="position: absolute; left: 0; top: 0; width: {{mp.w}}px; height: {{mp.h}}px">
           <sc-for list="{{mp.yt}}" as="k">
@@ -79,6 +80,9 @@
       <sc-if value="{{noDock}}">
         <div class="card fd" style="position: absolute; left: calc({{mp.w}}px + 34px); top: -14px; opacity: {{lowO}}; visibility: {{lowV}}; transition: opacity .18s, visibility .18s; padding: 14px 18px; width: 430px; box-sizing: border-box">
           <h2 class="t">{{lowT}}</h2>
+          <sc-if value="{{lowNone}}">
+            <p style="margin: 6px 0 4px; font-size: 14px; line-height: 21px; color: var(--dim)">{{lowNone}}</p>
+          </sc-if>
           <sc-for list="{{low}}" as="z">
             <div class="pick" style="position: relative; display: grid; grid-template-columns: 50px minmax(0, 1fr) 48px 52px 48px 40px; gap: 4px; align-items: center; height: 34px">
               <span style="position: relative; z-index: 2">
@@ -167,7 +171,7 @@
                   <span style="display: flex; align-items: baseline; gap: 6px">
                     <span class="mk" style="font-family: var(--head); font-stretch: 88%; font-size: {{w.fs}}px; line-height: 20px; font-weight: 600">{{w.t}}</span>
                     <span style="font-size: 13px; color: var(--dim)">{{w.ps}}</span>
-                    <b style="font-size: 13px; font-weight: 650; color: var(--mb)">{{w.q}}</b>
+                    <b style="font-size: 13px; font-weight: 650; color: {{w.qc}}">{{w.q}}</b>
                   </span>
                   <sc-if value="{{w.hy}}">
                     <span style="font-size: 13px; line-height: 15px; color: {{w.y.c}}; overflow: hidden; text-overflow: ellipsis">{{w.y.t}}</span>
@@ -229,7 +233,7 @@
               {{sp}}
               <span style="color: var(--dim)">{{r.ps}}</span>
               {{sp}}
-              <b style="font-size: 13px; color: var(--mb)">{{r.q}}</b>
+              <b style="font-size: 13px; color: {{r.qc}}">{{r.q}}</b>
               <br>
               <span style="font-size: 13px; color: {{r.y.c}}">{{r.y.t}}</span>
             </button>
@@ -245,10 +249,11 @@
     </div>
   </sc-if>
     <sc-if value="{{empty}}">
-      <p style="margin: 0 0 40px; font-size: 17px">
-        Nobody fits those filters.{{sp}}
-        <button type="button" class="hv" data-click="{{clr}}" style="font-weight: 600; text-decoration: underline; text-underline-offset: 4px">Show everyone</button>
-      </p>
+      <div class="card empty">
+        <b>Nobody fits those filters.</b>
+        <span>Widen the salary or the position, or start over.</span>
+        <button type="button" class="chip" data-click="{{clr}}">Show everyone</button>
+      </div>
     </sc-if>
   <sc-if value="{{noStk}}">
     <div class="card empty">
@@ -290,7 +295,7 @@
             <button type="button" class="cg" data-click="{{z.ag}}" style="position: relative; height: 30px; border-radius: 9px; background: {{z.abg}}; box-shadow: {{z.abs}}; font-size: 14px; font-weight: 600; color: {{z.af}}">{{z.ab}}</button>
           </div>
         </sc-for>
-        <p style="margin: 10px 0 0; font-size: 13px; line-height: 19px; color: var(--dim)">How often a lineup with this stack lands in the best 1% of simulated GPPs. An average lineup does it 1% of the time. v owned is that set against how owned the stack is: above zero, the field has too little of it. Bring back is the other team’s top receiver or back. Not proven.</p>
+        <p style="margin: 10px 0 0; font-size: 13px; line-height: 19px; color: var(--dim)">How often a lineup with this stack lands in the best 1% of simulated GPPs. An average lineup does it 1% of the time. v owned is that set against how owned the stack is: above zero, the field has too little of it. Opponent is the other team’s top healthy receiver, tight end or back, for bringing one back. The quarterback card’s bring-backs come from the simulated lineups. Not proven.</p>
       </section>
       <section class="card" style="padding: 12px 16px 16px">
         <h2 style="margin: 0 0 4px; font-family: var(--head); font-size: 18px; line-height: 30px; font-weight: 600">Who each quarterback wins with</h2>

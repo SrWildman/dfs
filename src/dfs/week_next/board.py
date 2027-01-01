@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,7 +22,7 @@ from dfs import practice as practice_reports
 from dfs import week_board as wb
 from dfs.player_join import normalize_name
 from dfs.week_inputs import WeekInputs, _read_csv
-from dfs.week_next import reasons, usage
+from dfs.week_next import odds, reasons, usage
 from dfs.week_plays import num
 
 FLEX = ("RB", "WR", "TE")
@@ -55,7 +55,7 @@ NUMBERS: dict[str, tuple[tuple[str, ...], ...]] = {
         ("FantasyProsPts", "FantasyPros", "1"),
         ("EspnPts", "ESPN", "1"),
         ("PropPts", "Props", "1"),
-        ("AggPts", "Average of sources", "1", "AggPts%ile"),
+        ("AggPts", "Average without ESPN", "1", "AggPts%ile"),
         ("vs Price", "Value", "+"),
         ("Val", "TFFB points per $1K", "2", "Val%ile"),
         ("ValAdj", "Points and value together, rank at position", "r"),
@@ -63,8 +63,8 @@ NUMBERS: dict[str, tuple[tuple[str, ...], ...]] = {
     "Range": (
         ("Floor", "Floor", "1"),
         ("CeilM", "Ceiling", "1"),
-        ("Ceiling", "TFFB ceiling", "1", "Ceiling%ile"),
-        ("CeilVal", "TFFB ceiling per $1K", "2", "CeilVal%ile"),
+        ("Ceiling", "TFFB ceiling, adjusted", "1", "Ceiling%ile"),
+        ("CeilVal", "Adjusted ceiling per $1K", "2", "CeilVal%ile"),
         ("CeilPct", "TFFB ceiling rank", "r"),
         ("Hit3x%", "Reaches 3x salary", "p"),
         ("Boom%", "Boom", "p"),
@@ -297,7 +297,9 @@ def _words(text: object) -> str:
     out = str(text or "")
     for code, plain in (("CalPts", "points"), ("CashOwn", "cash ownership"), ("GppOwn", "GPP ownership")):
         out = out.replace(code, plain)
-    return out
+    # the gap is in the double-up's cash chance, not in points he scores
+    out = re.sub(r"(\(?)(is only|by) ([\d.]+) points( better)?", r"\1\2 \3 points of cash chance\4", out)
+    return re.sub(r" \(R\d+[^)]*\)", "", out).replace(" -", " \u2212")
 
 
 def flex_line(edge: list[dict]) -> list[float] | None:
@@ -359,6 +361,12 @@ def _netted(rows: list[dict]) -> list[dict]:
     return [r for r in out.values() if r["before"] != r["after"]]
 
 
+def _short(name: str) -> str:
+    """`C. McCaffrey`: a last name alone could be two people on one slate."""
+    last = reasons.last_name(name)
+    return f"{name[0]}. {last}" if name and last != name else name
+
+
 def _caption(rows: list[dict], best: dict[str, float]) -> str:
     """One sync in a sentence: who was ruled out or is in doubt, whether ownership came, who moved most."""
     words = {"Q": "questionable", "D": "doubtful", "OUT": "out"}
@@ -374,11 +382,11 @@ def _caption(rows: list[dict], best: dict[str, float]) -> str:
         if r["field"] != "calpts" or before is None or after is None or r["name"] in named:
             continue
         if max(before, after) >= 7 and abs(after - before) >= 1:
-            moved.append((abs(after - before), f"{reasons.last_name(r['name'])} {before:.1f} to {after:.1f}"))
+            moved.append((abs(after - before), f"{_short(r['name'])} {before:.1f} to {after:.1f}"))
     moved.sort(key=lambda m: -m[0])
     parts = []
     if status:
-        parts.append(", ".join(f"{reasons.last_name(r['name'])} {words[r['after']]}" for r in status))
+        parts.append(", ".join(f"{_short(r['name'])} {words[r['after']]}" for r in status))
     if any(r["field"] == "cash_own" and num(r["before"]) is None and num(r["after"]) for r in rows):
         parts.append("Ownership arrives")
     if moved:
@@ -466,25 +474,13 @@ def _averages(rows: list[dict]) -> list:
 PER_PLAY = ("Pace", "PROE", "Expl%", "OffEPA/Pass", "OffEPA/Rush", "DefEPA/Pass", "DefEPA/Rush", "DefSucc%")
 
 
-def _open(row: dict, now: str, moved: str) -> float | None:
-    """Where a line stood at the week's first odds, from where it is and how far it has moved."""
-    line, by = num(row.get(now)), num(row.get(moved))
-    return None if line is None or by is None else round(line - by, 1)
-
-
-def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]:
+def games(edge: list[dict], f: Files, team_weeks: list[dict], lines: dict | None = None) -> dict[str, dict]:
     """Every game on the slate, highest total first: the line, where it is played, and each team's side."""
     from dfs import week_plays
 
     weeks: dict[str, list[dict]] = defaultdict(list)
     for r in team_weeks:
         weeks[str(r.get("Team"))].append(r)
-    moves: dict[tuple[str, str], list[list]] = defaultdict(list)
-    steps = {a: i + 1 for i, a in enumerate(_steps(f.changes))}
-    for r in f.changes:
-        if r["field"] in ("total", "spread"):
-            stop = next(i for a, i in steps.items() if a >= r["at"])
-            moves[str(r["team"]), r["field"]].append([stop, num(r["before"]), num(r["after"])])
     out = {}
     for g in week_plays.slate(edge):
         if not (g.away and g.home):
@@ -495,10 +491,10 @@ def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]
         home = next((r for r in edge if r.get("Team") == g.home), {})
         sides = {}
         for team in (g.away, g.home):
-            odds, per_play = f.odds.get(team, {}), f.teams.get(team, {})
+            feed, per_play = f.odds.get(team, {}), f.teams.get(team, {})
             sides[team] = {
                 "gps": num(f.pace.get(team, {}).get("GPS")),
-                "ml": str(odds.get("moneyline") or ""),
+                "ml": str(feed.get("moneyline") or ""),
                 "pb": [num(per_play.get(c)) for c in PER_PLAY],
                 "wk": _averages(weeks.get(team, [])),
                 "sos": {
@@ -506,15 +502,13 @@ def games(edge: list[dict], f: Files, team_weeks: list[dict]) -> dict[str, dict]
                     for p, rows in f.sos.items()
                     if team in rows and num(rows[team].get("Rank")) is not None
                 },
-                "sp": moves.get((team, "spread"), []),
-                "to": moves.get((team, "total"), []),
             }
         out[g.away + g.home] = {
             "a": g.away,
             "h": g.home,
             "ou": g.total,
             "sp": num(home.get("Spread")),
-            "op": [_open(home, "OverUnder", "TotMove"), _open(home, "Spread", "SpdMove")],
+            "mv": odds.moves(g.home, lines or {}),
             "ia": _round(g.implied.get(g.away)),
             "ih": _round(g.implied.get(g.home)),
             "ko": g.kickoff or "",
@@ -581,26 +575,48 @@ ROLE = {
 def _plain_facts(why: str) -> str:
     """The board's facts line in the page's words: no matchup codes, "1 carry"."""
     out = re.sub(r" \(\d+ of 32 vs \w+\)", "", why).replace(" · ", ", ").replace("DK pts", "points")
+    out = out.replace("a regular teammate is out", "a regular teammate is out or doubtful")
     out = re.sub(r"^(\w+) implied ([\d.]+)", r"\1 is expected to score \2", out)
     return re.sub(
         r"(?<![\d.])1 (carrie|target)s\b", lambda m: "1 carry" if m[1] == "carrie" else "1 target", out
     )
 
 
-def start(inp: WeekInputs) -> list[dict]:
+def _games(row: dict, log: list[dict]) -> str:
+    """How many games his recent use is from, when that is not his last five weeks or so."""
+    weeks = sorted((w for g in log if (w := _whole(g.get("Wk")))), reverse=True)[:5]
+    if row.get("Position") == "DST" or not weeks:
+        return ""
+    if len(weeks) < 5:
+        return f"from {len(weeks)} game{'s' if len(weeks) > 1 else ''}"
+    return f"over five games back to Week {weeks[-1]}" if weeks[0] - weeks[-1] >= 7 else ""
+
+
+def start(inp: WeekInputs, lines: dict | None = None) -> list[dict]:
     """The suggested starting pool (`week_board.starting_pool`, the same list as the old page's button): who,
     for which pool, and why. Those already in his pool are on it too: the
     page leaves them out, and can list one again when he takes him out."""
     if not inp.edge:
         return []
     found = wb.board(inp)
-    about = {r.id: r for r in found.rows()}
+    # the same players as the button's, told with the newest lines
+    told = replace(inp, edge=odds.newest(inp.edge, lines or {}))
+    about = {r.id: r for r in wb.board(told).rows()}
+    log: dict[str, list[dict]] = defaultdict(list)
+    for g in inp.usage_weeks or []:
+        log[f"{g.get('NameKey')}|{g.get('Team')}"].append(g)
+
+    def why(row: dict) -> str:
+        said = _plain_facts(about[wb.pid(row)].why)
+        few = _games(row, log[f"{normalize_name(str(row.get('Name') or ''))}|{row.get('Team')}"])
+        return re.sub(r" a game( lately)?", rf"\g<0>, {few}", said, count=1) if few else said
+
     return [
         {
             "id": wb.pid(row),
             "m": MARK[kind],
             "r": [ROLE[r] for r in about[wb.pid(row)].roles if r in ROLE],
-            "y": _plain_facts(about[wb.pid(row)].why),
+            "y": why(row),
         }
         for row, kind in wb.starting_pool(found, {})
     ]
@@ -608,7 +624,8 @@ def start(inp: WeekInputs) -> list[dict]:
 
 def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -> dict[str, Any]:
     f = files if files is not None else read(inp)
-    edge = [r for r in inp.edge or [] if wb.pid(r)]
+    lines = odds.history(inp)
+    edge = odds.newest([r for r in inp.edge or [] if wb.pid(r)], lines)
     past = replay(edge, f.changes)
     gone = set(past["gone"])
     calls = {(c.get("name"), c.get("team")): c for c in (inp.calls or {}).get("calls") or []}
@@ -635,9 +652,9 @@ def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -
         "columns": [[g, [[c[0], c[1], c[2]] for c in cols]] for g, cols in NUMBERS.items()],
         "detail": {wb.pid(r): detail(r, calls.get((r.get("Name"), r.get("Team")), {}), f) for r in shown},
         "replay": {"cap": past["cap"], "t": past["t"]},
-        "games": games(edge, f, inp.team_weeks or []),
+        "games": games(edge, f, inp.team_weeks or [], lines),
         "stacks": stacks((inp.stacks or {}).get("rows") or []),
-        "start": start(inp),
+        "start": start(inp, lines),
         "usage": usage.teams(edge, inp.usage_weeks or [], inp.team_weeks or []),
         "flex": flex_line(edge),
         "owned": any(num(r.get("CashOwn")) for r in edge) or any(num(r.get("GppOwn")) for r in edge),

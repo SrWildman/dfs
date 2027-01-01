@@ -7,13 +7,13 @@ owns it (the stale notes, the teammate news), so the two pages can never disagre
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from dfs import closed_week, kickoff, slate, week_page, week_playbook, week_shell, week_today
 from dfs import week_board as wb
 from dfs.week_inputs import WeekInputs, parse_time
-from dfs.week_next import board, builds, lineups, teams
+from dfs.week_next import board, builds, lineups, odds, teams
 from dfs.week_plays import num
 
 OUT = ("OUT", "IR", "D")  # will not, or likely will not, play
@@ -73,6 +73,12 @@ def practice_note(inp: WeekInputs) -> str:
     return text
 
 
+def injuries_read(inp: WeekInputs) -> str:
+    """When the newest injury file was read. "" when none was."""
+    at = parse_time((inp.manifest.get("nflverse_injuries") or {}).get("synced_at"))
+    return kickoff.format_et(at) if at else ""
+
+
 def who_is_out(inp: WeekInputs, players: list[dict]) -> dict[str, Any]:
     """His pooled players with a status first (they are his to act on), then each team's news."""
     mine = [p for p in players if p["pool"] and p["status"]]
@@ -88,12 +94,36 @@ def who_is_out(inp: WeekInputs, players: list[dict]) -> dict[str, Any]:
         "teams": by_team,
         "known": inp.team_news is not None,
         "practice": practice_note(inp),
+        "read": injuries_read(inp),
     }
+
+
+def _read_at(at: datetime, now: datetime) -> str:
+    """A weekday and time this week, a date before that: "Sat" two weeks ago would read as this one."""
+    if now - at < timedelta(days=6):
+        return kickoff.format_et(at)
+    day = at.astimezone(board.ET)
+    return f"{day:%b} {day.day}"
+
+
+def plain_error(name: str, error: str) -> str:
+    """Why a source failed, in a sentence he can act on. The full text is in the sync's own log."""
+    if not error:
+        return ""
+    if name.startswith("sos_") or name in ("projections", "tffb_gps"):
+        return (
+            "TFFB did not answer. Sync again. If it fails twice, run dfs auth tffb in a terminal, then sync."
+        )
+    if name == "fantasypros":
+        return (
+            "FantasyPros did not answer. Sync again. If it fails twice, run dfs auth fantasypros, then sync."
+        )
+    return "It did not answer. The next sync tries again."
 
 
 def sources(inp: WeekInputs) -> list[dict]:
     """Every source with when it was read and how it went, the ones with a problem first."""
-    out, newest = [], week_playbook.last_sync(inp)
+    out, newest = [], lineups.last_read(inp) or week_playbook.last_sync(inp)
     for name, entry in inp.manifest.items():
         error, pending = str(entry.get("error") or ""), bool(entry.get("pending"))
         at = parse_time(entry.get("synced_at"))
@@ -104,7 +134,11 @@ def sources(inp: WeekInputs) -> list[dict]:
                 "old",
                 f"{at.astimezone():%b} {at.astimezone().day}",
             )  # a weekday would read as this week
-        out.append({"name": name, "state": state, "at": when, "error": error})
+        if error:  # what is on the page is from its last good read, not from the try that failed
+            good = odds.snapshots(inp.data_dir, name)
+            in_use = bool(good) and (inp.data_dir / "current" / f"{name}.csv").exists()
+            when = _read_at(good[-1][0], inp.now) if in_use else ""
+        out.append({"name": name, "state": state, "at": when, "error": plain_error(name, error)})
     order = {"failed": 0, "pending": 1, "old": 2, "ok": 3}
     return sorted(out, key=lambda s: (order[s["state"]], s["name"]))
 
@@ -176,7 +210,7 @@ def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any
     for p in players:
         p["missed"] = p["id"] in sat
     players.sort(key=lambda p: (-(p["points"] or 0), p["name"]))
-    first, synced = week_playbook.first_kickoff(inp), week_playbook.last_sync(inp)
+    first, synced = week_playbook.first_kickoff(inp), lineups.last_read(inp) or week_playbook.last_sync(inp)
     shown = {p["team"] for p in players}
     return {
         "season": inp.season,

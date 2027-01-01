@@ -108,6 +108,7 @@ def _contests(entries: pd.DataFrame, at_lock: list[dict]) -> list[dict]:
         place = _whole(r["Place"])
         out.append(
             {
+                "key": str(r["Contest_Key"]),
                 "n": contest_name(str(r["Series"])),
                 "k": CONTEST_WORD.get(str(r["Format"]), "GPP"),
                 "f": str(r["Format"]),
@@ -152,6 +153,21 @@ def _swings(rows: list[dict], at_lock: list[dict], contests: set[str]) -> list[d
     return sorted(out, key=lambda z: (z["s"] or 0) * z["n"])[:4]
 
 
+def _in_the_end(d: dict, at_lock: list[dict]) -> str:
+    """A cash decision he went back on: who he entered instead. "" when he kept it, or nothing says."""
+    nines = [
+        set(str(r.get("nine") or "").split("|"))
+        for r in at_lock
+        if r.get("format") in DOUBLES and (num(r.get("fee")) or 0) > FUN_FEE and r.get("nine")
+    ]
+    had = (d.get("chosen") or {}).get("name") or ""
+    other = (d.get("default_at_time") or {}).get("name") or ""
+    if not str(d.get("lineup") or "").startswith("Cash") or not nines or not had or not other:
+        return ""
+    went = all(normalize_name(had) not in n and normalize_name(other) in n for n in nines)
+    return other if went else ""
+
+
 def _won(review: dict, contests: list[dict]) -> list[dict]:
     out = []
     for f in review.get("formats") or []:
@@ -159,14 +175,19 @@ def _won(review: dict, contests: list[dict]) -> list[dict]:
         if top.get("points") is None or line.get("points") is None:
             continue
         # the review is the main slate's; with only $1 contests of his in it, there is no result to compare
-        mine = [c["p"] for c in contests if c["f"] == f["format"] and not c["sl"] and c["p"] is not None]
+        these = [c for c in contests if c["f"] == f["format"] and not c["sl"]]
+        mine = [c["p"] for c in these if c["p"] is not None]
         if not mine:
             continue
+        # the review read every contest of the kind, his $1 ones too: take the line from the others, and say
+        # so of a winner that may have been in a $1 one (the review keeps one winner for the kind)
+        lines = [c["line"] for c in these if c["line"] is not None]
         out.append(
             {
                 "f": WON_WORD.get(f["format"], f["format"]),
                 "w": _n(top["points"]),
-                "l": _n(line["points"]),
+                "l": min(lines) if lines else _n(line["points"]),
+                "mix": (f.get("contests") or 0) > len({c["key"] for c in these}),
                 "me": max(mine),
                 "names": top.get("names") or [],
                 "sh": top.get("shape") or "",
@@ -281,6 +302,7 @@ def one_week(f: Files, week: int, decisions: list[dict]) -> dict[str, Any] | Non
                 "o": (d.get("default_at_time") or {}).get("name") or "",
                 "a": d.get("answer") or "",
                 "r": d.get("reason") or "",
+                "in": _in_the_end(d, at_lock),
             }
             for d in decisions
             if d.get("week") == week

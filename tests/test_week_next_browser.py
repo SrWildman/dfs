@@ -9,7 +9,7 @@ import time
 
 import pytest
 from test_week_plays import write_csv
-from test_week_ui_browser import EDGE, Served, until
+from test_week_ui_browser import EDGE, Served, before_kickoff, until
 
 from dfs import week_page
 
@@ -200,6 +200,13 @@ def test_the_open_panel_never_covers_the_header(next_page):
 # -- the Build views
 
 
+def still(pg):
+    """Wait for the dots to land, however slow the machine is."""
+    pg.wait_for_timeout(300)
+    moving = "(a) => a.playState === 'running' && a.effect.getTiming().iterations < 99"
+    until(pg, f"!document.getAnimations().some({moving})")
+
+
 def _valued(rows):
     for i, r in enumerate(rows):
         r.update({"vs Price": str(6 - i % 9), "CashOwn": "0.2", "GppOwn": "0.1"})
@@ -384,9 +391,17 @@ def _stacked(served):
     served.pair = (qb["Name"], mate["Name"])
 
 
+def _not_started(pg):
+    """The same week a year before its games: a started player cannot be added to anything."""
+    pg.route("**/api/week*", before_kickoff)
+    pg.reload()
+    until(pg, "!!(window.dfsNext && window.dfsNext.week) && !!document.querySelector('.rw[id^=r-]')")
+
+
 @pytest.mark.parametrize("next_page", [_stacked], indirect=True)
 def test_a_stack_goes_to_the_gpp_pool_and_its_button_says_what_a_press_does(next_page):
     pg, served = next_page
+    _not_started(pg)
     pg.click('#sub button:text-is("Stacks")')
     pg.locator('#build button:text-is("Add to GPP")').first.click()
     until(pg, "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').length === 2")
@@ -410,6 +425,7 @@ def _two_stacks_each(served):
 @pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
 def test_taking_out_a_stack_keeps_who_was_there_and_the_arrows_pass_a_repeated_quarterback(next_page):
     pg, served = next_page
+    _not_started(pg)
     qb, mate = served.pair
     in_gpp = "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').map((p) => p.name).sort().join()"
     pg.click('#sub button:text-is("Stacks")')
@@ -432,6 +448,7 @@ def test_taking_out_a_stack_keeps_who_was_there_and_the_arrows_pass_a_repeated_q
 @pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
 def test_a_refused_take_out_still_knows_who_was_there_before(next_page):
     pg, served = next_page
+    _not_started(pg)
     qb, mate = served.pair
     in_gpp = "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').map((p) => p.name).sort().join()"
     pg.keyboard.press("/")
@@ -456,6 +473,7 @@ def test_a_refused_take_out_still_knows_who_was_there_before(next_page):
 @pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
 def test_a_stack_taken_out_after_a_reload_leaves_what_another_one_needs(next_page):
     pg, served = next_page
+    _not_started(pg)
     qb, mate = served.pair
     third = next(r["Name"] for r in served.rows if r["Position"] == "QB" and r["Name"] != qb)
     in_gpp = "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').map((p) => p.name).sort().join()"
@@ -499,7 +517,7 @@ def test_on_the_map_a_crowd_of_unowned_players_never_reads_as_a_few_percent(next
     pg.reload()
     until(pg, "!!document.querySelector('.rw[id^=r-]')")
     pg.click('#sub button:text-is("Map")')
-    pg.wait_for_timeout(900)
+    still(pg)
     zero, one = pg.evaluate("""() => { const at = [[], []];
       for (const d of document.querySelectorAll('.rw.dot[id^=r-]')) {
         const p = window.dfsNext.week.players.find((z) => 'r-p' + z.id === d.id);
@@ -526,7 +544,7 @@ def test_before_ownership_is_out_the_map_goes_by_salary_and_says_so(next_page):
     pg.reload()
     until(pg, "!!document.querySelector('.rw[id^=r-]')")
     pg.click('#sub button:text-is("Map")')
-    pg.wait_for_timeout(900)
+    still(pg)
     near = pg.evaluate("""() => { const at = [...document.querySelectorAll('.rw.dot[id^=r-]')]
         .map((d) => d.getBoundingClientRect());
       const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -592,10 +610,10 @@ def test_a_read_that_raced_his_press_is_thrown_away(next_page):
 
 
 def _roofs(served):
-    """No sync log and no team news yet, a line that has moved since the first odds, and a roof that opens."""
+    """No sync log and no team news yet."""
     _valued(served.rows)
     for r in served.rows:
-        r["TotMove"] = "-2.5"
+        r["CashOwn"] = "0.02"
     write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
 
 
@@ -605,12 +623,12 @@ def test_before_the_first_log_a_game_still_says_how_its_line_moved_and_what_is_n
     pg.evaluate("window.dfsNext.week.out.known = false")
     pg.evaluate(
         "for (const g of Object.values(window.dfsNext.week.board.games)) "
-        "{ g.rf = 'retractable roof'; g.wx = null; }"
+        "{ g.rf = 'retractable roof'; g.wx = null; g.mv = [['Tue 9:00 am', 'total', 47.5, 45]]; }"
     )
     pg.click('#sub button:text-is("Games")')
     open_game(pg)
     said = pg.locator("#panel").inner_text()
-    assert "First odds" in said and "Total" in said
+    assert "Tue 9:00 am" in said and "Total 47.5 to 45" in said
     assert "The roof can open. No forecast here." in said
     pg.evaluate("for (const w of Object.values(window.dfsNext.week.board.why)) w.w = []")
     pg.fill("#q", served.rows[0]["Name"])
@@ -622,7 +640,7 @@ def test_before_the_first_log_a_game_still_says_how_its_line_moved_and_what_is_n
 def test_a_dot_on_the_map_opens_the_player_it_is(next_page):
     pg, _ = next_page
     pg.click('#sub button:text-is("Map")')
-    pg.wait_for_timeout(1000)
+    still(pg)
     wrong = pg.evaluate("""() => [...document.querySelectorAll('.rw.dot[id^=r-]')].filter((d) => {
       const r = d.getBoundingClientRect();
       return !d.contains(document.elementFromPoint(r.left + 6, r.top + 6)); }).map((d) => d.id)""")
@@ -797,3 +815,64 @@ def test_a_press_cut_off_by_a_leave_that_never_happened_is_sent_again(next_page)
     assert "Saving" in pg.locator("#sub").inner_text()
     pg.unroute("**/api/pool*")
     settled(pg, [who], "Cash")
+
+
+def _stacked_and_unowned(served):
+    _stacked(served)
+    for r in served.rows:
+        r["CashOwn"] = "0.02"
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+
+
+@pytest.mark.parametrize("next_page", [_stacked_and_unowned], indirect=True)
+def test_once_his_game_starts_a_stack_cannot_be_added_and_the_map_stops_suggesting_him(next_page):
+    pg, served = next_page
+    _not_started(pg)
+    pg.click('#sub button:text-is("Map")')
+    low = pg.locator('#build h2:has-text("Worth more")').locator("xpath=..").locator("button")
+    until(pg, "document.querySelector('#build').innerText.includes('Worth more')")
+    assert low.count() > 1
+    pg.evaluate("for (const g of Object.values(window.dfsNext.week.lock.games)) g.at = 1")
+    pg.click('#sub button:text-is("Stacks")')
+    assert pg.locator('#build button:text-is("Add to GPP")').count() == 0
+    pg.locator('#build button:text-is("Started")').first.click()
+    until(pg, "document.querySelector('#toast').innerText.includes('this stack is locked')")
+    assert served.pool(served.pair[0]) == ""
+    pg.click('#sub button:text-is("Map")')
+    until(pg, "document.querySelector('#build').innerText.includes('has started')")
+    assert low.count() == 0
+
+
+@valued
+def test_opening_who_is_out_never_says_ownership_is_missing_and_the_map_has_a_true_scale(next_page):
+    pg, _ = next_page
+    pg.click('button:text-is("Who is out")')
+    until(pg, "window.dfsNext.panel && window.dfsNext.panel.kind === 'out'")
+    pg.keyboard.press("Escape")
+    until(pg, "!window.dfsNext.panel")
+    assert "Ownership not out yet" not in pg.locator("#build").inner_text()
+    pg.click('#sub button:text-is("Map")')
+    still(pg)
+    for pos in ("All", "QB", "WR"):
+        pg.click(f'#sub button:text-is("{pos}")')
+        still(pg)
+        marks = pg.evaluate("""() => [...document.querySelectorAll('#build span')]
+          .filter((e) => !e.children.length && /^[+\\u2212]\\d+$/.test(e.textContent) && e.offsetParent)
+          .map((e) => [Number(e.textContent.replace('\\u2212', '-')), e.getBoundingClientRect().top])
+          .sort((a, b) => a[0] - b[0])""")
+        assert len(marks) > 1, pos
+        each = [(a[1] - b[1]) / (b[0] - a[0]) for a, b in zip(marks, marks[1:], strict=False)]
+        assert max(each) - min(each) < 1, (pos, marks)  # every point of value is the same height
+
+
+@valued
+def test_a_filter_nobody_fits_takes_the_map_away_and_leaves_a_way_back(next_page):
+    pg, _ = next_page
+    pg.click('#sub button:text-is("Map")')
+    still(pg)
+    pg.click('#build button:text-is("everyone")')
+    pg.click('#build button:text-is("who moved in the last sync")')
+    until(pg, "document.querySelector('#build').innerText.includes('Nobody fits those filters')")
+    assert "has started" not in pg.locator("#build").inner_text()
+    pg.locator('#build button:text-is("Show everyone")').click(timeout=4000)  # nothing is lying over it
+    until(pg, "document.querySelectorAll('.rw.dot[id^=r-]').length > 10")

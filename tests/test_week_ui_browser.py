@@ -80,6 +80,15 @@ class SlowSheet(FakeSheet):
         return super().update_ranges(tab, updates)
 
 
+def before_kickoff(route):
+    """The week's games were played long ago by the test machine's clock: put them a year ahead of it."""
+    got = route.fetch()
+    week = got.json()
+    for game in ((week.get("lock") or {}).get("games") or {}).values():
+        game["at"] = week["lock"]["now"] + 365 * 864e5
+    route.fulfill(response=got, json=week)
+
+
 class Served:
     def __init__(
         self,

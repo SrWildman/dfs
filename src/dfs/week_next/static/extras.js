@@ -51,8 +51,10 @@ PANELS.team = ({ id }) => {
 
 // -- the suggested starting pool: the same list as the old page's. Nobody he has already picked is on it
 const inkOf = document.createElement('canvas').getContext('2d');
-const wide = (s) => { inkOf.font = '500 13px ' + getComputedStyle(document.body).fontFamily; return inkOf.measureText(s).width; };
-const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z)) : []);
+const wide = (s, font = '500 13px') => { inkOf.font = font + ' ' + getComputedStyle(document.body).fontFamily; return inkOf.measureText(s).width; };
+const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z) && !started(BY['p' + z.id])) : []);
+// his game is on, so he is locked wherever he is
+const started = (x) => !!shell.week.lock && begun(x);
 const FOR = { C: 'For cash', G: 'For GPPs', B: 'For both' };
 // who Add all put there and nothing has changed since
 function addedAll() {
@@ -63,7 +65,7 @@ function addedAll() {
 }
 // who the panel lists: the suggestions as they stand, and anyone he has pressed here, until he is ruled out
 function offered(at) {
-  const now = S.week.sheet.closed ? [] : D.start.filter((z) => BY['p' + z.id]), fresh = new Map(now.map((z) => [z.id, z])), mine = new Set(addedAll().map((x) => x.id));
+  const now = S.week.sheet.closed ? [] : D.start.filter((z) => BY['p' + z.id] && (markOf(z) || !started(BY['p' + z.id]))), fresh = new Map(now.map((z) => [z.id, z])), mine = new Set(addedAll().map((x) => x.id));
   const kept = (at.list || []).filter((z) => BY['p' + z.id] && !fresh.has(z.id) && (markOf(z) || ((at.pressed || {})[z.id] && !/D|OUT|IR/.test(BY['p' + z.id].q))));
   // no longer suggested since Add all put him there: he can still be taken back out
   const put = addedAll().filter((x) => !fresh.has(x.id) && !kept.some((z) => z.id === x.id)).map((x) => ({ id: x.id, m: markOf(x), r: [], y: '' }));
@@ -119,6 +121,7 @@ function usageTab() {
   };
   const at = WINS.findIndex((z) => z[0] === use.win);
   return { uY: ts.length > 0, uN: !ts.length, sync: runIt('dfs sync'), ui: 3 + at * 108, uw: WINS.map(([k, t]) => ({ t, on: k === use.win, fg: k === use.win ? 'var(--ink)' : 'var(--dim)', go: setUse({ win: k }) })),
+    ft: slim ? 'Plays and Pass are the average of these games.' : 'Plays, Pass, Secs a play and Red zone are the average of these games. Secs a play: lower is faster. Red zone is trips inside the 20.',
     ug: slim ? '46px 44px 44px 58px' : '52px 52px 52px 90px 74px 58px', uh: (slim ? UCOLS.slice(0, 3) : UCOLS).map(([k, t]) => ({ t: t + (k === use.by ? (use.desc ? ' \u2193' : ' \u2191') : ''), al: k === 'team' ? 'left' : 'right', c: k === use.by ? 'var(--ink)' : 'var(--dim)',
       go: setUse({ by: k, desc: k === use.by ? !use.desc : !['team', 'pace'].includes(k) }) })),
     ur: ts.map((t) => { const w = D.usage[t].w[use.win]; return { t, v: [one(w.plays), pct0(w.pass), one(w.pace), one(w.rz)].slice(0, slim ? 2 : 4).map((z) => ({ t: z })), a: bar(t, w, 't', 'targets'), b: bar(t, w, 'c', 'carries'), tw: S.panel && S.panel.kind === 'team' && S.panel.id === t ? tint(t, 0.4) : 'transparent', al: `${t}, who gets the ball`, go: toTeam(t) }; }) };

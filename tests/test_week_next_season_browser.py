@@ -192,6 +192,18 @@ def test_with_nothing_saved_every_page_says_what_to_do(season_page):
     assert pg.locator('#season button:text-is("Sync my leagues")').count() == 1
 
 
+def test_a_trade_says_who_is_out_and_who_else_it_needs(season_page):
+    pg, _ = season_page
+    pg.evaluate(
+        "window.dfsNext.week.players[0].name = 'Five Man'; window.dfsNext.week.players[0].status = 'OUT'"
+    )
+    pg.locator('#days button:text-is("More")').click()
+    tab(pg, "Leagues")
+    said = pg.locator("#season").inner_text()
+    assert "get Five Man, with Fool Proof, and you add Six Man." in said
+    assert "Five Man is out this week." in said
+
+
 def test_a_reload_keeps_the_week_and_back_undoes_a_move(season_page):
     pg, _ = season_page
     pg.locator('#season button[aria-label^="Week 7,"]').click()

@@ -328,6 +328,8 @@ def test_his_plan_is_only_settled_by_a_tab_read_now(tmp_path, read, live):
         player_id="7",
         key="k",
         name="A",
+        kind="projection",
+        seen=None,
         what="A: 10.0 to 8.5",
         d_points=-1.5,
         touches=("Entered lineup 1",),
