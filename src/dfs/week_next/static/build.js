@@ -425,7 +425,7 @@ class Board {
       const c = typeof u === 'string' ? u.localeCompare(v) : u - v;
       return S.desc ? -c : c;
     });
-    this.order = isT ? tl.slice(0, S.rows).map(key) : isS ? D.stacks.slice().sort((u, v) => v.lift - u.lift).map((z) => named(z.qb)).filter(Boolean).map(key) : Object.keys(PL).sort((u, v) => PL[u].o - PL[v].o);
+    this.order = isT ? tl.slice(0, S.rows).map(key) : isS ? [...new Set(D.stacks.slice().sort((u, v) => v.lift - u.lift).map((z) => named(z.qb)).filter(Boolean).map(key))] : Object.keys(PL).sort((u, v) => PL[u].o - PL[v].o);
     const grid = 'minmax(310px, 2.4fr) repeat(' + (COLS.length - 1) + ', minmax(0, 1fr))';
     const numbers = (x) => D.columns.map(([g, l]) => ({ g, l: l.map((c) => {
       const z = detail(x).v[FI[c[0]]];
@@ -468,12 +468,12 @@ class Board {
           const o = ALL.filter((x) => x.t === q.o && FX.includes(x.p) && !x.q && x.c >= 8).sort((u, v) => v.c - u.c)[0];
           return o ? 'Bring back ' + sn(o) + ', ' + money(o.s) + ', ' + (has(o.g) ? o.g + '%' : o.c.toFixed(1) + ' points') : '';
         })(), g: q.t + ' v ' + q.o, s: money(z.s), v: has(z.top) ? z.top.toFixed(2) + '%' : '\u2013', e: sg(z.lev), z: X(1).toFixed(1), l: Math.min(X(z.lift), X(1)).toFixed(1), w: Math.max(0.6, Math.abs(X(z.lift) - X(1))).toFixed(1), tw: tint(q.t, 0.3), c: hue(q), al: 'Open ' + z.qb, go: openAt('', q), big: z.lift >= 1.2 ? 21 : 16.5, ...(() => {
-          const P = [z.qb, ...z.m].map(named).filter(Boolean), on = P.every((x) => inP(x, 'G')), before = (this.stacked || {})[z.qb];
+          const P = [z.qb, ...z.m].map(named).filter(Boolean), on = P.every((x) => inP(x, 'G')), before = (this.stacked || {})[z.qb + z.m];
           return { ab: on ? 'Take out of GPP' : 'Add to GPP', ag: () => {
-            if (!on) this.stacked = { ...this.stacked, [z.qb]: Object.fromEntries(P.map((x) => [key(x), inP(x, 'G')])) };
+            if (!on) this.stacked = { ...this.stacked, [z.qb + z.m]: Object.fromEntries(P.map((x) => [key(x), inP(x, 'G')])) };
             // taking out what he just added leaves whoever was in his pool before it
             setPool(P.map((x) => [x, on && !(before && before[key(x)]) ? (inP(x, 'C') ? 'C' : '') : inP(x, 'C') ? 'B' : 'G']));
-            if (on) this.stacked = { ...this.stacked, [z.qb]: null };
+            if (on) this.stacked = { ...this.stacked, [z.qb + z.m]: null };
           }, af: on ? 'var(--ink)' : 'var(--dim)', abg: on ? 'var(--chip)' : 'transparent', abs: on ? 'none' : 'inset 0 0 0 1px rgba(255,255,255,.14)' };
         })() };
       });
@@ -698,21 +698,26 @@ function whoIsOut(openG) {
 }
 
 // -- his pool. A press shows at once, then goes to the sheet; the sheet's answer always wins
-const pool = { want: {}, sending: null, no: 0 };
+const pool = { want: {}, way: {}, sending: null, no: 0 };
 const markOf = (x) => { const k = 'p' + x.id; return k in pool.want ? pool.want[k] : ((BY[k] || {}).m || ''); };
 
-// presses the sheet has not answered yet, kept in this browser too: a reload in those seconds sends them again
+// presses the sheet has not answered yet, kept in this tab for half a minute so a reload in those seconds loses none:
+// [who, what he wants, what the page had, what was on its way to the sheet]
 const pressKey = () => `dfs-pool-${shell.week.season}-${shell.week.week}-${shell.week.slate}`;
 function savePresses() {
-  const left = Object.entries(pool.want).filter(([k, m]) => BY[k] && m !== BY[k].m).map(([k, m]) => [k, m, BY[k].m]);
-  try { if (left.length) localStorage.setItem(pressKey(), JSON.stringify({ at: Date.now(), left })); else localStorage.removeItem(pressKey()); } catch (e) { /* private window: they live as long as the page */ }
+  const way = new Map(pool.sending || []), left = Object.entries(pool.want).filter(([k, m]) => BY[k] && (way.has(k) || m !== BY[k].m)).map(([k, m]) => [k, m, BY[k].m, way.has(k) ? way.get(k) : null]);
+  try { if (left.length) sessionStorage.setItem(pressKey(), JSON.stringify({ at: Date.now(), left })); else sessionStorage.removeItem(pressKey()); } catch (e) { /* private window: they live as long as the page */ }
 }
 function resumePresses() {
   let kept = null;
-  try { kept = JSON.parse(localStorage.getItem(pressKey())); } catch (e) { /* unreadable: nothing to send */ }
-  if (!kept || Date.now() - kept.at > 6e5) return;
-  // only over what the page showed him then, or what the press on its way has since written
-  for (const [k, m, was] of kept.left) if (BY[k] && BY[k].m !== m && BY[k].m === was) pool.want[k] = m;
+  try { kept = JSON.parse(sessionStorage.getItem(pressKey())); sessionStorage.removeItem(pressKey()); } catch (e) { /* unreadable: nothing to send */ }
+  if (!kept || Date.now() - kept.at > 3e4) return;
+  for (const [k, m, had, way] of kept.left) {
+    if (!BY[k] || (BY[k].m !== had && BY[k].m !== way)) continue; // the sheet holds something else: he changed it there
+    pool.want[k] = m;
+    // the one on its way lands before this one is read, whatever the page reads now; if it never did, the cell still holds `had`
+    if (way !== null) pool.way[k] = { first: way, had };
+  }
   sendPool();
 }
 // the browser drops the press on its way as the page goes, which is not the sheet refusing it
@@ -728,16 +733,20 @@ function setPool(pairs) {
 
 async function sendPool() {
   if (pool.sending) return;
-  const sent = Object.entries(pool.want).filter(([k, m]) => BY[k] && m !== BY[k].m);
+  const sent = Object.entries(pool.want).filter(([k, m]) => BY[k] && (k in pool.way || m !== BY[k].m));
   for (const k of Object.keys(pool.want)) if (!sent.some(([s]) => s === k)) delete pool.want[k];
   if (!sent.length) { board.setState({}); return; }
   pool.sending = sent;
+  savePresses();
   try {
-    const r = await post('/api/pool', { each: true, changes: sent.map(([k, m]) => ({ id: BY[k].id, value: TILE[m], was: TILE[BY[k].m] })) });
+    const r = await post('/api/pool', { each: true, changes: sent.map(([k, m]) => ({ id: BY[k].id, value: TILE[m], was: TILE[k in pool.way ? pool.way[k].first : BY[k].m] })) });
     const other = [];
     for (const [k, m] of sent) {
       const x = BY[k], said = (r.results || {})[x.id] || { status: 'missing', value: '' };
+      const way = pool.way[k];
+      delete pool.way[k];
       keepPool(x, MARK[said.value] || '');
+      if (way && said.status === 'conflict' && x.m === way.had) continue; // the earlier press never reached the sheet: once more, over what it holds
       if (pool.want[k] === m || said.status !== 'ok') delete pool.want[k];
       if (said.status === 'conflict' && MARK[said.value] !== m) other.push(`${x.n} is ${said.value ? POOLED[MARK[said.value]] : 'out of your pool'} on your sheet, changed there since this page read it. Press again to change it`);
       if (said.status === 'missing') other.push(`${x.n} is not on your sheet. Sync, then try again`);
@@ -745,6 +754,7 @@ async function sendPool() {
     if (other.length) toast(other.join('. ') + '.');
   } catch (e) {
     if (leaving) { pool.cut = true; return; }
+    for (const [k] of sent) delete pool.way[k];
     for (const [k, m] of sent) if (pool.want[k] === m) delete pool.want[k];
     toast(e.lost ? 'Not saved: the page lost its server. Run dfs week serve again.' : 'Not saved. ' + e.message.replace(/\.?$/, '.'));
   }

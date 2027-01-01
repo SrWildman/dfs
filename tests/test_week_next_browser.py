@@ -393,6 +393,40 @@ def test_a_stack_goes_to_the_gpp_pool_and_its_button_says_what_a_press_does(next
     until(pg, "window.dfsNext.week.players.filter((p) => p.pool).length === 0")
 
 
+def _two_stacks_each(served):
+    _stacked(served)
+    qb, mate = served.pair
+    other = next(r["Name"] for r in served.rows if r["Position"] == "QB" and r["Name"] != qb)
+    rows = [
+        {"qb": q, "mates": m, "salary": 12000, "top1": 0.01, "lift": lift, "lev": 0.002}
+        for q, m, lift in ((qb, mate, 1.5), (qb, f"{mate}, {other}", 1.4), (other, mate, 1.3))
+    ]
+    path = served.tmp_path / "data" / "week" / "inputs" / "2026-wk09-stacks.json"
+    path.write_text(json.dumps({"rows": rows, "stacks": rows}))
+
+
+@pytest.mark.parametrize("next_page", [_two_stacks_each], indirect=True)
+def test_taking_out_a_stack_keeps_who_was_there_and_the_arrows_pass_a_repeated_quarterback(next_page):
+    pg, served = next_page
+    qb, mate = served.pair
+    in_gpp = "window.dfsNext.week.players.filter((p) => p.pool === 'GPP').map((p) => p.name).sort().join()"
+    pg.click('#sub button:text-is("Stacks")')
+    adds = pg.locator('#build button:text-is("Add to GPP")')
+    assert adds.count() == 3
+    adds.first.click()
+    until(pg, in_gpp + " === " + json.dumps(",".join(sorted((qb, mate)))))
+    pg.locator('#build button:text-is("Add to GPP")').first.click()  # the longer stack
+    until(pg, in_gpp + ".split(',').length === 3")
+    pg.locator('#build button:text-is("Take out of GPP")').nth(1).click()
+    until(pg, in_gpp + " === " + json.dumps(",".join(sorted((qb, mate)))))
+    pg.locator(f'#build button[aria-label="Open {qb}"]').first.click()
+    first = pg.evaluate("window.dfsNext.panel.id")
+    pg.keyboard.press("ArrowDown")
+    assert pg.evaluate("window.dfsNext.panel.id") != first
+    pg.keyboard.press("ArrowUp")
+    assert pg.evaluate("window.dfsNext.panel.id") == first
+
+
 def read_again(pg):
     pg.evaluate(
         "const now = Date.now; Date.now = () => now() + 60000; window.dispatchEvent(new Event('focus'))"
@@ -521,20 +555,96 @@ def test_a_table_nobody_fits_offers_everyone_back(next_page):
     assert pg.locator("#build [role=row][id]").count() > 5
 
 
+def slow_writes(served, seconds=0.8):
+    """Writes as slow as Google's. Returns how many the sheet has had."""
+    write, had = served.sheet.update_ranges, []
+
+    def later(*a):
+        time.sleep(seconds)
+        had.append(a)
+        return write(*a)
+
+    served.sheet.update_ranges = later
+    return had
+
+
+def settled(pg, ids, value):
+    """The page is done saving and shows every one of them in this pool, and still does after a reload."""
+    for _ in range(2):
+        until(pg, "!!(window.dfsNext && window.dfsNext.week)")
+        until(
+            pg,
+            json.dumps(ids)
+            + f".every((id) => window.dfsNext.week.players.find((p) => p.id === id).pool === '{value}')",
+        )
+        until(pg, "!document.getElementById('sub').innerText.includes('Saving')")
+        pg.reload()
+
+
 @valued
 def test_presses_still_on_their_way_survive_a_reload(next_page):
     pg, served = next_page
-    write = served.sheet.update_ranges
-    served.sheet.update_ranges = lambda *a: (time.sleep(0.8), write(*a))[1]  # as slow as Google
+    slow_writes(served)
     buttons = [c_button(pg, i) for i in range(4)]
     ids = [his_id(b) for b in buttons]
     for b in buttons:
         b.click()
     assert "Saving" in pg.locator("#sub").inner_text()
     pg.reload()
-    want = "window.dfsNext && window.dfsNext.week && " + json.dumps(ids)
-    until(pg, want + ".every((id) => window.dfsNext.week.players.find((p) => p.id === id).pool === 'Cash')")
-    until(pg, "!document.getElementById('sub').innerText.includes('Saving')")
-    pg.reload()
-    until(pg, want + ".every((id) => window.dfsNext.week.players.find((p) => p.id === id).pool === 'Cash')")
-    assert pg.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('dfs-pool-')).length") == 0
+    settled(pg, ids, "Cash")
+    assert pg.evaluate("Object.keys(sessionStorage).filter((k) => k.startsWith('dfs-pool-')).length") == 0
+
+
+@valued
+@pytest.mark.parametrize("wait", [0, 1000], ids=["before it lands", "after it lands"])
+@pytest.mark.parametrize("then, ends", [("cash", ""), ("GPP", "Both")])
+def test_a_second_press_on_one_player_survives_a_reload(next_page, then, ends, wait):
+    pg, served = next_page
+    slow_writes(served)
+    first = c_button(pg)
+    who = his_id(first)
+    first.click()
+    pg.wait_for_timeout(100)
+    pg.locator(f'[id="r-{"p" + who}"] button[aria-label$="{then} pool"]').click()
+    url = pg.url
+    pg.goto("about:blank")
+    pg.wait_for_timeout(wait)
+    pg.goto(url)
+    settled(pg, [who], ends)
+    assert pg.locator("#toast").inner_text() == ""
+
+
+@valued
+def test_a_kept_press_never_goes_over_a_change_he_made_on_the_sheet(next_page):
+    pg, served = next_page
+    had = slow_writes(served, 0)
+    who = his_id(c_button(pg))
+    name = pg.evaluate(f"window.dfsNext.week.players.find((p) => p.id === {json.dumps(who)}).name")
+    c_button(pg).click()
+    settled(pg, [who], "Cash")
+    writes = len(had)
+    key = "`dfs-pool-${dfsNext.week.season}-${dfsNext.week.week}-${dfsNext.week.slate}`"
+    for kept_at, value, on_page in (("Date.now()", "G", ""), ("Date.now() - 60000", "G", "C")):
+        until(pg, "!!(window.dfsNext && window.dfsNext.week)")
+        row = json.dumps(["p" + who, value, on_page, None])
+        pg.evaluate(f"sessionStorage.setItem({key}, JSON.stringify({{ at: {kept_at}, left: [{row}] }}))")
+        # leaving rewrites what is kept, so this copy has to be the last word
+        pg.evaluate("sessionStorage.setItem = () => {}; Storage.prototype.setItem = () => {}")
+        pg.evaluate("Storage.prototype.removeItem = () => {}")
+        pg.reload()
+        until(pg, "!!document.querySelector('.rw[id^=r-]')")
+        pg.wait_for_timeout(400)
+        assert served.pool(name) == "Cash" and len(had) == writes
+
+
+@valued
+def test_a_press_cut_off_by_a_leave_that_never_happened_is_sent_again(next_page):
+    pg, served = next_page
+    who = his_id(c_button(pg))
+    pg.route("**/api/pool*", lambda r: r.abort())
+    pg.evaluate("window.dispatchEvent(new Event('beforeunload'))")
+    c_button(pg).click()
+    pg.wait_for_timeout(300)
+    assert "Saving" in pg.locator("#sub").inner_text()
+    pg.unroute("**/api/pool*")
+    settled(pg, [who], "Cash")
