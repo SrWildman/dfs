@@ -105,8 +105,8 @@ def sources(inp: WeekInputs) -> list[dict]:
 
 
 def sheet_state(inp: WeekInputs, sheet) -> dict[str, Any]:  # noqa: ANN001 - LiveSheet | None
-    """Which sheet the page is on, whether it was read and when, and the one sentence that says what to do when
-    nothing may be written to it (`week_shell.sheet_week_html` says the same on the current page)."""
+    """Which sheet the page is on, whether it was read and when, and the one sentence that says what to do
+    when nothing may be written to it (`week_shell.sheet_week_html` says the same on the current page)."""
     live = sheet is not None and sheet.ok
     title = ((sheet.title if sheet is not None else "") or inp.sheet_title).strip()
     closed = closed_week.sheet_week(title) in inp.closed_weeks

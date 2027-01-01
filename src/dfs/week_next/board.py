@@ -1,8 +1,8 @@
 """The Build views' data: every player, game and stack on the slate, and the week sync by sync.
 
 Pure over what `read` loads from `data/current/` and the week's change log. Nothing is estimated here: a
-number that is not in a synced file is None and the page says so. The one fitted number is `flex_line`, the single
-salary line for RB, WR and TE together (docs/CALCULATIONS.md, "Flex value")."""
+number that is not in a synced file is None and the page says so. The one fitted number is `flex_line`, the
+single salary line for RB, WR and TE together (docs/CALCULATIONS.md, "Flex value")."""
 
 from __future__ import annotations
 

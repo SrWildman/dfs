@@ -594,7 +594,7 @@ class Board {
       Games: 'Away team left, home team right. Bars are projected points. Press a game for its details.', Stacks: '',
       Table: 'Press a heading to sort, a player to open him.'
     }[view] + (RWN ? ' The second chart is his points: thin line from a bad day to a good day, tick at his projection.' : ''),
-    isG: !!gb && !(open && view === 'Games'),
+    isG: !!gb && !tight && !(open && view === 'Games'),
     grad: 'linear-gradient(90deg,' + HOT.map((c, i) => c + ' ' + AT[i] * 100 + '%').join(',') + ')', g0: gb ? gb[1] : '', g1: gb ? gb[2] : '',
     stkG: open ? 'minmax(0, 1fr)' : 'minmax(0, 1.5fr) minmax(0, 1fr)',
     lowO: open ? 0 : 1, lowT: OWNIN ? 'Worth more, under 10% owned' : 'Worth more, before ownership is in', rOn: S.ro || !live, rOff: !S.ro && live,

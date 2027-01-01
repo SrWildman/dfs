@@ -102,6 +102,12 @@ vs Price      = CalPts - E[CalPts | Salary, Position],
 says he scores 3.1 more than what his salary buys at his position on
 this slate. It is the `EdgePct_pos` input before its percentile.
 
+**Flex value** (the redesigned page's FLEX view only; `week_next.board.flex_line`) compares RB, WR and TE with each
+other, which `vs Price` cannot: each position has its own line. It is one straight line of CalPts on salary through the
+three positions together, fitted on the same rosterable pool `vs Price` uses, and a player's flex value is his CalPts
+minus what that line says his salary buys. Sam approved comparing flex on one line (2026-12-31). It is not tested against
+results, it is not in the sheet, and nothing builds from it.
+
 **What V1 measured** (Weeks 2-13 except 10, which has no scored file;
 n = 2,409 rosterable players; CalPts walk-forward). Beat-price = DK points
 minus a pooled within-position line of points on salary. Mean

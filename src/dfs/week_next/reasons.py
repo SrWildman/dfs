@@ -69,7 +69,8 @@ def _plain_matchup(text: str) -> str:
         part = re.sub(
             r"(\w+) allow ([+-])([\d.]+) pts/g to (\w+) above average",
             lambda m: (
-                f"{m[1]} allows {m[3]} {'more' if m[2] == '+' else 'fewer'} points a game to {m[4]}s than most"
+                f"{m[1]} allows {m[3]} {'more' if m[2] == '+' else 'fewer'} points a game "
+                f"to {m[4]}s than most"
             ),
             part,
         )
@@ -180,8 +181,8 @@ def players(
     changes: list[dict],
     depth: Mapping[Key, int],
 ) -> dict[str, dict[str, Any]]:
-    """EdgeRaw Id -> `w` (his reasons, each `[tone, sentence, short label or ""]`, most telling first), `h` (his
-    projection sync by sync), `s` (the sources) and `k` (kickoff)."""
+    """EdgeRaw Id -> `w` (his reasons, each `[tone, sentence, short label or ""]`, most telling first), `h`
+    (his projection sync by sync), `s` (the sources) and `k` (kickoff)."""
     reports = {_key(r): r for r in report}
     gains: dict[Key, list[dict]] = defaultdict(list)
     for b in beneficiaries:

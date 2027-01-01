@@ -11,6 +11,8 @@ from test_week_ui_browser import Served, until
 
 from dfs import week_page
 
+pytestmark = [pytest.mark.browser, pytest.mark.slow]
+
 
 @pytest.fixture
 def next_page(browser, tmp_path, request):
