@@ -147,30 +147,36 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
     ),
     (
         "The Week page",
-        "Three day views (Build, Lock, Close), each with a status line on top, Best plays beside them, "
-        "and a More row with the Board, the Explorer, Games, Usage, Injuries, the builds, Game day, the "
-        "ledger and plan and last week. Build: Best plays, the top players at every price for each position, "
-        "with your pool beside it. Once you have built, the double-up chalk your cash lineup is not on and "
-        "its core and open spots come first. Lock: what changed since your build (Swap, Keep or Later), the "
-        "checks before lock and the late window. Close: what the week cost or made and what decided it. "
-        "Every player has a pool square (Cash, GPP, Both or none) and every name opens everything about "
-        "him. Labels (Proven, Not proven; none on a fact) say how far to lean on a number; each links to "
-        "its record. A source that has not published yet shows as pending, not failed. dfs week page writes"
-        " the same page as a file that changes nothing.",
+        "Four views. Build: the slate seven ways (Value, Map, Ownership, Workload, Games, Stacks, Table), "
+        "all sharing one pool and one set of filters. Every player has a C and a G button: C for your cash "
+        "pool, G for GPP, both for both. Press a name and everything about him opens on the right: why his "
+        "number is what it is, practice, his numbers, his weeks and the model. Press a game for both teams. "
+        "Lock: your lineups side by side, what needs you before kickoff and who fits a spot. A swap there is "
+        "a plan kept in your browser: make it here or on DraftKings and the page checks it off. Close: what "
+        "the week made or cost, why, and Color Wars. More: builds and your rules, contests, bankroll, "
+        "leagues, team usage, sources, the glossary and every command. A source that has not published yet "
+        "shows as not published, not failed.",
+    ),
+    (
+        "Smaller things on the page",
+        "Who is out, at the top, lists your hurt players, then every team. Find a player: press / and type. "
+        "The suggested link beside your pool counts opens a first batch to add or edit. Who gets the ball on "
+        "a team opens from a game, from a player's Weeks or from More, Usage. Old page, at the top right, "
+        "still has comparing players, prop lines by market, adding several at once, salary watch and the "
+        "entry plan. dfs week page writes the old page as a file that changes nothing.",
     ),
     (
         "The Week server",
-        "dfs week serve runs that page as an app on this computer only: the link it prints carries a "
-        "private token and nothing else can open it. Claude is docked on the right: every action that needs "
-        "approval shows what will run, with Approve and Deny, and nothing runs by itself. An Ask button sits "
-        "beside every phrase; every command has a run button with live output (one at a time, with Stop); "
-        "and the drop zone takes DraftKings' entries file at lock and the history export and standings at "
-        "close, then offers the matching command. The page itself writes three things to this sheet: a "
-        "player's Pool cell (Cash, GPP, Both or none: the same cell as the dropdown), a decision's line in "
-        "Suggested's rules box, and the suggested starting pool. Each checks the cell first and refuses if "
-        "it changed here, then shows what the sheet holds. A closed week writes nothing. In the player "
-        "drawer, Ask Claude fills the chat with a question about him. One server at a time: starting it "
-        "again opens the one already running, and dfs week serve --stop stops it. Ctrl-C stops it too.",
+        "dfs week serve runs the page as an app on this computer only: the link it prints carries a "
+        "private token and nothing else can open it. Ask Claude opens the chat on the right: every action "
+        "that needs approval shows what will run, with Approve and Deny, and nothing runs by itself. Run has "
+        "every command, with live output (one at a time, with Stop). Choose file, or dropping a file on the "
+        "page, takes DraftKings' entries file at lock and the history export and standings at close, then "
+        "offers the matching command. The page writes two things to this sheet: a player's Pool cell "
+        "(the same cell as the dropdown) and your lines in Suggested's rules box. Each checks the cell first "
+        "and refuses if it changed here, then shows what the sheet holds. A closed week writes nothing. One "
+        "server at a time: starting it again opens the one already running, and dfs week serve --stop stops "
+        "it. Ctrl-C stops it too.",
     ),
     (
         "One command at a time",
@@ -254,10 +260,11 @@ _WEEK_ROWS: list[tuple[str, str]] = [
         "Wed to Fri: fill the pool",
         "Run dfs sync once Wednesday or Thursday, and once Friday after the injury reports (or press Sync on "
         "the page). On the Week page (dfs week serve): add the players you liked in the articles, then look "
-        "at who else the numbers like, with the pool square (Cash, GPP or Both); the starting-pool button "
-        "adds a first batch to edit. It writes the same Pool cell the sheet's dropdowns do, so Player Pool "
+        "at who else the numbers like and press C or G (cash, GPP); the suggested link beside your pool "
+        "counts adds a first batch to edit. It writes the same Pool cell the sheet's dropdowns do, "
+        "so Player Pool "
         "follows. Ownership shows as pending until TFFB publishes it, usually Thursday or Friday, and "
-        "midweek chalk is a rough guess. Movement shows how each team's line has moved; the sheet's Board "
+        "midweek chalk is a rough guess. A game on the page shows how its line has moved; the sheet's Board "
         "keeps the same checks (Queue, Pool check, Pool summary). Done when today's sync ran and nobody in "
         "your pool is out.",
     ),
@@ -285,17 +292,17 @@ _WEEK_ROWS: list[tuple[str, str]] = [
     (
         "Sunday: news, enter, record",
         "About 90 minutes before the first kickoff, once inactives are out (11:30 am ET), run: dfs sync "
-        "--live. On the page's Lock view: is one of yours out, did a cheap starter open up, is "
-        "there big chalk "
-        "you lack? Often nothing changes. Before entering, check the contest plan (Saturday, "
+        "--live. Work down the list on the page's Lock view: is one of yours out, did a cheap starter open "
+        "up, is there big chalk you lack? Often nothing changes. Before entering, check the contest "
+        "plan (Saturday, "
         "above). When the "
         "lineups are final, download DraftKings' entries file (Edit entries), run: dfs entries fill, pick "
         "each entry's Lineup in DK Upload (you choose; the grey Suggested column is only a hint), run it "
         "again, then run: dfs export (or add --write to the fill) and upload the file to DraftKings. "
         "dfs entries print lists every lineup as Name (ID) if you would rather pair them yourself. "
         "At lock, once you have entered, download the entries file again and run: dfs entries record (what "
-        "went in which contest, and which Suggested build each lineup came from), or drop the file on the "
-        "Week page and press Record these entries. Say record my entries and Claude does the same. "
+        "went in which contest, and which Suggested build each lineup came from), or choose the file on "
+        "the page's Lock view and run what it offers. Say record my entries and Claude does the same. "
         "Without it the close warns that it has no record of what you entered. Done when your entries are "
         "on file.",
     ),

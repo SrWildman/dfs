@@ -162,7 +162,7 @@ class Board {
         h0 = Math.max(...hh, 1), smx = Math.max(...W.s.map((z) => z[1]), x.c, 1);
       const his = x.p === 'DST' ? 'their' : 'his', him = x.p === 'DST' ? 'them' : 'him', theirs = W.w.length ? [] : D.news[x.t] || [];
       const wz = S.wkc ? detail(x).wk.find((z) => z[0] === S.wkc) : null;
-      return { n: x.n, past: !!S.wkc, cur: !S.wkc, pgo: () => set({ wkc: 0, tab: 'Why' }), sub: S.wkc ? x.p + ' ' + x.t + (wz ? ' v ' + wz[1] : '') + ', Week ' + S.wkc : [x.p + ' ' + x.t + ' v ' + x.o, W.k, money(x.s)].filter(Boolean).join(', '), v: S.wkc ? one(wz && wz[8]) : V(x) < 0 ? Math.abs(V(x)).toFixed(1) : sg(V(x)), vl: S.wkc ? 'points in Week ' + S.wkc : !has(V(x)) ? (x.c ? 'This sync has no value for ' + him : 'No projection, so no value yet') : flex && FX.includes(x.p) ? 'points ' + (V(x) < 0 ? 'below' : 'above') + ' what the salary buys at flex' : V(x) < 0 ? 'points below ' + his + ' price' : Number(Math.abs(V(x)).toFixed(1)) ? 'points above ' + his + ' price' : 'right at ' + his + ' price', c: hue(x),
+      return { n: x.n, hasU: !!teamUse(x.t), use: toTeam(x.t), useT: 'See who gets the ball for ' + x.t, past: !!S.wkc, cur: !S.wkc, pgo: () => set({ wkc: 0, tab: 'Why' }), sub: S.wkc ? x.p + ' ' + x.t + (wz ? ' v ' + wz[1] : '') + ', Week ' + S.wkc : [x.p + ' ' + x.t + ' v ' + x.o, W.k, money(x.s)].filter(Boolean).join(', '), v: S.wkc ? one(wz && wz[8]) : V(x) < 0 ? Math.abs(V(x)).toFixed(1) : sg(V(x)), vl: S.wkc ? 'points in Week ' + S.wkc : !has(V(x)) ? (x.c ? 'This sync has no value for ' + him : 'No projection, so no value yet') : flex && FX.includes(x.p) ? 'points ' + (V(x) < 0 ? 'below' : 'above') + ' what the salary buys at flex' : V(x) < 0 ? 'points below ' + his + ' price' : Number(Math.abs(V(x)).toFixed(1)) ? 'points above ' + his + ' price' : 'right at ' + his + ' price', c: hue(x),
       marks: [['Cash', 'C'], ['GPP', 'G']].map(([t, k]) => {
         const on = inP(x, k);
         return {
@@ -568,6 +568,7 @@ class Board {
       st: D.stacks.filter((s) => named(s.qb) && [g.a, g.h].includes(named(s.qb).t)).map(
         (s) => ({ t: s.qb + ' with ' + s.m.join(' and '), v: has(s.top) ? s.top.toFixed(2) + '%' : '\u2013' })
       ),
+      us: [g.a, g.h].map((t) => ({ t: t + ' usage', go: toTeam(t) })),
       hasS: D.stacks.some((s) => named(s.qb) && [g.a, g.h].includes(named(s.qb).t)), go: goG(z) };
     };
     const OWNIN = live ? !NO : ALL.some((x) => has(x.own)),
@@ -624,6 +625,7 @@ class Board {
       pick('c', 'colored by', S.by, ['ownership', 'boom', 'bust', 'matchup', 'team'], (t) => set({ by: t }))
     ],
     saving: !!pool.sending, avgs: !NO && !tight,
+    sug: (() => { const n = tight && LW < 820 ? 0 : suggested().length; return { has: n > 0, t: tight ? `${n} suggested` : `${n} suggested for your pool`, go: () => showPanel({ kind: 'start' }) }; })(),
     pools: [['Cash pool', 'C', 'my cash pool', 'own'], ['GPP pool', 'G', 'my GPP pool', 'g']].map(([t, k, f, o]) => {
       const l = ALL.filter((x) => inP(x, k));
       return {

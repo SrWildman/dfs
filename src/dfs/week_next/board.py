@@ -18,10 +18,11 @@ import numpy as np
 import pandas as pd
 
 from dfs import derived, news_store
+from dfs import practice as practice_reports
 from dfs import week_board as wb
 from dfs.player_join import normalize_name
 from dfs.week_inputs import WeekInputs, _read_csv
-from dfs.week_next import reasons
+from dfs.week_next import reasons, usage
 from dfs.week_plays import num
 
 FLEX = ("RB", "WR", "TE")
@@ -545,6 +546,47 @@ def stacks(rows: list[dict]) -> list[dict]:
     ]
 
 
+def practice(inp: WeekInputs) -> dict[str, str]:
+    """EdgeRaw Id -> his practice reports this week in words, for everyone a report named."""
+    trends = practice_reports.by_edge_id(inp.practice, inp.edge or [])
+    return {pid: text for pid, t in trends.items() if (text := reasons.practice_text(t.steps))}
+
+
+ROLE = {
+    wb.VALUE: "good price",
+    wb.CASH: "steady floor",
+    wb.CHALK_CORE: "popular in cash",
+    wb.UPSIDE: "big-game chance",
+}
+
+
+def _plain_facts(why: str) -> str:
+    """The board's facts line in the page's words: no matchup codes, "1 carry"."""
+    out = re.sub(r" \(\d+ of 32 vs \w+\)", "", why).replace(" · ", ", ").replace("DK pts", "points")
+    return re.sub(
+        r"(?<![\d.])1 (carrie|target)s\b", lambda m: "1 carry" if m[1] == "carrie" else "1 target", out
+    )
+
+
+def start(inp: WeekInputs, pool: dict[str, str]) -> list[dict]:
+    """The suggested starting pool (`week_board.starting_pool`, the same list as the old page's button): who,
+    for which pool, and why. Nobody already in his pool is on it."""
+    if not inp.edge:
+        return []
+    names = {str(r.get("Name") or ""): pool[wb.pid(r)] for r in inp.edge if pool.get(wb.pid(r))}
+    found = wb.board(inp)
+    about = {r.id: r for r in found.rows()}
+    return [
+        {
+            "id": wb.pid(row),
+            "m": MARK[kind],
+            "r": [ROLE[r] for r in about[wb.pid(row)].roles if r in ROLE],
+            "y": _plain_facts(about[wb.pid(row)].why),
+        }
+        for row, kind in wb.starting_pool(found, names)
+    ]
+
+
 def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -> dict[str, Any]:
     f = files if files is not None else read(inp)
     edge = [r for r in inp.edge or [] if wb.pid(r)]
@@ -567,6 +609,7 @@ def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -
             matchups=f.matchups,
             changes=f.changes,
             depth=f.depth,
+            practice=practice(inp),
         ),
         "news": reasons.teams(inp.team_news or {}, edge),
         "columns": [[g, [[c[0], c[1], c[2]] for c in cols]] for g, cols in NUMBERS.items()],
@@ -574,6 +617,8 @@ def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -
         "replay": {"cap": past["cap"], "t": past["t"]},
         "games": games(edge, f, inp.team_weeks or []),
         "stacks": stacks((inp.stacks or {}).get("rows") or []),
+        "start": start(inp, pool),
+        "usage": usage.teams(edge, inp.usage_weeks or [], inp.team_weeks or []),
         "flex": flex_line(edge),
         "owned": any(num(r.get("CashOwn")) for r in edge) or any(num(r.get("GppOwn")) for r in edge),
     }

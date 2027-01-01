@@ -225,6 +225,9 @@
         <sc-if value="{{wkN}}">
           <p style="margin: 12px 0 0; font-size: 13px; color: var(--dim)">Air is his share of the team’s air yards. RZ is red zone chances.</p>
         </sc-if>
+        <sc-if value="{{p.hasU}}">
+          <button type="button" class="chip" data-click="{{p.use}}" style="margin-top: 14px">{{p.useT}}</button>
+        </sc-if>
       </div>
     </sc-if>
     <sc-if value="{{t4}}">
@@ -425,6 +428,14 @@
         </sc-for>
       </section>
     </sc-if>
+    <section>
+      <h3 class="h">Who gets the ball</h3>
+      <div style="display: flex; gap: 8px">
+        <sc-for list="{{gp.us}}" as="k">
+          <button type="button" class="chip" data-click="{{k.go}}">{{k.t}}</button>
+        </sc-for>
+      </div>
+    </section>
     <button type="button" class="cg" data-click="{{gp.go}}" style="height: 38px; border-radius: 10px; background: var(--chip); font-weight: 600">See both teams’ players</button>
   </div>
 </sc-if>

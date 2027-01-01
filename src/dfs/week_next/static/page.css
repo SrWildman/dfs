@@ -200,3 +200,12 @@ transition:transform .2s var(--e),background-color .2s}.opt:hover{background:#2a
   background:rgba(10,13,18,.86);text-align:center;opacity:0;pointer-events:none;transition:opacity .18s}
 #drophere b{font-family:var(--head);font-size:26px;font-weight:600}#drophere span{color:var(--dim)}
 body.dropping #drophere{opacity:1}
+.row{flex-wrap:wrap;row-gap:0}.row small{flex:1 0 100%;font-size:13px;line-height:18px;color:var(--dim)}.sheet .note{font-size:13px;line-height:18px}
+.use{display:grid;grid-template-columns:128px minmax(0,1fr) 38px 46px 40px;gap:8px;align-items:center;width:calc(100% + 12px);min-height:36px;margin:0 -6px;padding:0 6px;text-align:left}
+.use>span{line-height:17px}.use>span:nth-child(n+3){text-align:right}.use>span:nth-child(3){font-weight:600}.use b{display:block;font-family:var(--head);font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.use em{margin-left:5px;font-style:normal;font-size:13px}.use small{font-size:13px;color:var(--dim)}.use i{display:block;height:9px}.use i i{border-radius:0 3px 3px 0}.use.hd{min-height:20px;font-size:13px;color:var(--dim)}.use.hd span{font-weight:450!important}
+.wks{width:100%;border-collapse:collapse;font-size:14px;line-height:25px}.wks th{font-size:13px;font-weight:450;color:var(--dim)}.wks th,.wks td{text-align:right;padding:0}.wks :is(th,td):nth-child(-n+2){text-align:left}
+.acts{display:flex;align-items:center;gap:10px}.sug{display:grid;grid-template-columns:49px minmax(0,1fr);gap:7px;margin-bottom:6px}.sug .two{padding-top:5px}
+.sug .pick{padding:5px 8px;text-align:left}.sug .pick>span{display:flex;justify-content:space-between;gap:8px}.sug b{font-family:var(--head);font-size:15px;font-weight:600}.sug em{font-style:normal;color:var(--nm);white-space:nowrap}.sug small{display:block;font-size:13px;line-height:18px;color:var(--dim)}
+.ut{display:grid;grid-template-columns:52px 46px 46px 96px 82px 72px minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}
+.ub{display:flex;gap:1px;height:24px;overflow:hidden;border-radius:5px;background:rgba(255,255,255,.04)}.ub i{flex:none;overflow:hidden;padding-left:6px;font-style:normal;font-size:13px;line-height:24px;white-space:nowrap}.ub i:empty{padding:0}

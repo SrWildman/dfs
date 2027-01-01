@@ -27,5 +27,8 @@
       <sc-if value="{{avgs}}"><span style="color: var(--dim)">avg {{o.av}} owned</span></sc-if>
     </span>
   </sc-for>
-  <sc-if value="{{saving}}"><span role="status" class="fd" style="margin-left: auto; line-height: 26px; color: var(--dim)">Saving</span></sc-if>
+  <span style="margin-left: auto; display: inline-flex; gap: 18px">
+    <sc-if value="{{saving}}"><span role="status" class="fd" style="line-height: 26px; color: var(--dim)">Saving</span></sc-if>
+    <sc-if value="{{sug.has}}"><button type="button" class="hv" data-click="{{sug.go}}" style="height: 26px; color: var(--dim)">{{sug.t}}</button></sc-if>
+  </span>
 </div>

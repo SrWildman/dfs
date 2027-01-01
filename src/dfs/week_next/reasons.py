@@ -110,12 +110,20 @@ def _favored(spread: float) -> str:
     return "a pick" if spread == 0 else f"favored by {-spread:g}" if spread < 0 else f"underdog by {spread:g}"
 
 
-def _status(row: Mapping, report: Mapping) -> list[list[str]]:
+def practice_text(steps: list[tuple[str, str]]) -> str:
+    """The week's practice reports in words, each with the day a sync first SAW it (`practice.Trend.steps`):
+    "did not practice as of Wed, limited in practice by Thu". "" when no sync saw one."""
+    said = [(PRACTICE.get(word[:3], "") or "did not practice", day) for day, word in steps]
+    return ", ".join(f"{word} {'by' if i else 'as of'} {day}" for i, (word, day) in enumerate(said))
+
+
+def _status(row: Mapping, report: Mapping, seen: str) -> list[list[str]]:
     word = STATUS.get(str(row.get("Avail") or ""))
-    if not word:
-        return []
     injury = str(report.get("report_primary_injury") or "").lower()
-    practice = PRACTICE.get(str(report.get("practice_status") or "")[:3], "")
+    practice = seen or PRACTICE.get(str(report.get("practice_status") or "")[:3], "")
+    if not word:
+        on = "On the injury report" + (f" ({injury})" if injury else "")
+        return [["n", f"{on} with no game status: {seen}", ""]] if seen else []
     text = word + (f" ({injury})" if injury else "") + (f", {practice}" if practice else "")
     return [["q" if row["Avail"] == "Q" else "d", text, ""]]
 
@@ -189,6 +197,7 @@ def players(
     matchups: list[dict],
     changes: list[dict],
     depth: Mapping[Key, int],
+    practice: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """EdgeRaw Id -> `w` (his reasons, each `[tone, sentence, short label or ""]`, most telling first), `h`
     (his projection sync by sync), `s` (the sources) and `k` (kickoff)."""
@@ -210,7 +219,7 @@ def players(
         if not pid:
             continue
         team = str(row.get("Team") or "")
-        said = _status(row, reports.get(key, {}))
+        said = _status(row, reports.get(key, {}), (practice or {}).get(pid, ""))
         snaps = num(row.get("Snap% L5"))
         low = row.get("Position") != "DST" and points >= 8 and snaps is not None and snaps * 100 < SNAPS_LOW
         if low and depth.get((*key, str(row["Position"]))) == 1:

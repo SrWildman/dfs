@@ -143,8 +143,8 @@ function closeValues() {
     hasNx: !!nextW, nxT: isNext ? `Week ${here} is next` : 'Next closed week', nxB: isNext ? 'Go to Lock' : `Week ${nextW}`, nxG: isNext ? () => show('lock') : () => { pick(nextW)(); top(); } } };
 }
 
-// -- More: seven tabs, each one thing he goes looking for
-const MTABS = ['Builds', 'Contests', 'Bankroll', 'Leagues', 'Sources', 'Glossary', 'Run'], MWIDE = { Builds: 41, Contests: 60, Bankroll: 58, Leagues: 57, Sources: 54, Glossary: 58, Run: 27 };
+// -- More: eight tabs, each one thing he goes looking for
+const MTABS = ['Builds', 'Contests', 'Bankroll', 'Leagues', 'Usage', 'Sources', 'Glossary', 'Run'], MWIDE = { Usage: 43, Builds: 41, Contests: 60, Bankroll: 58, Leagues: 57, Sources: 54, Glossary: 58, Run: 27 };
 const RULES = [['Always use', 'Bijan Robinson', 'In every lineup. Start with "cash:" or "gpp:" for one kind.'], ['Never use', 'cash: Flournoy', 'Left out of every lineup.'], ['Adjust', 'Nabers +2', 'Your own number for a player: +2, \u221215% or 24.'],
   ['Ownership', 'Jeanty 60%', 'Your own guess at how popular he will be.'], ['Max exposure', 'Jeanty 50%', 'The most lineups one player can be in.'], ['Stack rules', 'NYG: no bring-back', 'Who goes with each quarterback.'], ['Build rules', 'min unique 2', 'How different the lineups must be.'], ['Builds wanted', 'gpp 10', 'How many of each kind to make.']];
 // his own plan for the week's GPPs (2026-12-30)
@@ -304,7 +304,7 @@ function glossaryTab(C0) {
 
 const runTab = () => ({ run: ERRANDS.map(([h1, l]) => ({ h: h1, l: l.map(([t, v, command, values]) => ({ t, v, go: runIt(command, values) })) })), allRun: () => open({ kind: 'run' }),
   old: shell.week.more.map((g) => ({ t: g.title, l: g.links.map((l) => ({ t: l.label, u: current(l.view) })) })) });
-const TABS = { Builds: buildsTab, Contests: contestsTab, Bankroll: bankTab, Leagues: leaguesTab, Sources: sourcesTab, Glossary: glossaryTab, Run: runTab };
+const TABS = { Builds: buildsTab, Contests: contestsTab, Bankroll: bankTab, Leagues: leaguesTab, Usage: usageTab, Sources: sourcesTab, Glossary: glossaryTab, Run: runTab };
 
 function moreValues() {
   const t = past.tab, LW = lane(), tight1 = !!shell.panel, pad = LW < 900 ? 18 : 32;

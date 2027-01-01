@@ -31,7 +31,9 @@ def _percent(value: object) -> float | None:
     return None if found is None else round(found * 100, 1)
 
 
-def player(row: dict, pool: dict[str, str], news: dict[str, list]) -> dict[str, Any]:
+def player(
+    row: dict, pool: dict[str, str], news: dict[str, list], practice: dict[str, str] | None = None
+) -> dict[str, Any]:
     pid = wb.pid(row)
     salary = num(row.get("Salary"))
     return {
@@ -49,6 +51,7 @@ def player(row: dict, pool: dict[str, str], news: dict[str, list]) -> dict[str, 
         "status": wb.avail(row),
         "kickoff": str(row.get("Kickoff") or ""),
         "pool": pool.get(pid, ""),
+        "practice": (practice or {}).get(pid, ""),
         "why": [{"text": f.text, "tone": f.tone} for f in news.get(pid, [])],
     }
 
@@ -58,6 +61,16 @@ def _line_tone(text: str) -> str:
     if "may miss" in text:
         return "warn"
     return "up" if "Lead target" in text else "down"
+
+
+def practice_note(inp: WeekInputs) -> str:
+    """What the practice days mean, and the practice days no sync ran on. "" when no report was seen."""
+    if inp.practice is None:
+        return ""
+    text = "A practice day is the day a sync first saw the report."
+    if inp.practice.gaps:
+        text += f" No sync ran on {' or '.join(inp.practice.gaps)}, so a change then shows a day later."
+    return text
 
 
 def who_is_out(inp: WeekInputs, players: list[dict]) -> dict[str, Any]:
@@ -70,7 +83,12 @@ def who_is_out(inp: WeekInputs, players: list[dict]) -> dict[str, Any]:
         for team, lines in sorted((inp.team_news or {}).items())
         if team in on_slate
     ]
-    return {"mine": [p["id"] for p in mine], "teams": by_team, "known": inp.team_news is not None}
+    return {
+        "mine": [p["id"] for p in mine],
+        "teams": by_team,
+        "known": inp.team_news is not None,
+        "practice": practice_note(inp),
+    }
 
 
 def sources(inp: WeekInputs) -> list[dict]:
@@ -152,7 +170,8 @@ def payload(inp: WeekInputs, sheet=None, *, stamp: float = 0.0) -> dict[str, Any
     live = sheet is not None and sheet.ok
     by_id = wb.pool_by_id(inp, sheet.pool if live else None)
     lock = week_page.lock_view(inp, sheet)
-    players = [player(row, by_id, inp.news or {}) for row in inp.edge or [] if wb.pid(row)]
+    practiced = board.practice(inp)
+    players = [player(row, by_id, inp.news or {}, practiced) for row in inp.edge or [] if wb.pid(row)]
     players.sort(key=lambda p: (-(p["points"] or 0), p["name"]))
     first, synced = week_playbook.first_kickoff(inp), week_playbook.last_sync(inp)
     shown = {p["team"] for p in players}

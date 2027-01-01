@@ -22,10 +22,10 @@ today". Every phrase is in `docs/SHORTCUTS.md`; the week in full is in `docs/WOR
 | Step | Look at and decide | Do |
 |---|---|---|
 | 1. Sync | Once Wednesday or Thursday, once Friday after the injury reports | "sync" |
-| 2. Articles | Add the players you liked | the pool square |
-| 3. Best plays | The top players at every price, by position: who belongs in your pool | the pool square |
-| 4. Your pool | Who is out or Questionable; one or two games to stack | beside Best plays |
-| 5. The data likes | Anyone you forgot? Add or pass | the pool square |
+| 2. Articles | Add the players you liked | find him, then C or G |
+| 3. The slate | Who is worth more than his salary, by position, then the other views: who belongs in your pool | **Build** view, C or G |
+| 4. Your pool | Who is out or Questionable; one or two games to stack | **Who is out**, **Stacks** |
+| 5. Suggested | Anyone you forgot? Add or pass | the **suggested** link beside your pool counts |
 
 *Done when today's sync ran and nobody in your pool is out. Chalk can wait: midweek it is a rough guess.*
 
