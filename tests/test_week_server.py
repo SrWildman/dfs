@@ -1269,7 +1269,7 @@ def test_a_conflict_comes_back_409_with_what_the_sheet_holds(make, tmp_path):
     status, body = client.post("/api/pool", {"changes": [{"id": "id-Wr Value", "value": "Cash", "was": ""}]})
     assert (
         status == 409
-        and body["current"] == {"id-Wr Value": "Both"}
+        and body["current"] == {"id-Wr Value": "Cash"}
         and "Nothing was written" in body["error"]
     )
     assert sheet.writes == []
@@ -1284,7 +1284,7 @@ def test_the_bulk_pool_route_answers_each_cell(make, tmp_path):
     ]
     status, body = make(edits=edits).post("/api/pool", {"changes": changes, "each": True})
     assert status == 200 and body["pool"] == {"id-Qb Beta": "GPP"}
-    assert body["results"]["id-Wr Value"] == {"status": "conflict", "value": "Both"}
+    assert body["results"]["id-Wr Value"] == {"status": "conflict", "value": "Cash"}
     assert "1 not written" in body["message"] and len(sheet.writes) == 1
 
 

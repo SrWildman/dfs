@@ -52,8 +52,8 @@ def test_the_pool_comes_from_the_sheet_when_it_was_read_and_says_so(tmp_path):
     pid = find(data.payload(inp), "Next Up")["id"]
     saved = data.payload(inp)
     assert find(saved, "Next Up")["pool"] == "Cash" and saved["sheet"]["read"] is False
-    live = data.payload(inp, week_writes.LiveSheet(pool={pid: "Both"}, title="Week 9"))
-    assert find(live, "Next Up")["pool"] == "Both" and live["sheet"]["read"] is True
+    live = data.payload(inp, week_writes.LiveSheet(pool={pid: "Cash"}, title="Week 9"))
+    assert find(live, "Next Up")["pool"] == "Cash" and live["sheet"]["read"] is True
     broken = data.payload(inp, week_writes.LiveSheet(title="Week 9", error="timed out"))
     assert find(broken, "Next Up")["pool"] == "Cash" and broken["sheet"]["error"] == "timed out"
 

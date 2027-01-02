@@ -246,7 +246,7 @@ Score every completed week that is not scored yet against nflverse's actual stat
 
 ### `dfs pool add`
 
-Set EdgeRaw's Pool column to "Both" for each name given, by exact match if one exists, else by substring -- multiple matches are printed (name, position, salary) and skipped rather than guessed at. Refine to Cash-only or GPP-only afterward in the sheet itself; the CLI doesn't have a flag for that yet.
+Set EdgeRaw's Pool column to "Cash" for each name given, by exact match if one exists, else by substring -- multiple matches are printed (name, position, salary) and skipped rather than guessed at. A GPP build uses your Cash players too; mark one GPP on the Week page or in the sheet to keep him out of cash builds.
 
 | Option | What it does |
 |---|---|

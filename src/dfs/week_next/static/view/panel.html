@@ -52,7 +52,7 @@
           <sc-for list="{{p.why}}" as="k">
             <div style="display: grid; grid-template-columns: 18px 1fr; line-height: 20px; font-size: 15px; padding: 3px 0">
               <span aria-hidden="true" style="width: 6px; height: 6px; margin-top: 7px; border-radius: 3px; background: {{k.c}}"></span>
-              <span>{{k.t}}</span>
+              <span><sc-said of="{{k.t}}" team="{{p.team}}" self="{{p.pid}}"></sc-said></span>
             </div>
           </sc-for>
         </section>
@@ -242,7 +242,7 @@
               <span style="color: var(--dim)">{{z.t}}</span>
               <b style="font-size: 20px; font-weight: 650">{{z.v}}</b>
             </div>
-            <p style="margin: 3px 0 0; font-size: 15px; line-height: 21px">{{z.w}}</p>
+            <p style="margin: 3px 0 0; font-size: 15px; line-height: 21px"><sc-said of="{{z.w}}" team="{{p.team}}" self="{{p.pid}}"></sc-said></p>
           </section>
         </sc-for>
         <sc-if value="{{md.hasG}}">
@@ -257,7 +257,7 @@
           <sc-for list="{{md.f}}" as="z">
             <div style="display: grid; grid-template-columns: 158px 1fr; gap: 12px; padding: 5px 0">
               <span style="color: var(--dim)">{{z.t}}</span>
-              <span style="font-weight: 550; text-align: right">{{z.v}}</span>
+              <span style="font-weight: 550; text-align: right"><sc-said of="{{z.v}}" team="{{p.team}}" self="{{p.pid}}"></sc-said></span>
             </div>
           </sc-for>
         </section>
@@ -272,7 +272,7 @@
   <div class="{{pa}}" style="display: flex; flex-direction: column; gap: 20px; padding: 20px 22px 26px">
     <div style="padding-right: 40px">
       <h2>Who is out</h2>
-      <span style="color: var(--dim)">And who it changes. {{synced}}</span>
+      <span style="color: var(--dim)">And who it changes. {{synced}} Shares are each player’s last five games with his team.</span>
     </div>
     <section>
       <h3 class="h">Your players</h3>
@@ -297,14 +297,15 @@
         <p style="margin: 0; color: var(--dim)">{{teamT}}</p>
       </sc-if>
       <sc-for list="{{teams}}" as="z">
-        <button type="button" class="tp" data-click="{{z.go}}" aria-label="Open {{z.t}}’s game" style="--tw: {{z.tw}}; border-radius: 9px; display: grid; grid-template-columns: 44px 1fr; width: calc(100% + 20px); margin: 0 -10px 5px; text-align: left; padding: 8px 10px">
+        <div class="tp" style="--tw: {{z.tw}}; position: relative; border-radius: 9px; display: grid; grid-template-columns: 44px 1fr; width: calc(100% + 20px); margin: 0 -10px 5px; padding: 8px 10px">
+          <button type="button" data-click="{{z.go}}" aria-label="Open {{z.t}}’s game" style="position: absolute; inset: 0; width: 100%"></button>
           <b style="font-weight: 650">{{z.t}}</b>
           <span>
             <sc-for list="{{z.l}}" as="q">
-              <span style="display: block; line-height: 20px; color: {{q.c}}">{{q.t}}</span>
+              <span style="display: block; line-height: 20px; color: {{q.c}}"><sc-said of="{{q.t}}" team="{{z.t}}"></sc-said></span>
             </sc-for>
           </span>
-        </button>
+        </div>
       </sc-for>
       <button type="button" class="chip" data-click="{{outAll}}" style="margin-top: 8px">{{outN}}</button>
       <p style="margin: 12px 0 0; font-size: 13px; line-height: 18px; color: var(--dim)">{{pnote}}</p>
@@ -337,7 +338,7 @@
         <sc-for list="{{gp.nw}}" as="k">
           <div style="display: grid; grid-template-columns: 40px 1fr; line-height: 20px; padding: 3px 0">
             <b style="font-weight: 650">{{k.t}}</b>
-            <span style="color: {{k.c}}">{{k.s}}</span>
+            <span style="color: {{k.c}}"><sc-said of="{{k.s}}" team="{{k.t}}"></sc-said></span>
           </div>
         </sc-for>
       </section>

@@ -89,8 +89,8 @@ def test_find_matches_empty_query_returns_nothing():
 def test_set_pool_writes_to_the_players_own_row():
     client = FakePoolClient(_ROWS)
     player = EdgePlayer(row=5, name="Someone", position="QB", salary="7000")
-    set_pool(client, "EdgeRaw", player, "Both")
-    assert client.update_calls == [(f"{POOL_COLUMN}5", [["Both"]])]
+    set_pool(client, "EdgeRaw", player, "Cash")
+    assert client.update_calls == [(f"{POOL_COLUMN}5", [["Cash"]])]
 
 
 def test_set_pool_can_write_a_single_contest_type():

@@ -4603,9 +4603,8 @@ def lineups_suggest(
     expected in a GPP of `--gpp-entries`. Each build shows its ownership sum
     and product and its expected duplicates either way; a cash
     build many entries of a `--double-up-entries` double-up are expected to
-    share gets a warning, never a different pick. Cash builds use the Cash and Both
-    players of your pool; GPP builds may use anyone in it, but never a lineup
-    of nothing but Cash-marked players. Nobody OUT or IR or already kicked
+    share gets a warning, never a different pick. Cash builds use the Cash
+    players of your pool; GPP builds may use anyone in it. Nobody OUT or IR or already kicked
     off, and every build follows the salary cap, the roster slots, no DST
     against your own QB and one RB per game. Each build differs from the
     others of its kind by at least 3 players, and FLEX (any RB, WR or TE) holds the
@@ -8258,11 +8257,11 @@ def pool_add(
     names: list[str] = typer.Argument(..., help="Player name(s) or substrings to add."),
     slate_key: str = typer.Option(slate.MAIN, "--slate", help=slate.SLATE_HELP),
 ) -> None:
-    """Set EdgeRaw's Pool column to "Both" for each name given, by exact
+    """Set EdgeRaw's Pool column to "Cash" for each name given, by exact
     match if one exists, else by substring -- multiple matches are
     printed (name, position, salary) and skipped rather than guessed at.
-    Refine to Cash-only or GPP-only afterward in the sheet itself; the CLI
-    doesn't have a flag for that yet."""
+    A GPP build uses your Cash players too; mark one GPP on the Week page
+    or in the sheet to keep him out of cash builds."""
     client, edge_tab = _pool_client_and_edge_tab()
     try:
         players = read_players(client, edge_tab)
@@ -8274,7 +8273,7 @@ def pool_add(
                 _print_candidates(query, matches)
             else:
                 player = matches[0]
-                set_pool(client, edge_tab, player, "Both")
+                set_pool(client, edge_tab, player, "Cash")
                 console.print(f"[green]OK[/green] added {player.name} ({player.position}, {player.salary})")
     except SheetsError as e:
         console.print(f"[red]Sheets error:[/red] {e}")

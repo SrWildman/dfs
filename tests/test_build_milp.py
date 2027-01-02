@@ -234,20 +234,6 @@ def test_a_shape_needs_its_quarterback_fixed(pool, cap):
 
 
 @pytest.mark.slow
-def test_at_least_one_of_a_set_of_names(pool, universe, cap):
-    ranked = sorted((lu for lu in universe if sum(p.salary for p in lu) <= cap), key=lambda lu: -score(lu))
-    in_the_best = {p.name for lu in ranked[:15] for p in lu}
-    marked = frozenset([p.name for p in pool if p.name not in in_the_best][:4])  # nobody the best 15 hold
-
-    def rule(lu):
-        return any(p.name in marked for p in lu)
-
-    lineups = solve(pool, cap, rules=LeafRules(need_one_of=marked), leaf_filter=rule)
-    assert scores(lineups) == best(universe, cap, K, rule) != best(universe, cap, K)
-    assert solve(pool, cap, rules=LeafRules(need_one_of=frozenset())) == []  # nobody is marked: no lineup
-
-
-@pytest.mark.slow
 def test_at_most_n_from_one_game(pool, universe, cap):
     def rule(lu):
         return max(sum(1 for p in lu if p.game == g) for g in {p.game for p in lu}) <= 5

@@ -26,6 +26,7 @@ import webbrowser
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 from dfs import kickoff, nfl_calendar, runlog, small_slate, week_plays, week_today, week_tools
@@ -198,8 +199,8 @@ def pns(names) -> str:
 
 
 def add_button(pid: object, kind: str) -> str:
-    """One click adds a player the page lists as missing from the pool: `kind` (Cash / GPP / Both), merged
-    with what he already has (GPP + Cash = Both). The page hides it once he is in at that kind."""
+    """One click adds a player the page lists as missing from the pool: `kind` (Cash / GPP), merged
+    with what he already has (Cash wins). The page hides it once he is in at that kind."""
     return (
         f'<button type="button" class="addpool" data-id="{e(pid)}" data-v="{e(kind)}" '
         f'title="Add him to your pool as {e(kind)} (one write to EdgeRaw\'s Pool cell)">+ {e(kind)}</button>'
@@ -1560,34 +1561,49 @@ def prop_lines(inp: WeekInputs) -> tuple[dict[str, list[dict]], str]:
     """Each player's prop lines from the newest saved Odds API pull FOR THIS WEEK (`data/raw/odds_props/`),
     by DK Id: `{"m": market, "line": the median line (None for a TD), "p": the de-vigged Over / Yes
     probability, median across books, "books": n}`, and a note saying which pull. A pull from another week is
-    never shown as this week's. Fail-soft: `({}, note)`."""
+    never shown as this week's. Fail-soft: `({}, note)`. Worked out once per pull and slate, not
+    on every read."""
+    from dfs.sources import odds_props
+
+    folder = inp.data_dir / "raw" / odds_props.RAW_DIR_NAME
+    try:
+        files = tuple(sorted((f.name, f.stat().st_mtime_ns) for f in folder.glob("*.json")))
+    except OSError:
+        files = ()
+    slate = tuple(
+        tuple(str(r.get(k) or "") for k in ("Id", "Name", "Team", "Position")) for r in inp.edge or []
+    )
+    return _prop_lines(folder, files, inp.week, slate)
+
+
+@lru_cache(maxsize=4)
+def _prop_lines(
+    folder: Path,
+    files: tuple,  # noqa: ARG001 - the cache key: a new pull is read
+    week: int,
+    slate: tuple[tuple[str, str, str, str], ...],
+) -> tuple[dict[str, list[dict]], str]:
     import pandas as pd
 
     from dfs import props
     from dfs.sources import odds_props
 
     try:
-        pulls = [
-            (at, p)
-            for at, p in odds_props.load_pulls(inp.data_dir / "raw" / odds_props.RAW_DIR_NAME)
-            if p.get("week") == inp.week
-        ]
-        if not pulls or not inp.edge:
-            return {}, f"No props pulled for week {inp.week} yet."
+        pulls = [(at, p) for at, p in odds_props.load_pulls(folder) if p.get("week") == week]
+        if not pulls or not slate:
+            return {}, f"No props pulled for week {week} yet."
         stamp, payload = pulls[-1]
         quotes = props.parse_event_odds(payload.get("events", []), odds_format="american")
         if quotes.empty:
-            return {}, f"The week {inp.week} props pull had no player lines."
+            return {}, f"The week {week} props pull had no player lines."
         consensus = props.consensus_lines(props.book_probabilities(quotes))
-        players = pd.DataFrame(
-            [{"Name": r.get("Name"), "Team": r.get("Team"), "Position": r.get("Position")} for r in inp.edge]
-        )
+        players = pd.DataFrame([row[1:] for row in slate], columns=["Name", "Team", "Position"])
         matched, _unmatched = props.attach_players(consensus, players)
     except Exception as exc:  # noqa: BLE001 - the drawer's props block must never stop the page
         return {}, f"Props could not be read ({exc})."
     if matched.empty:
-        return {}, f"The week {inp.week} props pull matched no player on this slate."
-    ids = {(str(r.get("Name")), str(r.get("Team"))): str(r["Id"]) for r in inp.edge if r.get("Id")}
+        return {}, f"The week {week} props pull matched no player on this slate."
+    ids = {(name, team): pid for pid, name, team, _ in slate if pid}
     order = list(props.MARKET_LABELS)
     out: dict[str, list[dict]] = {}
     matched = matched.assign(_o=matched["stat"].map(lambda s: order.index(s) if s in order else 99))
@@ -1604,7 +1620,7 @@ def prop_lines(inp: WeekInputs) -> tuple[dict[str, list[dict]], str]:
             }
         )
     note = (
-        f"Week {inp.week} pull of {stamp:%a %b %d %H:%M} UTC (one pull, not live): the market's own line and "
+        f"Week {week} pull of {stamp:%a %b %d %H:%M} UTC (one pull, not live): the market's own line and "
         "its probability with the margin removed, median across books."
     )
     return out, note

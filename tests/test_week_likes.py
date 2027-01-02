@@ -71,7 +71,7 @@ def test_the_sheet_gets_the_same_list_as_two_id_lists(tmp_path):
     cash, gpp = week_likes.sheet_ids(likes)
     assert set(cash) | set(gpp) == {like.id for like in likes}  # the same players, none dropped or added
     assert not set(cash) & set(gpp)
-    assert all(next(x for x in likes if x.id == i).kind in ("Cash", "Both") for i in cash)
+    assert all(next(x for x in likes if x.id == i).kind == "Cash" for i in cash)
     assert all(next(x for x in likes if x.id == i).kind == "GPP" for i in gpp)
 
 

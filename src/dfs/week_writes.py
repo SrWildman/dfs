@@ -33,11 +33,11 @@ from typing import Any
 
 from dfs import closed_week, run_lock
 from dfs.sheets import ClosedWeekError, column_letter
-from dfs.sources.edge import POOL_HEADER, POOL_TYPE_OPTIONS
+from dfs.sources.edge import POOL_HEADER, pool_mark
 
 EDIT_COMMAND = "dfs week serve (page edit)"  # what the run lock says is running
 MAX_ROWS = 1000  # EdgeRaw's provisioned depth (pool.py's `_MAX_ROWS`)
-POOL_VALUES = tuple(POOL_TYPE_OPTIONS)  # "", Cash, GPP, Both
+POOL_VALUES = ("", "Cash", "GPP")  # what the page writes; a `Both` on the sheet reads as Cash
 RULES_READ_ROWS = 40  # the rules box sits in the first rows of Suggested, above the first build
 
 
@@ -73,7 +73,7 @@ def edits_log_path() -> Path:
 class LiveSheet:
     """What the page read from the sheet for this render."""
 
-    pool: dict[str, str] = field(default_factory=dict)  # Id -> Cash / GPP / Both (pooled players only)
+    pool: dict[str, str] = field(default_factory=dict)  # Id -> Cash / GPP (pooled players only)
     rules: dict[str, str] = field(default_factory=dict)  # rules label -> typed text
     rules_found: bool = False  # the Suggested tab has a rules box
     title: str = ""
@@ -169,7 +169,7 @@ class SheetEdits:
             if not pid or pid in row_of:
                 continue
             row_of[pid] = i + 2
-            value[pid] = _cell(pools[i], 0) if i < len(pools) else ""
+            value[pid] = pool_mark(_cell(pools[i], 0)) if i < len(pools) else ""
             name_of[pid] = _cell(names[i], 0) if i < len(names) else ""
         return value, row_of, name_of, pool_col
 
@@ -274,10 +274,10 @@ class SheetEdits:
         if not wanted:
             raise WriteError("nothing to write")
         for c in wanted:
-            c["value"] = str(c.get("value") or "").strip()
-            c["was"] = str(c.get("was") or "").strip()
+            c["value"] = pool_mark(c.get("value"))
+            c["was"] = pool_mark(c.get("was"))
             if c["value"] not in POOL_VALUES:
-                raise WriteError(f"Pool takes Cash, GPP, Both or nothing, not {c['value']!r}")
+                raise WriteError(f"Pool takes Cash, GPP or nothing, not {c['value']!r}")
             if not str(c.get("id") or "").strip():
                 raise WriteError("a pool change needs the player's Id")
         with self._mutex, self.lock():
@@ -362,7 +362,7 @@ class SheetEdits:
             moved = {pid: v for pid, v in new.items() if v != value[pid]}
             for v in moved.values():
                 if v not in POOL_VALUES:
-                    raise WriteError(f"Pool takes Cash, GPP, Both or nothing, not {v!r}")
+                    raise WriteError(f"Pool takes Cash, GPP or nothing, not {v!r}")
             after = value
             if moved:
                 self.client.update_ranges(
@@ -382,10 +382,10 @@ class SheetEdits:
             raise WriteError("nothing to write")
         for c in wanted:
             c["id"] = str(c.get("id") or "").strip()
-            c["value"] = str(c.get("value") or "").strip()
-            c["was"] = str(c.get("was") or "").strip()
+            c["value"] = pool_mark(c.get("value"))
+            c["was"] = pool_mark(c.get("was"))
             if c["value"] not in POOL_VALUES:
-                raise WriteError(f"Pool takes Cash, GPP, Both or nothing, not {c['value']!r}")
+                raise WriteError(f"Pool takes Cash, GPP or nothing, not {c['value']!r}")
             if not c["id"]:
                 raise WriteError("a pool change needs the player's Id")
         if len({c["id"] for c in wanted}) != len(wanted):
@@ -431,17 +431,15 @@ class SheetEdits:
 
 
 def add_kind(current: str, kind: str) -> str:
-    """The pool value once `kind` (Cash or GPP) is added: nothing + Cash is Cash, GPP + Cash is Both, and a
-    player already in that kind keeps his value."""
-    current = (current or "").strip()
-    if current in ("Both", kind):
-        return current
-    return kind if not current else "Both"
+    """The pool value once `kind` (Cash or GPP) is added. Cash wins: a GPP build uses a Cash player too."""
+    current = pool_mark(current)
+    return "Cash" if "Cash" in (current, kind) else kind
 
 
 def drop_cash_only(current: str) -> str:
-    """Fade: a Cash-only player leaves the pool; GPP, Both and nothing are left alone."""
-    return "" if (current or "").strip() == "Cash" else (current or "").strip()
+    """Fade: a Cash player leaves the pool; GPP and nothing are left alone."""
+    current = pool_mark(current)
+    return "" if current == "Cash" else current
 
 
 # -- the rules box's text, edited item by item ---------------------------------------------------------

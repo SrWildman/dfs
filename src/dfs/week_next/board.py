@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -17,19 +18,20 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from dfs import derived, news_store
+from dfs import derived, news_store, week_page
 from dfs import practice as practice_reports
 from dfs import week_board as wb
 from dfs.player_join import normalize_name
+from dfs.sources.edge import pool_mark
 from dfs.week_inputs import WeekInputs, _read_csv
-from dfs.week_next import odds, reasons, usage
+from dfs.week_next import models, odds, reasons, usage
 from dfs.week_plays import num
 
 FLEX = ("RB", "WR", "TE")
 POSITIONS = ("QB", *FLEX, "DST")
 SHOWN = 5.0  # CalPts from which a player is on the charts (the Table and search have everyone)
 MAX_STEPS = 12  # the replay keeps the syncs that moved the most
-MARK = {"Cash": "C", "GPP": "G", "Both": "B"}
+MARK = {"Cash": "C", "GPP": "G"}
 ET = ZoneInfo("America/New_York")
 TAGS = {
     "Proj ▼": "Projection likely too high",
@@ -228,7 +230,7 @@ def player(row: dict, pool: dict[str, str], f: Files) -> dict[str, Any]:
     """One player for the charts and the panel. Keys are short because there are hundreds of them; the page's
     script lists what each one is."""
     pid, points = wb.pid(row), num(row.get("CalPts")) or 0.0
-    name, mark = str(row.get("Name") or ""), MARK.get(pool.get(pid, ""), "")
+    name, mark = str(row.get("Name") or ""), MARK.get(pool_mark(pool.get(pid)), "")
     games = f.log.get(f"{normalize_name(name)}|{row.get('Team')}", [])
     return {
         "id": pid,
@@ -242,6 +244,7 @@ def player(row: dict, pool: dict[str, str], f: Files) -> dict[str, Any]:
         "v": _round(row.get("vs Price")),
         "own": _whole(row.get("CashOwn"), 100),
         "g": _whole(row.get("GppOwn"), 100),
+        "ow": [_round(row.get("CashOwn"), 2, 100), _round(row.get("GppOwn"), 2, 100)],  # a lineup's sum
         "q": wb.avail(row),
         "f": _round(row.get("Floor")),
         "ce": _round(row.get("CeilM")),
@@ -260,8 +263,9 @@ def player(row: dict, pool: dict[str, str], f: Files) -> dict[str, Any]:
     }
 
 
-def detail(row: dict, call: dict, f: Files) -> dict[str, Any]:
-    """What the panel's Numbers, Weeks and Model tabs show for him."""
+def detail(row: dict, call: dict, f: Files, words: Any = None) -> dict[str, Any]:
+    """What the panel's Numbers, Weeks and Model tabs show for him. `words` puts a call in plain words."""
+    words = words or _words
     key = (normalize_name(str(row.get("Name") or "")), str(row.get("Team") or ""))
     extra = f.extra.get(wb.pid(row), {})
     found = re.findall(r"Proj [▼▲]\??|FADE↓|USAGE[↑↓]|INJ\+", str(row.get("Edge") or ""))
@@ -281,9 +285,9 @@ def detail(row: dict, call: dict, f: Files) -> dict[str, Any]:
         "dv": f.dk_average.get(wb.pid(row)),
         "cl": [
             call.get("cash") or "",
-            _words(call.get("cash_reason")),
+            words(call.get("cash_reason")),
             call.get("gpp") or "",
-            _words(call.get("gpp_reason")),
+            words(call.get("gpp_reason")),
             call.get("stack") or "",
             call.get("alt") or "",
             _round(call.get("opt_pct"), 1, 100),
@@ -293,12 +297,51 @@ def detail(row: dict, call: dict, f: Files) -> dict[str, Any]:
     }
 
 
-def _words(text: object) -> str:
+# a name and his salary: every gap in cash chance below is after paying for the salary
+PRICED = r"(.+? \(\$[\d,]+\))"
+PLAIN = (  # the plays model's phrases, in words that need no glossary
+    (
+        r"FADE↓ \([^)]*?-?([\d.]+) pts\) applied; now (?:costs )?([\d.]+) points of Cash % "
+        r"(?:behind|against) " + PRICED,
+        r"Less \1 points for scoring above his usage. For the price, \3 has a cash chance \2 points better",
+    ),
+    (r"FADE↓ \([^)]*?-?([\d.]+) pts\) applied", r"Less \1 points for scoring above his usage"),
+    (
+        r"Costs ([\d.]+) points of Cash % against " + PRICED + " at the same price",
+        r"For the price, \2 has a cash chance \1 points better",
+    ),
+    (r"Low Cash % for his price", "A low cash chance for his price"),
+    (r"([\d.]+) more points of Cash % at the price", r"\1 points of cash chance for the price"),
+    (r"Among the best Cash % at", "Among the best cash chances at"),
+    (r"Best Cash % for his price", "Cash chance for his price"),
+    (r"matches his best price alternative on Cash %", "as good as anyone at his price for cash"),
+    (
+        r"still beats his price alternatives by ([\d.]+) points of Cash %",
+        r"still \1 points of cash chance better than anyone at his price",
+    ),
+    (r"points of Cash %", "points of cash chance"),
+    # the chalk's gaps are in the double-up's cash chance, not in points he scores
+    (r"(is only|by) ([\d.]+) points( better)?\)", r"\1 \2 points of cash chance\3)"),
+    (r"is within -?([\d.]+) points\)", r"is within \1 points of cash chance)"),
+    (r"How much of the double-up plays him", "Cash ownership"),
+    (r"simulated top-1% lineups", "the best lineups we simulated"),
+    (r"a 10th percentile of ([\d.]+) points", r"a bad day is about \1 points"),
+    (r": NEUTRAL on what is left", ": neither a core play nor a fade"),
+    (r": (?:CORE|PLAY) on what is left", ": still a play"),
+    (r" points applied \(R\d+[^)]*\)", " points for it"),
+)
+
+
+def _words(text: object, doubtful: Iterable[str] = ()) -> str:
+    """A call's reason in plain words. The plays model calls a doubtful player OUT (it treats both alike):
+    `doubtful` names the ones the rest of the page calls doubtful."""
     out = str(text or "")
+    for name in doubtful:
+        out = out.replace(f"{name} OUT", f"{name} doubtful")
     for code, plain in (("CalPts", "points"), ("CashOwn", "cash ownership"), ("GppOwn", "GPP ownership")):
         out = out.replace(code, plain)
-    # the gap is in the double-up's cash chance, not in points he scores
-    out = re.sub(r"(\(?)(is only|by) ([\d.]+) points( better)?", r"\1\2 \3 points of cash chance\4", out)
+    for said, plain in PLAIN:
+        out = re.sub(said, plain, out)
     return re.sub(r" \(R\d+[^)]*\)", "", out).replace(" -", " \u2212")
 
 
@@ -564,6 +607,7 @@ def practice(inp: WeekInputs) -> dict[str, str]:
     }
 
 
+GOOD_OFFENSE = 24.0  # expected points at which the offense a defense faces counts against it
 ROLE = {
     wb.VALUE: "good price",
     wb.CASH: "steady floor",
@@ -592,6 +636,22 @@ def _games(row: dict, log: list[dict]) -> str:
     return f"over five games back to Week {weeks[-1]}" if weeks[0] - weeks[-1] >= 7 else ""
 
 
+def _against(said: str, row: dict) -> str:
+    """Every fact is listed, so one that argues against him says so: a tough matchup, or a defense facing a
+    good offense."""
+    parts, low = [], []
+    for part in said.split(", "):
+        faces = re.search(r"^\w+ is expected to score ([\d.]+)$", part)
+        bad = part == "tough matchup" or (faces and float(faces[1]) >= GOOD_OFFENSE)
+        (low if bad else parts).append(part)
+    return ", ".join(
+        [
+            *parts,
+            *(f"against him: {p}" if row.get("Position") != "DST" else f"against them: {p}" for p in low),
+        ]
+    )
+
+
 def start(inp: WeekInputs, lines: dict | None = None) -> list[dict]:
     """The suggested starting pool (`week_board.starting_pool`, the same list as the old page's button): who,
     for which pool, and why. Those already in his pool are on it too: the
@@ -608,6 +668,7 @@ def start(inp: WeekInputs, lines: dict | None = None) -> list[dict]:
 
     def why(row: dict) -> str:
         said = _plain_facts(about[wb.pid(row)].why)
+        said = _against(said, row)
         few = _games(row, log[f"{normalize_name(str(row.get('Name') or ''))}|{row.get('Team')}"])
         return re.sub(r" a game( lately)?", rf"\g<0>, {few}", said, count=1) if few else said
 
@@ -629,6 +690,11 @@ def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -
     past = replay(edge, f.changes)
     gone = set(past["gone"])
     calls = {(c.get("name"), c.get("team")): c for c in (inp.calls or {}).get("calls") or []}
+    doubtful = [str(r.get("Name")) for r in edge if wb.avail(r) == "D"]
+
+    def words(text: object) -> str:
+        return _words(text, doubtful)
+
     shown = [r for r in edge if (num(r.get("CalPts")) or 0) >= 1 or pool.get(wb.pid(r)) or wb.pid(r) in gone]
     players = []
     for r in shown:
@@ -650,11 +716,15 @@ def payload(inp: WeekInputs, pool: dict[str, str], files: Files | None = None) -
         ),
         "news": reasons.teams(inp.team_news or {}, edge),
         "columns": [[g, [[c[0], c[1], c[2]] for c in cols]] for g, cols in NUMBERS.items()],
-        "detail": {wb.pid(r): detail(r, calls.get((r.get("Name"), r.get("Team")), {}), f) for r in shown},
+        "detail": {
+            wb.pid(r): detail(r, calls.get((r.get("Name"), r.get("Team")), {}), f, words) for r in shown
+        },
         "replay": {"cap": past["cap"], "t": past["t"]},
         "games": games(edge, f, inp.team_weeks or [], lines),
         "stacks": stacks((inp.stacks or {}).get("rows") or []),
         "start": start(inp, lines),
+        "models": models.payload(inp, edge, words),
+        "props": dict(zip(("l", "note"), week_page.prop_lines(inp), strict=True)),
         "usage": usage.teams(edge, inp.usage_weeks or [], inp.team_weeks or []),
         "flex": flex_line(edge),
         "owned": any(num(r.get("CashOwn")) for r in edge) or any(num(r.get("GppOwn")) for r in edge),

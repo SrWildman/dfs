@@ -147,23 +147,27 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
     ),
     (
         "The Week page",
-        "Four views. Build: the slate seven ways (Value, Map, Ownership, Workload, Games, Stacks, Table), "
-        "all sharing one pool and one set of filters. Every player on it has a C and a G button: C for your "
-        "cash pool, G for GPP, both for both. Press a name and everything about him opens on the right: why "
-        "his number is what it is, practice, his numbers, his weeks and the model. Press a game for both "
-        "teams. Lock: your lineups side by side, what needs you before kickoff and who fits a spot. A swap "
-        "there is a plan kept in your browser: make it here or on DraftKings and the page checks it off. "
-        "Close: what the week made or cost, why, and Color Wars. More: builds and your rules, contests, "
-        "bankroll, leagues, team usage, sources, the glossary and every command. A source that has not "
+        "Four views. Build: the slate eight ways (Value, Map, Ownership, Workload, Games, Stacks, Models, "
+        "Table), all sharing one pool and one set of filters. Models has the tool's own lists: the cash "
+        "core, GPP targets and the signals. Every player on it has a C and a G button: C for your cash "
+        "pool, G for GPP, one or the other (a GPP build can use anyone in your pool). Press a name and "
+        "everything about him opens on the right: why his number is what it is, practice, his numbers, "
+        "his weeks and the model. Press a game for both teams. Lock: your lineups side by side, what "
+        "needs you before kickoff and who fits a spot. A swap there is a plan kept in your browser: make "
+        "it here or on DraftKings and the page checks it off. Close: what the week made or cost, why, and "
+        "Color Wars. More: builds and your rules, contests, bankroll, leagues, team usage, sources, the "
+        "glossary and every command. A source that has not "
         "published yet shows as not published, not failed.",
     ),
     (
         "Smaller things on the page",
-        "Who is out, at the top, lists your hurt players, then every team. Find a player: press / and type. "
+        "Who is out, at the top, lists your hurt players, then every team. Press / and type to find a player "
+        "or a page, or ask for a list (cheap receivers, WRs under 5k); spelling does not matter. More, "
+        "Glossary lists where everything is. "
         "The suggested link beside your pool counts opens a first batch to add or edit. Who gets the ball on "
         "a team opens from a game, from a player's Weeks or from More, Usage. Old page, at the top right, "
-        "still has comparing players, prop lines by market, adding several at once, salary watch and the "
-        "entry plan. dfs week page writes the old page as a file that changes nothing.",
+        "still has comparing players, adding several at once and the entry plan. dfs week page writes "
+        "the old page as a file that changes nothing.",
     ),
     (
         "The Week server",

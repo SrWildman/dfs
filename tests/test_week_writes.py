@@ -127,7 +127,7 @@ def inp_for(d, rows=None):
 
 def test_read_finds_columns_by_header_and_the_rules_box_above_the_builds(edits):
     live = edits.read()
-    assert live.ok and live.pool == {"id-Qb Alpha": "Both"}
+    assert live.ok and live.pool == {"id-Qb Alpha": "Cash"}  # the sheet says Both, which reads as Cash
     assert live.rules_found and live.rules["Never use"] == "Rb Fine" and live.rules["Max exposure"] == ""
     assert edits.edge_columns() == {"Pool": "A", "Name": "B", "Id": "D"}
 
@@ -152,7 +152,7 @@ def test_a_pool_write_is_one_batch_under_the_lock_read_back_and_logged(edits, sh
     assert len(sheet.writes) == 1 and set(sheet.writes[0][1]) == {"A4", "A2"}  # one batch, column by header
     assert sheet.get(EDGE, 4, 0) == "Cash" and lock.taken == 1 and not lock.held
     log = (tmp_path / "edits.log").read_text()
-    assert "EdgeRaw!A4 Wr Value: - -> Cash" in log and "EdgeRaw!A2 Qb Alpha: Both -> -" in log
+    assert "EdgeRaw!A4 Wr Value: - -> Cash" in log and "EdgeRaw!A2 Qb Alpha: Cash -> -" in log
 
 
 def test_a_pool_cell_changed_in_the_sheet_is_refused_and_nothing_is_written(edits, sheet, tmp_path):
@@ -246,20 +246,20 @@ def test_a_bulk_write_refuses_bad_values_duplicates_and_a_closed_week(edits, she
     assert sheet.writes == []
 
 
-def test_add_kind_and_drop_cash_only():
+def test_add_kind_and_drop_cash_only():  # Cash or GPP, never both; a Both on the sheet is Cash
     assert [week_writes.add_kind(v, "Cash") for v in ("", "Cash", "GPP", "Both")] == [
         "Cash",
         "Cash",
-        "Both",
-        "Both",
+        "Cash",
+        "Cash",
     ]
     assert [week_writes.add_kind(v, "GPP") for v in ("", "Cash", "GPP", "Both")] == [
         "GPP",
-        "Both",
+        "Cash",  # a GPP build uses him already
         "GPP",
-        "Both",
+        "Cash",
     ]
-    assert [week_writes.drop_cash_only(v) for v in ("", "Cash", "GPP", "Both")] == ["", "", "GPP", "Both"]
+    assert [week_writes.drop_cash_only(v) for v in ("", "Cash", "GPP", "Both")] == ["", "", "GPP", ""]
 
 
 # -- the rules box -------------------------------------------------------------------------------------------
@@ -318,7 +318,7 @@ def test_the_stack_pick_writes_more_items_on_max_exposure_only(edits, sheet, tmp
     assert sheet.get(ss.TAB, 4, ss.NAME_INDEX) == ""
 
 
-def test_a_pivot_pools_him_as_both_and_wait_writes_nothing(edits, sheet, tmp_path):
+def test_a_pivot_pools_him_as_cash_and_wait_writes_nothing(edits, sheet, tmp_path):
     rows = [*slate_rows(), row("Wr Near", "WR", "NE", "NYJ", 8500, 16.0)]
     sheet.put(EDGE, len(rows) + 1, 1, "Wr Near")
     sheet.put(EDGE, len(rows) + 1, 3, "id-Wr Near")
@@ -331,7 +331,7 @@ def test_a_pivot_pools_him_as_both_and_wait_writes_nothing(edits, sheet, tmp_pat
     pick = week_board.pid(star.pivots[0])
     week_actions.decide(edits, inp, key=star.key, option="pivot", pivot=pick, rules_was={})
     at = next(r for r in range(2, 20) if sheet.get(EDGE, r, 3) == pick)
-    assert sheet.get(EDGE, at, 0) == "Both"
+    assert sheet.get(EDGE, at, 0) == "Cash"
     assert week_actions.answers(inp)[star.key]["pivot_id"] == pick
     week_actions.decide(edits, inp, key=star.key, option="undo", rules_was={})
     assert sheet.get(EDGE, at, 0) == "" and star.key not in week_actions.answers(inp)
@@ -356,18 +356,18 @@ def test_play_adds_him_as_cash_and_undo_takes_back_both_writes(edits, sheet, tmp
     assert "Wr Value" not in sheet.get(ss.TAB, 2, ss.NAME_INDEX)
 
 
-def test_play_on_a_gpp_player_makes_him_both_and_on_a_pooled_one_changes_nothing(edits, sheet, tmp_path):
+def test_play_on_a_gpp_player_makes_him_cash_and_on_a_pooled_one_changes_nothing(edits, sheet, tmp_path):
     inp = inp_for(tmp_path, chalk_rows())
     sheet.put(EDGE, 4, 0, "GPP")
     _, pool = week_actions.decide_pool(
         edits, inp, key="chalk:id-Wr Value", option="play", rules_was=edits.read().rules
     )
-    assert pool == {"id-Wr Value": "Both"}
+    assert pool == {"id-Wr Value": "Cash"}
     before = len(sheet.writes)
     _, pool = week_actions.decide_pool(
         edits, inp, key="chalk:id-Qb Alpha", option="play", rules_was=edits.read().rules
     )
-    assert pool == {"id-Qb Alpha": "Both"} and len(sheet.writes) == before + 1  # the rules line only
+    assert pool == {"id-Qb Alpha": "Cash"} and len(sheet.writes) == before + 1  # the rules line only
 
 
 def test_fade_takes_out_a_cash_only_player_and_leaves_the_rest_alone(edits, sheet, tmp_path):
@@ -376,13 +376,14 @@ def test_fade_takes_out_a_cash_only_player_and_leaves_the_rest_alone(edits, shee
     text, pool = week_actions.decide_pool(
         edits, inp, key="chalk:id-Wr Value", option="fade", rules_was=edits.read().rules
     )
-    assert pool == {"id-Wr Value": ""} and sheet.get(EDGE, 4, 0) == "" and "Cash only" in text
+    assert pool == {"id-Wr Value": ""} and sheet.get(EDGE, 4, 0) == "" and "he was Cash" in text
     week_actions.decide_pool(edits, inp, key="chalk:id-Wr Value", option="undo", rules_was=edits.read().rules)
     assert sheet.get(EDGE, 4, 0) == "Cash"  # undo put him back
+    sheet.put(EDGE, 2, 0, "GPP")
     text, pool = week_actions.decide_pool(
         edits, inp, key="chalk:id-Qb Alpha", option="fade", rules_was=edits.read().rules
     )
-    assert pool == {"id-Qb Alpha": "Both"} and "left alone (he is Both there)" in text
+    assert pool == {"id-Qb Alpha": "GPP"} and "left alone (he is GPP there)" in text
 
 
 def test_undo_leaves_a_pool_cell_changed_since_and_says_so(edits, sheet, tmp_path):
@@ -406,7 +407,7 @@ def test_a_stack_pick_adds_the_qb_and_mates_as_gpp_and_undo_takes_them_out(edits
     inp = inp_for(tmp_path)
     sheet.put(EDGE, 3, 0, "Cash")  # Qb Beta, Cash already
     _, pool = week_actions.decide_pool(edits, inp, key="stack", option="a", rules_was=edits.read().rules)
-    assert pool == {"id-Qb Beta": "Both", "id-Te Fade": "GPP"}
+    assert pool == {"id-Qb Beta": "Cash", "id-Te Fade": "GPP"}
     week_actions.decide_pool(edits, inp, key="stack", option="undo", rules_was=edits.read().rules)
     assert sheet.get(EDGE, 3, 0) == "Cash" and sheet.get(EDGE, 7, 0) == ""
 

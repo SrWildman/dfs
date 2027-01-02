@@ -256,15 +256,15 @@ def test_a_bulk_write_reports_a_conflicting_cell_on_its_own_row_and_try_again_wr
     ids = page.evaluate("window.dfsSel.ids()")
     assert len(ids) == 2
     names = [served.rows[[r["Id"] for r in served.rows].index(i)]["Name"] for i in ids]
-    served.sheet.put(EDGE, served.row_of(names[0]), 0, "Both")  # changed in the sheet behind the page's back
+    served.sheet.put(EDGE, served.row_of(names[0]), 0, "Cash")  # changed in the sheet behind the page's back
     page.locator("#bulkbar button[data-bulk=GPP]").click()
     settle(page)
-    assert served.pool(names[0]) == "Both" and served.pool(names[1]) == "GPP"  # one written, one refused
+    assert served.pool(names[0]) == "Cash" and served.pool(names[1]) == "GPP"  # one written, one refused
     issues = page.locator("#pool-issues li")
     assert (
         issues.count() == 1
         and names[0] in issues.inner_text()
-        and "the sheet has Both" in issues.inner_text()
+        and "the sheet has Cash" in issues.inner_text()
     )
     assert page.evaluate("window.dfsSel.ids().length") == 0
     issues.locator("button", has_text="Try again").click()
@@ -274,10 +274,10 @@ def test_a_bulk_write_reports_a_conflicting_cell_on_its_own_row_and_try_again_wr
 
 def test_changes_queue_while_a_write_runs_and_none_is_refused(page, served):
     page.locator('#board .seg[data-id="id-Qb Alpha"] button[data-v=GPP]').click()
-    page.locator('#board .seg[data-id="id-Qb Beta"] button[data-v=Both]').click()
-    page.locator('#board .seg[data-id="id-Qb Alpha"] button[data-v=Both]').click()
+    page.locator('#board .seg[data-id="id-Qb Beta"] button[data-v=Cash]').click()
+    page.locator('#board .seg[data-id="id-Qb Alpha"] button[data-v=Cash]').click()
     settle(page)
-    assert served.pool("Qb Alpha") == "Both" and served.pool("Qb Beta") == "Both"
+    assert served.pool("Qb Alpha") == "Cash" and served.pool("Qb Beta") == "Cash"
     assert page.locator(".toast.bad").count() == 0
 
 
@@ -463,7 +463,7 @@ def test_the_run_panel_is_the_weekly_buttons_curated_forms_and_recent_runs(page)
 
 def test_every_name_carries_the_pool_chip_and_the_data_likes_add_with_it(page, served):
     """Plan O item 2: every resolved `a.pl` outside a row that already has the control gets a chip with his
-    pool value; the chip opens Cash / GPP / Both / none, which writes the same cell; "+ Cash" / "+ GPP" adds a
+    pool value; the chip opens Cash / GPP / none, which writes the same cell; "+ Cash" / "+ GPP" adds a
     player listed as missing from the pool in one click."""
     until(page, "document.querySelectorAll('.pchip').length > 0")
     bare = page.evaluate(
@@ -483,7 +483,7 @@ def test_every_name_carries_the_pool_chip_and_the_data_likes_add_with_it(page, s
     pid = chip.get_attribute("data-id")
     name = page.evaluate(f"window.dfsPool.name({pid!r})")
     chip.click()
-    assert page.locator("#pool-pop .seg button").count() == 4
+    assert page.locator("#pool-pop .seg button").count() == 3
     page.locator("#pool-pop .seg button[data-v=GPP]").click()
     read_back(page, pid, "GPP")
     assert served.pool(name) == "GPP"
@@ -510,7 +510,7 @@ def test_a_slow_refresh_never_puts_an_old_pool_value_back_and_an_add_merges_with
     """The flake behind the chip test, made to happen every time: two writes on one player back to back (GPP,
     then "+ Cash"). The render the GPP write's refresh asked for reads the sheet (GPP) and is held on a gate
     until "+ Cash" has been read back, so it always lands after a newer read-back. The add is resolved
-    against the last read-back (Both, never a stale Cash or GPP), and no render puts an older value back."""
+    against the last read-back (Cash, never a stale GPP), and no render puts an older value back."""
     real = week_server.render_page
     gate = threading.Event()
 
@@ -536,16 +536,16 @@ def test_a_slow_refresh_never_puts_an_old_pool_value_back_and_an_add_merges_with
         f" return [window.dfsPool.saving({pid!r}), {shown}]; }})()"
     )
     assert saving  # shown as saving until it lands
-    assert at_click == "Both"  # resolved against the read-back: GPP + Cash
-    until(page, f"!window.dfsPool.saving({pid!r}) && window.dfsPool.get({pid!r}) === 'Both'")
-    assert served.pool(name) == "Both"
+    assert at_click == "Cash"  # resolved against the read-back: GPP + Cash is Cash
+    until(page, f"!window.dfsPool.saving({pid!r}) && window.dfsPool.get({pid!r}) === 'Cash'")
+    assert served.pool(name) == "Cash"
     assert page.evaluate("window.dfsLive.refreshing()")  # the GPP render is still held
-    gate.set()  # the stale render (GPP) lands now, after the Both read-back
-    read_back(page, pid, "Both")
-    assert page.evaluate(shown) == "Both"
+    gate.set()  # the stale render (GPP) lands now, after the Cash read-back
+    read_back(page, pid, "Cash")
+    assert page.evaluate(shown) == "Cash"
     page.evaluate("window.dfsLive.refreshNow()")
     until(page, "!window.dfsLive.refreshing()")
-    assert page.evaluate(f"window.dfsPool.get({pid!r})") == "Both" and page.evaluate(shown) == "Both"
+    assert page.evaluate(f"window.dfsPool.get({pid!r})") == "Cash" and page.evaluate(shown) == "Cash"
 
 
 SHADE_PROBE = """(() => {

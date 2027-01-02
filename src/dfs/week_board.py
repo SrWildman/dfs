@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from dfs import kickoff, nfl_calendar, small_slate, week_plays, week_pool
+from dfs.sources.edge import pool_mark
 from dfs.week_inputs import WeekInputs, parse_time
 from dfs.week_plays import FADE, POSITIONS, num
 
@@ -287,7 +288,7 @@ def board_of(
 
 
 def pool_by_name(inp: WeekInputs, live_pool: dict[str, str] | None) -> dict[str, str]:
-    """Name -> Cash / GPP / Both. Serve mode passes the sheet's pool (by Id), else the last saved snapshot."""
+    """Name -> Cash / GPP. Serve mode passes the sheet's pool (by Id), else the last saved snapshot."""
     if live_pool is None:
         return {k: v for k, v in inp.pool.items() if v}
     return {str(r.get("Name", "")): live_pool[pid(r)] for r in inp.edge or [] if live_pool.get(pid(r))}
@@ -301,7 +302,7 @@ def pool_by_id(inp: WeekInputs, live_pool: dict[str, str] | None) -> dict[str, s
 
 
 def in_kind(value: str, kind: str) -> bool:
-    return value == "Both" or value == kind
+    return pool_mark(value) == kind
 
 
 @dataclass
@@ -311,7 +312,7 @@ class PoolPanel:
     gaps: list[str]
     questionable: list[dict]  # pool rows that are Q / D
     out: list[dict]  # pool rows that are OUT / IR
-    start: list[tuple[dict, str]]  # the suggested starting pool: (row, Cash / GPP / Both), not yet pooled
+    start: list[tuple[dict, str]]  # the suggested starting pool: (row, Cash / GPP), not yet pooled
     salaries: dict[str, week_pool.Salary] = field(default_factory=dict)  # the Board's Pool summary
     stacks: list[week_pool.Stack] = field(default_factory=list)  # the Board's Your stacks
     check: list[tuple[dict, list[str]]] = field(default_factory=list)  # the Board's Pool check
@@ -330,10 +331,12 @@ def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
     for kind, by_pos in counts.items():
         if not sum(by_pos.values()):
             continue
-        missing = [p for p in POSITIONS if by_pos[p] == 0]
+        # a GPP lineup uses anyone in the pool, so only a position nobody in it plays is a gap there
+        have = by_pos if kind == "Cash" else {p: sum(c[p] for c in counts.values()) for p in POSITIONS}
+        missing = [p for p in POSITIONS if have[p] == 0]
         if missing:
             gaps.append(f"{kind}: no {', no '.join(missing)}")
-        if by_pos["DST"] == 1:
+        if have["DST"] == 1:
             gaps.append(f"{kind}: one DST")
     pooled = [rows[n] for n in pool if n in rows]
     questionable = [r for r in pooled if avail(r) in ("Q", "D")]
@@ -354,7 +357,7 @@ def pool_panel(inp: WeekInputs, b: Board, pool: dict[str, str]) -> PoolPanel:
 
 def starting_pool(b: Board, pool: dict[str, str]) -> list[tuple[dict, str]]:
     """The board's shown, healthy, non-fade players not already pooled: Value, Cash core and Chalk core as
-    Cash, Upside as GPP, both kinds as Both. A player Sam already pooled is never changed."""
+    Cash, the rest (Upside) as GPP. A player Sam already pooled is never changed."""
     out = []
     for r in b.rows():
         if not r.shown or r.fade or r.name in pool or avail(r.row) in week_plays.STATUS_WORD:
@@ -364,11 +367,9 @@ def starting_pool(b: Board, pool: dict[str, str]) -> list[tuple[dict, str]]:
 
 
 def kind_of(roles) -> str:
-    """The pool kind a set of board roles points to: Value / Cash core / Chalk core = Cash, Upside = GPP,
-    both = Both (the starting pool's rule, and the one-click add's)."""
-    cash = any(role in roles for role in CASH_ROLES)
-    gpp = UPSIDE in roles
-    return "Both" if cash and gpp else "Cash" if cash else "GPP"
+    """The pool kind a set of board roles points to: Value / Cash core / Chalk core = Cash (a GPP build uses
+    him too), Upside alone = GPP (the starting pool's rule, and the one-click add's)."""
+    return "Cash" if any(role in roles for role in CASH_ROLES) else "GPP"
 
 
 # -- the decisions -----------------------------------------------------------------------------------------
@@ -511,7 +512,7 @@ def decisions(
         rec = (answers or {}).get(d.key)
         if rec and rec.get("pivot"):
             d.answer, d.undo = "pivot", True
-            d.answer_text = f"Pivot lined up: {rec['pivot']} added to your pool as Both"
+            d.answer_text = f"Pivot lined up: {rec['pivot']} added to your pool as Cash"
         out.append(d)
     stacks = top_two_stacks(inp)
     if len(stacks) == 2:

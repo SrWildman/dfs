@@ -2,8 +2,8 @@
 // short key is) and everything below reads these. Keys are 'p' + Id for a player and 'g:' + away + home for a game.
 const PS = ['QB', 'RB', 'WR', 'TE', 'DST'], FX = ['RB', 'WR', 'TE'];
 const NAME = { QB: 'Quarterback', RB: 'Running Back', WR: 'Receiver', TE: 'Tight End', DST: 'Defense', FLEX: 'Flex' };
-const VIEWNAMES = ['Value', 'Map', 'Ownership', 'Workload', 'Games', 'Stacks', 'Table'];
-const TILE = { C: 'Cash', G: 'GPP', B: 'Both', '': '' }, MARK = { Cash: 'C', GPP: 'G', Both: 'B', '': '' };
+const VIEWNAMES = ['Value', 'Map', 'Ownership', 'Workload', 'Games', 'Stacks', 'Models', 'Table'];
+const TILE = { C: 'Cash', G: 'GPP', '': '' }, MARK = { Cash: 'C', GPP: 'G', '': '' }; // one or the other: a GPP lineup uses his cash players too
 const NC = 8; // the most number columns a row can show
 const NOBODY = { v: [], tg: [], cl: [], wk: [] };
 
@@ -51,6 +51,28 @@ function setBoard(d, colors) {
   }
 }
 
+// -- a name anywhere opens the player. Full names always; a surname alone only where the text is about one team (team '*': the page's short names). Two of a
+// team's players with one surname: the one who costs more, which is who the news is about
+const NAMES = { no: -1, by: {} };
+function namesOf(team) {
+  if (NAMES.no !== boardNo) { NAMES.no = boardNo; NAMES.by = {}; }
+  if (NAMES.by[team]) return NAMES.by[team];
+  const who = new Map(), all = [...shell.week.players].sort((a, b) => a.salary - b.salary);
+  for (const p of all) if (p.team === team && p.pos !== 'DST') who.set(surname(p.name), String(p.id));
+  if (team === '*') for (const x of ALL) who.set(sn(x), String(x.id)); // a list that uses the page's own short names
+  for (const p of all) for (const n of [p.name, p.name.replace(/\.$/, '')]) who.set(n, String(p.id)); // a sentence can end at "Jr"
+  const re = [...who.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return (NAMES.by[team] = { who, re: new RegExp('(?<![\\w-])(' + re + ')(?![\\w-])', 'g') });
+}
+function linked(text, team = '', self = '', wk = 0) { // `wk` opens him on that past week's game
+  if (!text) return [];
+  const { who, re } = namesOf(team);
+  return text.split(re).filter(Boolean).map((t) => {
+    const id = who.get(t);
+    return id && id !== self ? h('button', { type: 'button', cls: 'nml', on: { click: (e) => { e.stopPropagation(); open({ kind: 'player', id, wk }, e.currentTarget); } } }, t) : document.createTextNode(t);
+  });
+}
+
 // every player as he stood at one sync; value keeps today's price line
 const atSync = (i) => (i === NOW ? ALL : ALLG.filter((x) => D.replay.t[x.id]).map((x) => {
   const t = D.replay.t[x.id], c = t[0][i] || 0;
@@ -59,17 +81,19 @@ const atSync = (i) => (i === NOW ? ALL : ALLG.filter((x) => D.replay.t[x.id]).ma
 // one line for the flex spot: what a salary buys across RB, WR and TE together
 const fv = (x) => (D.flex ? x.c - (D.flex[0] * x.s / 1000 + D.flex[1]) : x.v);
 
-// -- colour: one ramp for every scale (blue low, grey middle, red high), a team's own only where a thing is a team
+// -- colour: one ramp for every scale, the sheet's own green, yellow and red (`sheet_color_scales`), deeper for a dark page.
+// Green is the good end and red the bad one; for ownership, green is hardly owned and red is chalk. A team's own only where a
+// thing is a team
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const teamRgb = (t) => rgb(TEAM[t] || '#8a92a0'), mixed = (v, a, b) => v.map((z) => Math.round(z * a + b)).join(',');
-const AT = [0, 0.24, 0.5, 0.72, 1], HOT = ['#3d93ff', '#78a9e8', '#a3a8b2', '#f2a63c', '#f2502f'];
+const AT = [0, 0.24, 0.5, 0.72, 1], HOT = ['#57bb8a', '#a5c87a', '#ffd666', '#f4a66a', '#e6685e'];
 const ramp = (t) => {
   let i = 0;
   while (i < 3 && t > AT[i + 1]) i++;
   const f = cl((t - AT[i]) / (AT[i + 1] - AT[i])), a = rgb(HOT[i]), b = rgb(HOT[i + 1]);
   return 'rgb(' + a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',') + ')';
 };
-// one color for how owned he is, everywhere: blue nobody, white 12%, red half the field. Not known yet is its own slate grey
+// one color for how owned he is, everywhere: green nobody, yellow 12%, red half the field. Not known yet is its own slate grey
 const qcol = (q) => (q === 'Q' ? 'var(--mb)' : 'var(--dn)');
 const UNSURE = 'rgb(74,81,93)';
 const ownAt = (o) => (o < 12 ? o / 24 : o < 30 ? 0.5 + (o - 12) / 18 * 0.22 : 0.72 + cl((o - 30) / 20) * 0.28);

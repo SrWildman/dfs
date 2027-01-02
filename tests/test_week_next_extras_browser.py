@@ -55,7 +55,8 @@ def usage_files(folder, rows):
 def extras(browser, tmp_path):
     served = Served(tmp_path)
     write_season(tmp_path / "data")
-    for path in (tmp_path / "data").rglob("*.json"):  # the closed week names someone on this slate
+    closed = [*(tmp_path / "data").rglob("*.json"), *(tmp_path / "data").rglob("decision_swings.csv")]
+    for path in closed:  # the closed week names someone on this slate
         path.write_text(path.read_text().replace("Lead Back", "Rb Fine"))
     usage_files(tmp_path / "data", served.rows)
     hurt = next(r for r in served.rows if r["Avail"] == "Q")
@@ -147,7 +148,7 @@ def test_the_suggested_pool_adds_everyone_and_takes_only_those_back_out(extras):
     pg, served, _ = extras
     link = pg.locator("#sub button:has-text('suggested')")
     count = int(link.inner_text().split()[0])
-    words = "{C: 'Cash', G: 'GPP', B: 'Both'}"
+    words = "{C: 'Cash', G: 'GPP'}"
     want = pg.evaluate(f"{OPEN}.map((z) => [z.id, {words}[z.m]])")
     assert count == len(want) > 2
     names = {r["Id"]: r["Name"] for r in served.rows}
@@ -213,7 +214,7 @@ def test_add_all_never_takes_out_someone_he_added_on_the_sheet_himself(extras):
     pg, served, _ = extras
     names = {r["Id"]: r["Name"] for r in served.rows}
     first = pg.evaluate(f"{OPEN}[0]")
-    his = {"C": "Cash", "G": "GPP", "B": "Both"}[first["m"]]
+    his = {"C": "Cash", "G": "GPP"}[first["m"]]
     served.sheet.put(EDGE, served.row_of(names[first["id"]]), 0, his)  # on the sheet, after the page read it
     count = len(start_ids(pg))
     pg.click("#sub button:has-text('suggested')")
@@ -260,7 +261,7 @@ def test_a_reload_while_add_all_saves_never_claims_his_own_pick(extras):
     pg, served, _ = extras
     first = pg.evaluate(f"{OPEN}[0]")
     name = next(r["Name"] for r in served.rows if r["Id"] == first["id"])
-    his = {"C": "Cash", "G": "GPP", "B": "Both"}[first["m"]]
+    his = {"C": "Cash", "G": "GPP"}[first["m"]]
     served.sheet.put(EDGE, served.row_of(name), 0, his)
     count = len(start_ids(pg))
     pg.click("#sub button:has-text('suggested')")
@@ -320,3 +321,29 @@ def test_a_player_whose_game_has_started_is_never_suggested(extras):
     if link.count():
         link.click()
         assert gone not in pg.locator("#panel").inner_text()
+
+
+def test_a_save_never_makes_the_open_panel_fade_in_again(extras):
+    """It is drawn again under him, in place: only a panel he opened arrives (Sam saw it flash)."""
+    pg, _, _ = extras
+    pg.locator("#sub button", has_text="suggested").click()
+    pg.wait_for_timeout(400)
+    pg.evaluate(
+        "window.ran = []; document.addEventListener('animationstart',"
+        " (e) => { if (e.target.closest('#panel')) window.ran.push(e.animationName); }, true)"
+    )
+    pg.locator("#panel button.cg.mini").first.click()
+    until(pg, "window.dfsNext.week.players.some((p) => p.pool)")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("window.ran") == []
+
+
+def test_a_players_name_inside_a_sentence_opens_him(extras):
+    """Anywhere on the page: here in Close, on that week's card."""
+    pg, _, _ = extras
+    pg.evaluate("location.hash = '#close/8'")
+    until(pg, "!!document.querySelector('#season .nml')")
+    name = pg.locator("#season .nml").first
+    who = name.inner_text()
+    name.click()
+    assert pg.locator("#panel h2").inner_text() == who

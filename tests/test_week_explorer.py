@@ -89,7 +89,7 @@ def test_the_data_has_every_priced_player_not_out_with_the_pool_and_roles(tmp_pa
     rows = [*slate_rows(), row("No Price", "WR", "A", "B", 0, 3.0)]
     inp = inputs(tmp_path, rows)
     b = week_board.board(inp)
-    data = week_explorer.payload(inp, b, {"id-Qb Alpha": "Both"})
+    data = week_explorer.payload(inp, b, {"id-Qb Alpha": "Cash"})
     names = {
         r[data["columns"].index(next(c for c in data["columns"] if c["key"] == "Name"))] for r in data["rows"]
     }
@@ -97,7 +97,7 @@ def test_the_data_has_every_priced_player_not_out_with_the_pool_and_roles(tmp_pa
     assert len(data["rows"]) == len(data["ids"]) == 9
     keys = [c["key"] for c in data["columns"]]
     alpha = data["rows"][data["ids"].index("id-Qb Alpha")]
-    assert alpha[keys.index("Pool")] == "Both"
+    assert alpha[keys.index("Pool")] == "Cash"
     assert alpha[keys.index(week_explorer.PER_K)] == pytest.approx(4.0)  # 24 / 6
     lens = {lens["key"]: lens for lens in data["lenses"]}
     assert lens["value"]["columns"][-1] == "Pool" and lens["value"]["chart"] == "value"

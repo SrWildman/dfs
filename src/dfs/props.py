@@ -347,56 +347,50 @@ BOOK_COLUMNS = [
 ]
 
 
-def _pair_per_line(group: pd.DataFrame, first: str, second: str) -> list[tuple[float, float]]:
-    """(line, de-vigged probability of `first`) for every line at which the book quotes BOTH sides."""
-    out = []
-    for line, part in group.groupby("line", dropna=False):
-        a = part.loc[part["side"] == first, "price"]
-        b = part.loc[part["side"] == second, "price"]
-        if len(a) and len(b):
-            out.append((line, devig_multiplicative(float(a.iloc[0]), float(b.iloc[0]))))
-    return out
-
-
 def book_probabilities(quotes: pd.DataFrame) -> pd.DataFrame:
     """One row per (event, player, stat, book): the de-vigged probability of the Over (or of Yes) at that
     book's line (`BOOK_COLUMNS`). A book listing several lines for one player/market keeps the pair
-    closest to a coin flip (its main line). An Over with no Under cannot be de-vigged and is dropped. A
-    Yes with no No gets the `ANYTD_YES_ONLY_VIG` haircut and `p_method = "yes_only"`."""
+    closest to a coin flip (its main line; the lower line on a tie). An Over with no Under cannot be de-vigged
+    and is dropped. A Yes with no No gets the `ANYTD_YES_ONLY_VIG` haircut and `p_method = "yes_only"`.
+
+    Plain dictionaries, not a groupby per book: a real pull has some 4,000 books' lines, and that took many
+    seconds on every read of the Week page."""
+    groups: dict[tuple, list[dict]] = {}
+    for quote in quotes.to_dict("records"):
+        key = tuple(None if pd.isna(quote[k]) else quote[k] for k in ("event_id", "stat", "player", "book"))
+        groups.setdefault(key, []).append(quote)
     rows = []
-    keys = ["event_id", "stat", "player", "book"]
-    for (event_id, stat, player, book), group in quotes.groupby(keys, dropna=False, sort=False):
-        first = group.iloc[0]
-        if stat == TD_STAT:
-            yes = group.loc[group["side"] == "yes", "price"]
-            no = group.loc[group["side"] == "no", "price"]
-            if not len(yes):
+    for group in groups.values():
+        first = group[0]
+        prices: dict[float | None, dict[str, float]] = {}  # line -> side -> the first price quoted for it
+        for quote in group:
+            line = None if first["stat"] == TD_STAT or pd.isna(quote["line"]) else float(quote["line"])
+            prices.setdefault(line, {}).setdefault(quote["side"], float(quote["price"]))
+        if first["stat"] == TD_STAT:
+            sides = prices[None]
+            if "yes" not in sides:
                 continue
-            if len(no):
-                p, method = devig_multiplicative(float(yes.iloc[0]), float(no.iloc[0])), "devig"
-            else:
-                p, method = (1.0 / float(yes.iloc[0])) / (1.0 + ANYTD_YES_ONLY_VIG), "yes_only"
             line = float("nan")
+            if "no" in sides:
+                p, method = devig_multiplicative(sides["yes"], sides["no"]), "devig"
+            else:
+                p, method = (1.0 / sides["yes"]) / (1.0 + ANYTD_YES_ONLY_VIG), "yes_only"
         else:
-            pairs = _pair_per_line(group, "over", "under")
+            lines = sorted(prices, key=lambda at: (at is None, at or 0.0))
+            pairs = [
+                (
+                    float("nan") if at is None else at,
+                    devig_multiplicative(prices[at]["over"], prices[at]["under"]),
+                )
+                for at in lines
+                if "over" in prices[at] and "under" in prices[at]
+            ]
             if not pairs:
                 continue
             line, p = min(pairs, key=lambda lp: abs(lp[1] - 0.5))
             method = "devig"
-        rows.append(
-            {
-                "event_id": event_id,
-                "commence_time": first["commence_time"],
-                "home_team": first["home_team"],
-                "away_team": first["away_team"],
-                "stat": stat,
-                "player": player,
-                "book": book,
-                "line": line,
-                "p": p,
-                "p_method": method,
-            }
-        )
+        kept = ("event_id", "commence_time", "home_team", "away_team", "stat", "player", "book")
+        rows.append({**{k: first[k] for k in kept}, "line": line, "p": p, "p_method": method})
     return pd.DataFrame(rows, columns=BOOK_COLUMNS)
 
 

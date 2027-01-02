@@ -1,7 +1,7 @@
 """What the served Week page's buttons do, as plain functions over a `week_writes.SheetEdits` (the server is
 only HTTP around these, so the tests drive them with a fake sheet).
 
-- **Pool** (`pool_change`): Cash / GPP / Both / none on a player, the same EdgeRaw Pool cell the sheet's
+- **Pool** (`pool_change`): Cash / GPP / none on a player, the same EdgeRaw Pool cell the sheet's
   dropdown writes. `start_pool` is "Add the suggested starting pool", one batch.
 - **Decisions** (`decide`): the server recomputes the decision from the week's data (the page sends only its
   key and the option), so a page cannot write anything but the three answers Sam chose:
@@ -10,10 +10,10 @@ only HTTP around these, so the tests drive them with a fake sheet).
     pick: `cash: Name` on Always use for the candidate picked (one spot holds one pick); his
     Rebuild cash button then rebuilds;
   - the GPP stack: `more QB`, `more Mate` on Max exposure (GPP builds only already);
-  - a Questionable star's pivot: that player's Pool cell to Both, and the answer saved in the week's
+  - a Questionable star's pivot: that player's Pool cell to Cash, and the answer saved in the week's
     decisions file (`week_inputs.save_input("decisions", ...)`); Wait for news writes nothing.
   Each answer also moves the pool (Plan N item 8): Play adds him as Cash, the stack its QB and mates as GPP,
-  the pivot as Both; Fade takes him out only when he was Cash only. Each answer can be undone; undo removes
+  the pivot as Cash; Fade takes him out only when he was Cash. Each answer can be undone; undo removes
   exactly what the answer wrote, the pool cells too (each only while it still holds what the answer wrote).
 
 Every write re-reads the cell first and refuses on a change (`week_writes.Conflict`), takes the run lock, and
@@ -68,7 +68,7 @@ def _ids_by_name(inp: WeekInputs) -> dict[str, str]:
 
 
 def _pool_add(edits: ww.SheetEdits, inp: WeekInputs, key: str, ids: list[str], kind: str, rec: dict) -> dict:
-    """Add `ids` to the pool as `kind` (from the sheet's own value: GPP + Cash is Both), remember what moved
+    """Add `ids` to the pool as `kind` (from the sheet's own value: GPP + Cash is Cash), remember what moved
     for the undo. Returns Id -> the value read back."""
     moved = edits.merge_pool(
         {i: (lambda cur, k=kind: ww.add_kind(cur, k)) for i in ids}, action="decide pool"
@@ -159,7 +159,7 @@ def decide_pool(
     cells written (Id -> the value read back).
 
     Decisions also move the pool (Plan N item 8): Play adds him as Cash, a stack pick adds the QB and mates as
-    GPP, the pivot adds him as Both, and Fade takes him out only when he was Cash only (else the pool is left
+    GPP, the pivot adds him as Cash, and Fade takes him out only when he was Cash (else the pool is left
     alone and the sentence says so). Undo takes back both the rules line and the pool cells."""
     rules_was = {str(k): str(v) for k, v in (rules_was or {}).items()}
     d = _find(inp, rules_was, key)
@@ -241,7 +241,7 @@ def decide_pool(
         if before != after:
             rec[POOL_NOTE + key] = {me: [before, after]}
             _save_answers(inp, rec)
-            return f"{said} Taken out of your pool (he was Cash only).", {me: after}
+            return f"{said} Taken out of your pool (he was Cash).", {me: after}
         where = f"he is {before} there" if before else "he is not in it"
         return f"{said} Your pool is left alone ({where}).", {me: after}
 
@@ -282,7 +282,7 @@ def decide_pool(
         pid, back = str(mine.get("pivot_id", "")), str(mine.get("was", ""))
         pool = {}
         if pid:
-            pool = edits.set_pool([{"id": pid, "value": back, "was": "Both"}], action="undo pivot")
+            pool = edits.set_pool([{"id": pid, "value": back, "was": "Cash"}], action="undo pivot")
         rec.pop(key, None)
         _save_answers(inp, rec)
         return (
@@ -295,7 +295,7 @@ def decide_pool(
     if pivot not in offered:
         raise ww.WriteError("pick one of the pivots the page offers")
     p = offered[pivot]
-    pool = edits.set_pool([{"id": pivot, "value": "Both", "was": pool_was}], action="pivot")
+    pool = edits.set_pool([{"id": pivot, "value": "Cash", "was": pool_was}], action="pivot")
     rec[key] = {
         "pivot": str(p.get("Name", "")),
         "pivot_id": pivot,
@@ -303,7 +303,7 @@ def decide_pool(
         "star": d.row.get("Name"),
     }
     _save_answers(inp, rec)
-    return f"{p.get('Name')} is in your pool as Both (a pivot from {d.row.get('Name')}).", pool
+    return f"{p.get('Name')} is in your pool as Cash (a pivot from {d.row.get('Name')}).", pool
 
 
 # -- the decisions log (blueprint Phase D) -------------------------------------------------------------------

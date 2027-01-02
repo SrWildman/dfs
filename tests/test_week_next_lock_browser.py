@@ -206,7 +206,7 @@ def test_everything_on_the_list_has_a_button_that_does_something(lock_page):
         assert bad not in text
     todo = pg.locator('#lock section:has(h2:text("Before lock"))')
     assert todo.locator("h2").count() == 1
-    assert todo.locator("b").count() == todo.locator("button").count()
+    assert todo.locator("b").count() == todo.locator("button:not(.nml)").count()  # a name opens him
     pg.locator('#lock button:text-is("Leave him in")').first.click()
     assert "You left" in pg.locator("#lock").inner_text()
 

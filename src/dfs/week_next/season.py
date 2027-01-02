@@ -78,6 +78,8 @@ class Files:
         self.swings: dict[int, list[dict]] = defaultdict(list)
         for r in ours("decision_swings.csv"):
             self.swings[_whole(r["week"]) or 0].append(r)
+        # a week closed after his pool was cleared has nobody in it: nothing to say
+        self.pool = {_whole(r["week"]): r for r in ours("pool_hits.csv") if _whole(r.get("pooled"))}
 
     def _ours(self, path: Path) -> list[dict]:
         return [r for r in _rows(path) if _whole(r.get("season")) == self.season]
@@ -228,6 +230,32 @@ def _own_slates(log: pd.DataFrame, away: pd.DataFrame, saved: dict[str, float]) 
     return {str(k): _n(g["net"].sum()) for k, g in away.groupby("SlateKey")}
 
 
+WINS = (  # `contests/winners.csv`'s measure -> the page's words, and how it is written
+    ("QB + 1 or more teammates (any position)", "Quarterback and a teammate", "share"),
+    ("QB + 2 or more WR/TE", "Quarterback and two or more receivers or tight ends", "share"),
+    ("Stack + a bring-back", "A stack and someone from the other team", "share"),
+    ("A RB with his own DST", "A running back with his own defense", "share"),
+    ("Ownership sum of the nine", "Ownership of all nine, added up", "sum"),
+    ("Salary left ($)", "Salary left over", "money"),
+)
+BANDS = {"<100": "Under 100", ">=180": "180 or more"}
+
+
+def what_wins(here: Path) -> dict[str, Any]:
+    """How the top 1% of the large GPPs he entered were built, beside the whole field, and how often he wins a
+    head-to-head by his own score (every season)."""
+    rows = {r["measure"]: r for r in _rows(here / "winners.csv")}
+    found = [(rows[m], say, kind) for m, say, kind in WINS if m in rows]
+    return {
+        "contests": _whole(found[0][0].get("contests")) if found else 0,
+        "rows": [[say, _n(r["top1"], 4), _n(r["field"], 4), kind] for r, say, kind in found],
+        "bands": [
+            [BANDS.get(r["band"], r["band"].replace("-", " to ")), _whole(r["n"]), _n(r["win_rate"], 3)]
+            for r in _rows(here / "h2h_bands.csv")
+        ],
+    }
+
+
 def one_week(f: Files, week: int, decisions: list[dict]) -> dict[str, Any] | None:
     """One week's results, or None when the log has no entry of his in it."""
     log = f.log[(f.log["Season"] == f.season) & (f.log["Week"] == week)]
@@ -289,6 +317,9 @@ def one_week(f: Files, week: int, decisions: list[dict]) -> dict[str, Any] | Non
             if round(float(o.get("points") or 0), 2) in real  # not one that only played for $1
         ],
         "won": _won(review, contests),
+        "pool": [_whole(f.pool[week][k]) or 0 for k in ("pooled", "pooled_hits", "likes", "likes_hits")]
+        if week in f.pool
+        else None,
         "ex": _exposure((exposure.get("actual") or {}).get("rows") or [], at_lock),
         "g": {k: _n(v) for k, v in (close.get("by_group") or {}).items()},
         "gs": _own_slates(log, away, close.get("by_group") or {}),
@@ -400,6 +431,7 @@ def _stamp(data_dir: Path, season: int) -> tuple:
         data_dir / "contests" / "edge_at_lock.csv",
         *(data_dir / "slates").glob("*/contests/edge_at_lock.csv"),
         data_dir / "contests" / "decision_swings.csv",
+        *(data_dir / "contests" / f"{n}.csv" for n in ("pool_hits", "winners", "h2h_bands")),
         data_dir / "current" / "unmatched_fantasypros.csv",
         data_dir / "current" / "odds_credits.json",
     ]
@@ -431,6 +463,7 @@ def _built(data_dir: str, season: int, week: int, stamp: tuple) -> str:  # noqa:
                 for w, v in ((close.get("edge") or {}).get("weeks") or {}).items()
             },
             "record": contest_record(log, season),
+            "wins": what_wins(here / "contests"),
             "bank": bankroll(f.saved("bankroll", week)),
             "leagues": leagues(week_inputs.read_json(here / "week" / "inputs" / "season_long.json") or {}),
             "unmatched": [r.get("Name") or "" for r in _rows(here / "current" / "unmatched_fantasypros.csv")],

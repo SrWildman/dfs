@@ -120,8 +120,8 @@ def data_likes(b: Board, edge: list[dict], pool: dict[str, str]) -> list[Like]:
 
 
 def sheet_ids(likes: list[Like]) -> tuple[list[str], list[str]]:
-    """The two id lists Edge Finder's hidden favourites columns hold: Cash (Cash and Both) and GPP (GPP only),
+    """The two id lists Edge Finder's hidden favourites columns hold: Cash and GPP,
     each in the list's order. The Board shows Cash first then GPP, and drops whoever is already pooled."""
-    cash = [like.id for like in likes if like.kind in ("Cash", "Both") and like.id]
+    cash = [like.id for like in likes if like.kind == "Cash" and like.id]
     gpp = [like.id for like in likes if like.kind == "GPP" and like.id]
     return cash, gpp

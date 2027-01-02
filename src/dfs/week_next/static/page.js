@@ -3,7 +3,7 @@ const TOKEN = meta('dfs-token');
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 5000;
 const VIEWS = { build: 'Build', lock: 'Lock', close: 'Close', more: 'More' };
-const KIND = { Cash: 'In your cash pool', GPP: 'In your GPP pool', Both: 'In both your pools' };
+const KIND = { Cash: 'In your cash pool', GPP: 'In your GPP pool' };
 const STATUS = { OUT: 'Out', IR: 'Injured reserve', D: 'Doubtful', Q: 'Questionable' };
 
 // what the page is showing; `week` is the last /api/week answer
@@ -21,7 +21,6 @@ function h(tag, props, ...kids) {
   node.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false && k !== ''));
   return node;
 }
-const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-\u2010-\u2015]/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
 const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(TOKEN);
 // each source in his words; one without a name here shows its own
 const SOURCE = { draftkings: 'DraftKings salaries', projections: 'TFFB projections', fantasypros: 'FantasyPros', espn: 'ESPN', sleeper: 'Sleeper', nfl_odds: 'Odds', odds_props: 'Player props', nflverse_injuries: 'Injuries', nflverse_depth: 'Depth charts', nflverse_games: 'The schedule', usage: 'Usage', usage_weeks: 'Usage by week', snaps: 'Snaps', pbp: 'Play by play', ffopportunity: 'Expected points from usage',
@@ -165,6 +164,7 @@ const PANELS = {
   },
 };
 
+let drawn = ''; // which panel is on show
 function drawPanel() {
   const at = S.panel, team = !at ? '' : at.kind === 'player' ? (byId(at.id) || {}).team : at.kind === 'game' && G[at.id] ? G[at.id].h : at.kind === 'team' ? at.id : '';
   const color = S.week && S.week.colors[team];
@@ -175,8 +175,9 @@ function drawPanel() {
   for (const [id, kind] of [['out', 'out'], ['health', 'health'], ['ask-open', 'chat'], ['job-see', 'job']]) $(id).setAttribute('aria-expanded', String(!!at && at.kind === kind));
   draw(); // the board gives way to the panel, and the panel's own templates fill
   drawHealth(); // the line is shorter beside the panel, so it is never cut off
-  if (!at) return;
-  const sheet = PANELS[at.kind](at);
+  if (!at) { drawn = ''; return; }
+  const sheet = PANELS[at.kind](at), same = drawn === at.kind + (at.id || ''); // the same panel again, after a press or a save, does not fade in again
+  drawn = at.kind + (at.id || ''); sheet.classList.toggle('still', same);
   $('back').hidden = !S.back;
   if (S.back) $('back').textContent = 'Back to ' + BACK[S.back.kind];
   $('panel').classList.toggle('backed', !!S.back);
@@ -243,19 +244,65 @@ function toast(text) {
 const toggle = (kind) => (S.panel && S.panel.kind === kind ? shut() : open({ kind }));
 
 // -- find a player
-// every word he types has to start a word of the player's name, his position, or his team's code, city or nickname
+// a player by any words of his name, position or team; then by his initials; then by a name he half remembers
 const words = (p) => p.words || (p.words = (plain(p.name) + ' ' + p.pos.toLowerCase() + ' ' + p.team.toLowerCase() + ' ' + plain(S.week.cities[p.team] || '') + (p.pos === 'DST' ? ' defense' : '')).split(' '));
-function found() {
-  const q = plain($('q').value);
-  if (q.length < 2 || !S.week) return null;
-  const typed = q.split(' '), list = S.week.players.filter((p) => typed.every((t) => words(p).some((w) => w.startsWith(t))));
+const cityWords = (t) => plain(S.week.cities[t] || '').split(' ').filter((w) => !['new', 'bay', 'city'].includes(w));
+function people(typed, paged) {
+  const all = S.week.players, list = all.filter((p) => typed.every((t) => (posOf(t) && p.pos === posOf(t)) || words(p).some((w) => w.startsWith(t))));
   const named = (p) => plain(p.name).split(' ').some((w) => w.startsWith(typed[0]));
-  return list.length ? list.sort((a, b) => named(b) - named(a)) : S.week.players.filter((p) => plain(p.name).replace(/ /g, '').includes(q.replace(/ /g, '')));
+  const his = (p) => typed.includes(p.team.toLowerCase()); // "dal wrs" are Dallas's before anyone called Dalen
+  if (list.length) return list.sort((a, b) => his(b) - his(a) || named(b) - named(a));
+  const whole = typed.join(''), some = all.filter((p) => plain(p.name).replace(/ /g, '').includes(whole) || (whole.length > 2 && initials(p.name) === whole));
+  if (some.length || whole.length < 4 || paged) return some; // a page he named outright needs no near misses
+  const near = (p) => Math.max(fits(whole, plain(p.name).replace(/ /g, '')), typed.reduce((a, t) => Math.min(a, best(t, words(p))), 1));
+  return all.map((p) => [near(p), p]).filter(([v]) => v >= 0.5).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
 }
+// "is gibbs playing": whoever is named outright somewhere in a longer question, by the most of his name
+function inside(typed) {
+  const hits = S.week.players.filter((p) => p.pos !== 'DST').map((p) => { const own = plain(p.name).split(' '), n = typed.filter((t) => t.length > 2 && own.includes(t)); return [n.length, n.includes(plain(surname(p.name)).split(' ').pop()), p]; });
+  const most = Math.max(0, ...hits.map(([n]) => n)), by = (t) => hits.filter(([n, , p]) => n && plain(p.name).split(' ').includes(t)), lasts = (t) => by(t).some(([, last]) => last);
+  // "patrick mahomes" with neither man here: a first and a last name of two others is nobody
+  const [a, b] = typed, odd = (t) => !by(t).length && !MEANS[t] && !places([t]).length, only = (p) => typed.some((t) => by(t).length === 1 && by(t)[0][2] === p); // one Bijan is enough
+  if (most === 1 && typed.length === 2 && plain($('q').value) === typed.join(' ') && ((!lasts(a) && by(a).length && lasts(b)) || odd(a) || odd(b))) return [];
+  const top = hits.filter(([n, last, p]) => most && n === most && (last || n > 1 || only(p))).map(([, , p]) => p), used = top.flatMap((p) => plain(p.name).split(' '));
+  return [...top, ...hits.filter(([n, , p]) => n && n < most && only(p) && typed.some((t) => !used.includes(t) && plain(p.name).split(' ').includes(t))).map(([, , p]) => p)]
+    .sort((x, y) => typed.findIndex((t) => plain(x.name).split(' ').includes(t)) - typed.findIndex((t) => plain(y.name).split(' ').includes(t))); // in the order he typed them
+}
+// a game, by either team or both ("buf mia", "cowboys game")
+function matchups(typed) {
+  const ts = typed.filter((t) => !['game', 'games', 'matchup', 'vs', 'at'].includes(t)), of = (t) => Object.keys(S.week.cities).filter((c) => c.toLowerCase() === t || (t.length > 2 && cityWords(c).includes(t)));
+  const sets = ts.map(of);
+  if (!ts.length || sets.some((l) => !l.length)) return [];
+  return GK.filter((z) => sets.every((l) => l.some((c) => G[z].a === c || G[z].h === c))).slice(0, 2)
+    .map((z) => ({ title: `${G[z].a} at ${G[z].h}`, what: 'The game: total, spread, pace, weather, and both teams', go: () => open({ kind: 'game', id: z }) }));
+}
+// everything that fits: a list made from his words, games, pages, what a number means, players (whoever he named outright
+// first), and Claude for the rest
 const SHOW = 8;
+function found() {
+  const q = heard($('q').value);
+  if (q.length < 2 || !S.week) return null;
+  const typed = gist(q), made = S.week.board.players.length ? asked(typed) : null, to = places(typed).slice(0, 4), outright = to.some((z) => z.fit >= 0.85);
+  const few = typed.filter((t) => !['player', 'players'].includes(t)), all = people(q.split(' '), outright), some = all.length ? all : people(few.length ? few : typed, outright), deep = some.length ? [] : inside(typed), who = some.length ? some : deep;
+  const full = (p) => plain(p.name) === q || typed.some((t) => t.length > 2 && plain(p.name).split(' ').includes(t));
+  const sure = who.some((p) => p.pos !== 'DST' && full(p)) && !(deep.length && (outright || made));
+  const asks = /\b(mean|means|meaning|define|definition|what is|whats)\b/.test(q), key = typed.filter((t) => !/^(mean|means|meaning|define|definition)$/.test(t));
+  const terms = key.length ? GLOSS.filter(([t]) => rate(key, plain(t).split(' '), []) >= (asks ? 0.75 : 0.94)).slice(0, 2).map(([title, what]) => ({ title, what, go: toPlace('#more/Glossary', 'number-words') })) : [];
+  const week = (q.match(/\bweek (\d{1,2})\b/) || [])[1], past1 = week && +week >= 1 && +week < S.week.week ? [{ title: `Week ${+week}`, what: 'How it went, contest by contest', go: toPlace('#close/' + +week) }] : [];
+  const games = matchups(typed), list = made ? [{ title: made.title, what: made.what, go: toSlate(made.set) }] : [];
+  const first = to.filter((z) => !sure && z.fit >= 0.85), rest = to.filter((z) => !first.includes(z)), exact = first.filter((z) => rate(firm(typed), z.names, []) >= 0.94 && z.names.length <= typed.length + 1);
+  const room = Math.max(3, SHOW - games.length - list.length - terms.length - past1.length - to.length), named = who.slice(0, room);
+  const l = sure ? [...named, ...games, ...list, ...past1, ...rest, ...terms] : asks && terms.length ? [...terms, ...games, ...first, ...list, ...named, ...rest]
+    : [...past1, ...games, ...exact, ...list, ...first.filter((z) => !exact.includes(z)), ...terms, ...named, ...rest];
+  const said = $('q').value.trim();
+  l.more = Math.max(0, who.length - room);
+  l.none = !l.length;
+  if (l.length < 4 && q.length > 3) l.push({ title: 'Ask Claude', what: `\u201c${said}\u201d`, go: () => askClaude(said) });
+  return l;
+}
 
 function drawHits() {
-  const all = found(), list = all && all.slice(0, SHOW), box = $('hits'), q = $('q');
+  const list = found(), box = $('hits'), q = $('q');
   box.hidden = !list;
   q.setAttribute('aria-expanded', String(!!list));
   S.hit = Math.max(0, Math.min(S.hit, (list || []).length - 1));
@@ -263,14 +310,16 @@ function drawHits() {
   if (!list) return;
   box.replaceChildren(...(list.length ? list.map((p, i) => h('button', { type: 'button', cls: 'hit', role: 'option', id: 'hit' + i,
     tabindex: '-1', 'aria-selected': String(i === S.hit), on: { mousedown: (e) => e.preventDefault(), mousemove: () => { if (S.hit !== i) { S.hit = i; drawHits(); } }, click: () => pick(p) } },
-  h('b', null, p.name), h('span', null, `${p.pos} ${p.team} ${money(p.salary)}`), h('em', { cls: p.status === 'Q' ? 't-warn' : 't-down' }, STATUS[p.status] || ''), h('strong', null, p.points >= 1 && has(p.value) ? sg(p.value) : '')))
-    .concat(all.length > SHOW ? [h('p', { cls: 'hint' }, `${all.length - SHOW} more. Keep typing.`)] : [])
-    : [h('p', { cls: 'hint' }, 'Nobody on this slate by that name or team.')]));
+  ...(p.go ? [h('b', null, p.title), h('span', { cls: 'to' }, p.what)] : [h('b', null, p.name), h('span', null, `${p.pos} ${p.team} ${money(p.salary)}`), h('em', { cls: p.status === 'Q' ? 't-warn' : 't-down' }, STATUS[p.status] || ''), h('strong', null, p.points >= 1 && has(p.value) ? sg(p.value) : '')])))
+    .concat(list.more ? [h('p', { cls: 'hint' }, `${list.more} more players. Keep typing.`)] : [])
+    .concat(list.none ? [h('p', { cls: 'hint' }, 'No player, team or page by that name on this slate.')] : [])
+    : [h('p', { cls: 'hint' }, 'No player, team or page by that name on this slate.')]));
 }
 
 function pick(p) {
   $('q').value = ''; S.hit = 0; drawHits();
   S.from = $('q');
+  if (p.go) { $('q').blur(); p.go(); return; }
   open({ kind: 'player', id: p.id });
 }
 
@@ -279,7 +328,7 @@ $('q').addEventListener('blur', () => { $('hits').hidden = true; $('q').setAttri
 $('q').addEventListener('focus', drawHits);
 $('run-open').addEventListener('click', () => toggle('run'));
 $('q').addEventListener('keydown', (e) => {
-  const list = (found() || []).slice(0, SHOW);
+  const list = found() || [];
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.hit += e.key === 'ArrowDown' ? 1 : -1; drawHits(); }
   else if (e.key === 'Enter' && list[S.hit]) { e.preventDefault(); pick(list[S.hit]); }
   else if (e.key === 'Escape') { e.stopPropagation(); $('q').value = ''; drawHits(); $('q').blur(); }

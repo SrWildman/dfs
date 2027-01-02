@@ -867,7 +867,7 @@ def test_a_player_missing_from_the_pool_gets_a_one_click_add():
     from dfs import week_board as wb
 
     assert wb.kind_of(["Value"]) == "Cash" and wb.kind_of(["Upside"]) == "GPP"
-    assert wb.kind_of(["Cash core", "Upside"]) == "Both"
+    assert wb.kind_of(["Cash core", "Upside"]) == "Cash"
 
 
 # ---- the drawer's game log and prop lines (they replaced the sheet's Player tab, removal F9) -------------
@@ -881,7 +881,7 @@ def _drawer_inputs(tmp_path, week=11):
     return week_inputs.WeekInputs(season=2026, week=week, now=SAT, data_dir=tmp_path, edge=edge)
 
 
-def test_the_drawer_gets_this_weeks_prop_lines_by_market_and_never_another_weeks(tmp_path):
+def test_the_drawer_gets_this_weeks_prop_lines_by_market_and_never_another_weeks(tmp_path, monkeypatch):
     sample = json.loads(
         (Path(__file__).parent / "fixtures" / "odds_api" / "event_odds_sample.json").read_text()
     )
@@ -894,6 +894,9 @@ def test_the_drawer_gets_this_weeks_prop_lines_by_market_and_never_another_weeks
     assert lines["101"][1]["line"] == 72.5 and lines["101"][2]["line"] is None
     assert 0 < lines["101"][0]["p"] < 1 and lines["101"][0]["books"] >= 1
     assert note.startswith("Week 11 pull of Sat Nov 21")
+    with monkeypatch.context() as m:  # worked out once per pull: a second read costs nothing
+        m.setattr("dfs.props.book_probabilities", lambda quotes: pytest.fail("worked out again"))
+        assert week_page.prop_lines(_drawer_inputs(tmp_path)) == (lines, note)
     lines, note = week_page.prop_lines(_drawer_inputs(tmp_path, week=12))
     assert lines == {} and "No props pulled for week 12" in note
 

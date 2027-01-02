@@ -45,7 +45,7 @@ def test_every_edge_column_has_a_home_on_the_page():
 
 def test_a_missing_number_is_none_and_ownership_is_rounded_once():
     p = board.player(edge_row(CashOwn="0.5348", GppOwn=""), {"Ann Back": "Both"}, board.Files())
-    assert (p["own"], p["g"], p["v"], p["m"]) == (53, None, None, "B")
+    assert (p["own"], p["g"], p["v"], p["m"]) == (53, None, None, "C")
 
 
 def test_a_pooled_player_is_on_the_charts_whatever_he_projects():

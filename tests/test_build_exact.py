@@ -181,30 +181,6 @@ def test_the_rules_boxes_stack_rules_choose_the_cases(pool, universe, cap, make)
         assert exact(pool, cap, fixed=[qb], shape=sh.STACK, qb=qb, leaf_filter=test, rules=rules) == []
 
 
-@pytest.mark.slow
-def test_a_few_gpp_marked_players_become_cases_and_many_are_left_to_the_test(pool, universe, cap):
-    qb = small.qb_of(pool)
-    ranked = sorted((lu for lu in universe if sum(p.salary for p in lu) <= cap), key=lambda lu: -be.score(lu))
-    in_the_best = {p.name for lu in ranked[:40] for p in lu}
-    few = {p.name: "GPP" for p in [p for p in pool if p.name not in in_the_best][:3]}
-    for tags in (few, {**dict.fromkeys((p.name for p in pool), "Cash"), **few}):
-        leaf = ls.not_all_cash(tags)
-        assert be.rules_of(leaf).need_one_of == frozenset(few)
-        test = shape_test(sh.STACK, leaf)
-        lineups = exact(
-            pool, cap, fixed=[qb], shape=sh.STACK, qb=qb, leaf_filter=test, rules=be.rules_of(leaf)
-        )
-        assert all(any(p.name in few for p in lu) for lu in lineups)
-        assert small.scores(lineups) == small.best(universe, cap, K, test, holding=[qb])
-    everyone = ls.not_all_cash(dict.fromkeys((p.name for p in pool), "Both"))  # more than SCARCE marked
-    assert len(be.rules_of(everyone).need_one_of) > be.SCARCE
-    test = shape_test(sh.STACK, everyone)
-    lineups = exact(
-        pool, cap, fixed=[qb], shape=sh.STACK, qb=qb, leaf_filter=test, rules=be.rules_of(everyone)
-    )
-    assert small.scores(lineups) == small.best(universe, cap, K, test, holding=[qb])
-
-
 def test_max_from_one_game_stops_a_branch_early_and_changes_nothing_else(pool, universe, cap):
     qb = small.qb_of(pool)
 
@@ -222,9 +198,9 @@ def test_the_rerun_s_whole_lineup_test_says_what_it_checks():
     rules = st.Rules(max_per_game=5, stacks=StackRules(no_stack={"T00"}))
     tags = {"A": "GPP", "B": "Cash", "C": "Both"}
     gpp = be.rules_of(lineup_iterate._leaf(rules, tags, "gpp"))
-    assert gpp == be.LeafRules(need_one_of=frozenset({"A", "C"}), max_per_game=5, stacks=rules.stacks)
+    assert gpp == be.LeafRules(max_per_game=5, stacks=rules.stacks)  # nobody has to be marked GPP
     cash = be.rules_of(lineup_iterate._leaf(rules, tags, "cash"))
-    assert cash.need_one_of is None and cash.max_per_game == 5
+    assert cash.max_per_game == 5
     assert lineup_iterate._leaf(st.Rules(), tags, "cash") is None  # nothing to test, nothing to describe
 
 
@@ -291,13 +267,12 @@ def test_the_milp_checker_agrees_with_the_exact_search(pool, cap, shape):
     """The guard on exactness: HiGHS, which shares no search code with the branch-and-bound, finds the same
     (projection, salary) lists on the small slate, for the cash search (`shape` None) and every GPP shape."""
     own = {p.name: 0.02 + 0.03 * (i % 7) for i, p in enumerate(pool)}
-    leaf = ls.not_all_cash({p.name: ("GPP" if i % 3 == 0 else "Cash") for i, p in enumerate(pool)})
 
     def run():
         if shape is None:
             return ls.cash_lineups(pool, cap=cap, k=12)
         kwargs = {"own": own, "max_stack_own": 0.3} if shape == sh.CONTRARIAN else {}
-        return sh.shape_lineups(pool, shape, cap=cap, per_qb=4, leaf_ok=leaf, **kwargs)
+        return sh.shape_lineups(pool, shape, cap=cap, per_qb=4, **kwargs)
 
     with be.use("exact"):
         exact_, done_exact = run()

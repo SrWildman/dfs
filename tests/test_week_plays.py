@@ -230,9 +230,9 @@ def test_board_not_run_without_a_sync(tmp_path):
 
 
 def test_pool_players_show_their_pool_value_on_the_board(tmp_path):
-    inp = inputs(tmp_path, slate_rows(), pool={"Qb Alpha": "Both"})
+    inp = inputs(tmp_path, slate_rows(), pool={"Qb Alpha": "Cash"})
     alpha = board_row(render(inp), "Qb Alpha")
-    assert '<button type="button" data-v="Both" class=on disabled' in alpha
+    assert '<button type="button" data-v="Cash" class=on disabled' in alpha
 
 
 # -- Slate ------------------------------------------------------------------------------------------------
@@ -302,7 +302,7 @@ def test_changes_lists_status_calpts_new_outs_and_line_moves(tmp_path):
             r["CalPts"] = "20.0"  # +1.0: not a move
     write_prev(tmp_path, before, newer=now)
     write_csv(tmp_path / "current" / "edge.csv", now)
-    inp = inputs(tmp_path, pool={"Qb Alpha": "Both"})
+    inp = inputs(tmp_path, pool={"Qb Alpha": "Cash"})
     diff = week_plays.changes(inp.edge, inp.prev_edge, {"Qb Alpha"})
     assert [c.text for c in diff.status] == ["Qb Alpha (QB DAL): healthy to Questionable"]
     assert any("Wr Value" in c.text and "-4.5" in c.text for c in diff.calpts)
@@ -330,7 +330,7 @@ def test_changes_includes_builds_names_as_his(tmp_path):
         tmp_path,
         slate_rows(),
         suggest={"builds": [{"kind": "cash", "names": ["Wr Star"]}]},
-        pool={"Qb Alpha": "Both"},
+        pool={"Qb Alpha": "Cash"},
     )
     assert week_page.mine_names(inp) == {"Wr Star", "Qb Alpha"}
 
@@ -478,7 +478,7 @@ def live(page, **kw):
 def test_static_page_pool_segments_are_read_only_and_say_the_phrase(tmp_path):
     page = render(inputs(tmp_path, slate_rows()))
     seg = re.search(r'<span class="seg" data-id="id-Qb Alpha".*?</span>', page, re.S).group(0)
-    assert seg.count("disabled") == 4  # Cash, GPP, Both, none: shown, not writable
+    assert seg.count("disabled") == 3  # Cash, GPP, none: shown, not writable
     assert "add X, Y to my pool" in page and "pool-tick" not in page
 
 

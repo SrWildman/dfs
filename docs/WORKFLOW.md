@@ -197,7 +197,7 @@ status` means real, incomplete data, not a warning to ignore.
 **Where:** the Week page first (Tuesday to Friday). **Tabs:** Player Pool shows the result.
 
 **Build the pool on the Week page** (`dfs week serve`): **Best plays** on the Build view (the top players at
-every price, by position), then **More › Board** and **Explorer**. Every player has a pool square (Cash / GPP / Both / none), and "Your pool" has a starting-pool
+every price, by position), then **More › Board** and **Explorer**. Every player has a pool square (Cash / GPP / none), and "Your pool" has a starting-pool
 button that adds a first batch to edit. A click writes the same `Pool` cell the sheet's dropdowns write, so
 Player Pool follows. Lineups are built on Saturday (section 4).
 
@@ -208,7 +208,7 @@ is TFFB's and light on chalk), and every header's note on Player Pool, Lineups a
 In the sheet or the terminal there are three other ways to add a player, use any mix:
 
 ```
-Set the Pool dropdown in EdgeRaw to Cash/GPP/Both (use its header arrow
+Set the Pool dropdown in EdgeRaw to Cash or GPP (use its header arrow
   to sort/search, or the "Pool picking" filter view, rather than
   scrolling 743 rows)
 Type a name into Player Pool's own row 1 search box (live search against
@@ -683,12 +683,17 @@ rate); the close report shows one line per slate size, and nothing is fitted on 
 
 `dfs week serve` opens the Week page on this Mac only. Four words across the top are the week:
 
-- **Build**: the slate seven ways (Value, Map, Ownership, Workload, Games, Stacks, Table), sharing one pool and one set of
+- **Build**: the slate eight ways (Value, Map, Ownership, Workload, Games, Stacks, Models, Table), sharing one pool and one set of
   filters. **C** and **G** beside a name put him in your cash or GPP pool on the sheet, in one press. Press any player or game and
   his details open on the right; **Who is out** is the news team by team.
 - **Lock**: your lineups from the Lineups tab, what needs you first, and who fits a spot. A swap here is a plan: make it on your
   sheet, press **Check the sheet**, and the page checks it off.
 - **Close**: the season by week; press one for what happened and why. Color Wars has its own section, out of your real results.
+- **Models**, one of Build's views, has every list the tool makes itself: **Cash** (the last build's core and open
+  spots, the chalk, the plays model's calls), **GPPs** (upside, targets, under-owned, over-owned) and **Signals**.
+- **Find** (press `/`) takes a player, a team or a page, however you put it: "cash core", "bankrol", "jsn", "whos hurt". It
+  makes lists too: "cheap receivers", "WRs under 5k", "expensive backs in my cash pool". Enter takes the top one. More, Glossary starts with
+  the whole list of where everything is.
 - **More**: Builds (your rules, and the nine most of the field will play), Contests, Bankroll, Leagues, Sources, Glossary and Run.
 
 **Old page**, at the top right, is the page before this one, with every view it had; the rest of this section describes it.
@@ -715,12 +720,12 @@ both totals, and what your own edits have been worth this season (no verdict und
 amber, Doubtful and OUT are red. No other number is coloured.
 
 **What the page writes itself.** Three things, all on the week's sheet (`--sheet-id` points it at a test copy): a
-player's **Pool** cell (the square beside every name, and the Cash / GPP / Both / none control on the board, Explorer and drawer: the same EdgeRaw
+player's **Pool** cell (the square beside every name, and the Cash / GPP / none control on the board, Explorer and drawer: the same EdgeRaw
 cell as the sheet's dropdown), a **decision** (Play / Fade on 30%+ double-up chalk writes `cash: Name` on Suggested's
 Always use / Never use; the GPP stack writes `more QB`, `more Mate` on Max exposure; "Line up a pivot" on a
 Questionable star offers three healthy players at his position within $800 and puts the one you pick in the pool as
-Both; Wait for news writes nothing; each answer has Undo), and **Add the suggested starting pool** (Value and Cash core
-as Cash, Upside as GPP, both as Both, nobody already pooled is changed; it asks first). Every write finds its cell by
+Cash; Wait for news writes nothing; each answer has Undo), and **Add the suggested starting pool** (Value and Cash core
+as Cash, Upside as GPP, nobody already pooled is changed; it asks first). Every write finds its cell by
 header, re-reads it and refuses if the sheet changed since the page showed it (the page then shows what the sheet
 holds), writes one batch under the run lock, reads it back and logs a line to `data/week/edits.log`. A closed week is
 read only. The next build reads the rules box as always (**Rebuild cash**, on the page, for the cash ones).
@@ -750,8 +755,8 @@ exposure `more` stack). **Tick boxes** on the board and the Explorer (shift-clic
 set many Pool cells at once: one batched write, each cell checked on its own; a cell that changed in the sheet is
 listed with Try again / Keep the sheet's and never dropped, and changes made while a write runs wait their turn
 (each shows a spinner and its dimmed pending value, and no button moves). Every chart opens **full screen** on click: wheel or pinch to zoom, a zoom box, pan, position
-filters, hover for the player, and a select box or lasso that lists the players with the same Cash / GPP / Both /
+filters, hover for the player, and a select box or lasso that lists the players with the same Cash / GPP /
 none buttons. The decisions move the pool too: Play adds him as Cash, the GPP stack adds the QB and mates as GPP, a
-pivot adds as Both, Fade takes him out only if he was Cash only (else it says so), and Undo reverses both writes.
+pivot adds as Cash, Fade takes him out only if he was Cash (else it says so), and Undo reverses both writes.
 Running a command keeps what was open and where you were. Every table and chart has an "how this is built" note
 (hover or tap).

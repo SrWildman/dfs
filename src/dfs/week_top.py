@@ -88,7 +88,7 @@ def pct(value: float | None) -> str:
 
 
 def pool_seg(row_id: str, name: str, value: str, live: bool) -> str:
-    """Cash / GPP / Both / none, like the sheet's dropdown. Live: it writes the same Pool cell. Static: it shows
+    """Cash / GPP / none, like the sheet's dropdown. Live: it writes the same Pool cell. Static: it shows
     the value and is read-only."""
     value = value or ""
     dis = (
@@ -96,7 +96,7 @@ def pool_seg(row_id: str, name: str, value: str, live: bool) -> str:
     )
     buttons = "".join(
         f'<button type="button" data-v="{v}"{" class=on" if value == v else ""}{dis}>{lab}</button>'
-        for v, lab in (("Cash", "Cash"), ("GPP", "GPP"), ("Both", "Both"), ("", "none"))
+        for v, lab in (("Cash", "Cash"), ("GPP", "GPP"), ("", "none"))
     )
     return f'<span class="seg" data-id="{e(row_id)}" data-name="{e(name)}" data-was="{e(value)}">{buttons}</span>'
 
@@ -432,7 +432,7 @@ def _decision_item(d: wb.Decision, live: bool, now, pool_by_id: dict[str, str] |
             + (
                 f' <button type="button" class="pivot" data-key="{e(d.key)}" data-pivot="{e(p.get("Id", ""))}" '
                 f'data-was="{e((pool_by_id or {}).get(str(p.get("Id", "")), ""))}">'
-                "Add as Both</button>"
+                "Add as Cash</button>"
                 if live
                 else ""
             )
@@ -468,7 +468,7 @@ def decisions_html(
         )
     items = [_decision_item(d, live, now, pool_by_id) for d in ds]
     words = [PLAY_WORDS] if any(d.kind == "chalk" for d in ds) else []
-    words += ["A pivot is added to your pool as Both."] if any(d.kind == "q" for d in ds) else []
+    words += ["A pivot is added to your pool as Cash."] if any(d.kind == "q" for d in ds) else []
     foot = (
         f'<p class="note">{" ".join(words)} Undo takes it back.</p>'
         if live

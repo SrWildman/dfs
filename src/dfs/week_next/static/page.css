@@ -46,7 +46,7 @@ box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 20px 40px -10px #000;animation:
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}}
 .hit{display:flex;width:100%;gap:8px;align-items:baseline;padding:9px 10px;border-radius:7px;text-align:left}
 .hit:hover,.hit[aria-selected=true]{background:rgba(255,255,255,.09)}
-.hit b,.hit strong{font-weight:600}.hit span{color:var(--nm)}.hit strong{margin-left:auto}
+.hit:has(.to){display:block}.hit .to{display:block;white-space:normal;font-size:13px;line-height:17px}.hit b,.hit strong{font-weight:600}.hit span{color:var(--nm)}.hit strong{margin-left:auto}
 .hint{margin:0;padding:9px 10px;color:var(--nm);white-space:normal}
 #main{padding:34px 0 80px}
 #main>h2{font-size:27px;line-height:34px;font-weight:650}
@@ -64,7 +64,8 @@ scrollbar-width:thin;scrollbar-color:#4a5464 transparent;transition:transform .5
 background:var(--chip);font-size:18px;line-height:32px;box-shadow:0 4px 12px -4px #000}
 #shut:hover{background:#4a5464}
 .sheet{display:flex;flex-direction:column;gap:22px;padding:20px 22px 26px;animation:seen .22s ease-out}
-@keyframes seen{from{opacity:.25}}
+@keyframes seen{from{opacity:.25}}.sheet.still{animation:none}
+.nml{display:inline;position:relative;z-index:1;pointer-events:auto;padding:0;font:inherit;color:inherit;text-align:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.28);text-underline-offset:3px;transition:text-decoration-color .2s}.nml:hover{text-decoration-color:currentColor}
 .teamed .who{background:radial-gradient(420px 210px at 24% 0,color-mix(in srgb,var(--team) 46%,transparent),transparent)}
 .sheet h2{padding-right:44px;font-size:25px;line-height:30px;font-weight:650}
 .sheet h3{margin-bottom:6px;font-size:15px;line-height:20px;font-weight:600}
@@ -209,7 +210,7 @@ body.dropping #drophere{opacity:1}
 .use>span{line-height:17px}.use>span:nth-child(n+3){text-align:right}.use>span:nth-child(3){font-weight:600}.use b{display:block;font-family:var(--head);font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .use em{margin-left:5px;font-style:normal;font-size:13px}.use small{font-size:13px;color:var(--dim)}.use i{display:block;height:9px}.use i i{border-radius:0 3px 3px 0}.use.hd{min-height:20px;font-size:13px;color:var(--dim)}.use.hd span{font-weight:450!important}
 .wks{width:100%;border-collapse:collapse;font-size:14px;line-height:25px}.wks th{font-size:13px;font-weight:450;color:var(--dim)}.wks th,.wks td{text-align:right;padding:0}.wks :is(th,td):nth-child(-n+2){text-align:left}
-.acts{display:flex;align-items:center;gap:10px}.sug{display:grid;grid-template-columns:49px minmax(0,1fr);gap:7px;margin-bottom:6px}.sug .two{padding-top:5px}
+.acts{display:flex;align-items:center;gap:10px}.start .acts{min-height:32px}.land{scroll-margin-top:calc(var(--top) + 18px)}.sug{display:grid;grid-template-columns:49px minmax(0,1fr);gap:7px;margin-bottom:6px}.sug .two{padding-top:5px}
 .sug .pick{padding:5px 8px;text-align:left}.sug .pick>span{display:flex;justify-content:space-between;gap:8px}.sug b{font-family:var(--head);font-size:15px;font-weight:600}.sug b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug em{font-style:normal;color:var(--nm);white-space:nowrap}.sug small{display:block;font-size:13px;line-height:18px;color:var(--dim)}
 .ut{display:grid;grid-template-columns:var(--ut) minmax(0,1fr);gap:14px;align-items:center}
 .ub{display:flex;gap:1px;height:24px;overflow:hidden;border-radius:5px;background:rgba(255,255,255,.04)}.ub i{flex:none;overflow:hidden;text-overflow:ellipsis;padding-left:6px;font-style:normal;font-size:13px;line-height:24px;white-space:nowrap}.ub i:empty{padding:0}

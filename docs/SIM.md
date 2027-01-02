@@ -2079,8 +2079,8 @@ every lineup exactly once, and in each case the shape already holds:
 - `stack` and `game`: the first one (two) bring-backs in pool order are these, the ones before them out; `naked`: the other team's
   offense is out of the pool, as before;
 - the rules box's stack rules pick the cases too (`no stacks from DET`: none; `no bring-back`: the opponents out; `QB+RB+WR only`:
-  every allowed set of teammates is a case), and "never nine Cash-marked players" becomes cases only when fewer than 13 players are
-  marked GPP.
+  every allowed set of teammates is a case). (A rule that a GPP lineup held one GPP-marked player was part of these runs; Sam dropped
+  it on 2027-01-01.)
 
 Each case is told the score the best `k` so far already reach, so a case that cannot beat them ends at once. The whole-lineup test
 and `feasible_for` still run on every lineup: the cases are an accelerator, the tests stay the definition. The cash search has no
@@ -2091,7 +2091,7 @@ about twenty million nodes for one search) reports a search as cut short rather 
 
 **The checker** (`build_milp.py`). One 0/1 variable per candidate; salary, the roster slots and FLEX, nobody twice, no DST against
 his own QB, one RB per game, the stack (one to three teammates), bring-backs (at least one / none / at least two), a RB among the
-teammates, a RB with his own DST, the contrarian ownership cut, "at least one GPP-marked player", "at most N from one game" and the
+teammates, a RB with his own DST, the contrarian ownership cut, "at most N from one game" and the
 rules box's stack rules are all linear rows (the conditional ones with 0/1 helper variables); the next lineup comes from a no-good
 cut. Every lineup HiGHS returns is then checked with the search's own Python tests, so a float tolerance can not let one through.
 It shares no search code with the branch-and-bound.

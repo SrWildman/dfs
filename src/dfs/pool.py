@@ -99,9 +99,7 @@ def find_matches(players: list[EdgePlayer], query: str) -> list[EdgePlayer]:
 
 def set_pool(client: SheetsClient, edge_tab: str, player: EdgePlayer, value: str) -> None:
     """`value` is one of `sources.edge.POOL_TYPE_OPTIONS` -- "" to remove,
-    or "Cash"/"GPP"/"Both" to add. `dfs pool add` writes "Both" (closest
-    equivalent to the old checkbox's plain TRUE); refining to Cash-only or
-    GPP-only is a sheet edit, not a CLI flag, for now."""
+    or "Cash"/"GPP" to add. `dfs pool add` writes "Cash", which a GPP build uses too."""
     client.update_range(edge_tab, f"{POOL_COLUMN}{player.row}", [[value]])
 
 

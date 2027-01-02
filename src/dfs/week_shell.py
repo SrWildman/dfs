@@ -115,9 +115,9 @@ def small_slate_html(inp: WeekInputs) -> tuple[str, str]:
 
 POOL_FILTERS = (
     ("all", "All players", "Every chart and list shows every player"),
-    ("mine", "My pool", "Only players you have in your pool, Cash, GPP or Both"),
-    ("cash", "Cash pool", "Only players you have as Cash or Both"),
-    ("gpp", "GPP pool", "Only players you have as GPP or Both"),
+    ("mine", "My pool", "Only players you have in your pool, Cash or GPP"),
+    ("cash", "Cash pool", "Only players you have as Cash"),
+    ("gpp", "GPP pool", "Only players you have as GPP (a GPP build can use your Cash players too)"),
 )
 
 

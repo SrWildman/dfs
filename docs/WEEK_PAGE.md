@@ -218,8 +218,8 @@ hook: "10 lineups recorded · 2 changed since the last record", or the error; th
 Entered fact. A form opened from another view (a drop's Close the week, the status line's Close) switches to the Run
 view). **The page's own writes** (`week_actions.py`
   over `week_writes.SheetEdits`; routes `/api/pool`, `/api/pool/start`, `/api/decide`): a player's EdgeRaw **Pool** cell
-  (Cash / GPP / Both / none, the dropdown's cell), a decision (Play / Fade = `cash: Name` on Always use / Never use; the
-  stack = `more QB`, `more Mate` on Max exposure; a pivot = his Pool cell to Both plus the `decisions` input; Wait writes
+  (Cash / GPP / none, the dropdown's cell; never both: a `Both` on the sheet reads as Cash, `sources.edge.pool_mark`), a decision (Play / Fade = `cash: Name` on Always use / Never use; the
+  stack = `more QB`, `more Mate` on Max exposure; a pivot = his Pool cell to Cash plus the `decisions` input; Wait writes
   nothing; Undo removes only what the answer wrote) and the suggested starting pool. Every write finds cells by header,
   re-reads and refuses on a change (409 with what the sheet holds), is one batch under the run lock, is read back and is
   logged to `data/week/edits.log`; a closed week is refused. Every render reads the live Pool column and rules box
@@ -246,10 +246,31 @@ file `dfs week page` writes, except where it names `week_next`.
   the templates; item i of a loop keeps its element, so a player's row glides between Value, Map, Ownership, Workload and
   Games. Everything else uses `h()` (`page.js`), which also sets text only.
   The Map runs left to right by ownership, or by salary until ownership is out.
+  `<sc-said of="{{text}}" team="…" self="{{id}}" week="{{wk}}">` writes a sentence with every player's name in it as a button
+  that opens him (`linked`, `slate.js`): a full name anywhere, a surname only beside its team. Use it for any text that names
+  players.
+- **Colour.** One ramp for every scale (`ramp`, `slate.js`): green, yellow, red, the sheet's own idea in shades that read on
+  a dark page. Green is the good end. Ownership: green nobody, yellow 12%, red half the field. Boom and matchup are turned
+  round (the `1` in `HEAT`), so more boom and a softer defense are green. Team colours are only for a thing that is a team. A
+  white name is in his pool, a grey one is not; the larger names are the top three of a position.
+- **Show all.** A list starts with the players worth a look (5 points or more, or in his pool) and says "Showing 9 of 30"; Show
+  all adds everyone projected a point or more.
+- **Models** (`models.py`): every list the tool makes itself. Nothing is worked out there: the last build's core
+  (`cash_core` input), the board's roles, the week's calls (`calls` input) in plain words (`board.PLAIN`), the tags on EdgeRaw
+  and last week's salaries are only sorted into lists.
+- **Where everything is** (`places.js`): one list of places, read by Find and by the top of Glossary. A new view or card gets a
+  line there, with the other words he might use for it.
+- **Find** (`/`; `find.js` is the matching, pure and tested in node; `found()` in `page.js` puts the answers together). He never
+  types a title exactly, so it takes typos, other words for the same thing, whole questions and a player's initials (JSN).
+  A player he names outright comes first. Words that describe a list ("cheap receivers", "WRs under 5.5k", "expensive
+  backs in my cash pool") make one from the page's own filters (`asked`), only when every word was understood, and its title
+  says exactly what it will show. What it cannot place is offered to Ask Claude, which fills the chat box and sends nothing.
+  `tests/test_week_next_find.py` holds the phrasings that have to work: add his when one fails.
 - **The one panel.** Every detail opens in `#panel` (`PANELS`): a player, a game, who is out, the data's health, the chat,
   a command and its output. Focus moves into it and back to where it was; something opened from inside it gets a Back
-  button. Arrow keys walk the players in the order shown, Escape closes, `/` finds a player.
-- **His pool.** C and G show at once and go to the sheet through `/api/pool` with `each` (`setPool`, `sendPool`): one
+  button. Arrow keys walk the players in the order shown, Escape closes, `/` opens Find.
+- **His pool.** Cash or GPP, never both (`edge.pool_mark` reads an old `Both` as Cash): pressing G on a cash player switches
+  him. C and G show at once and go to the sheet through `/api/pool` with `each` (`setPool`, `sendPool`): one
   request at a time, whatever he pressed meanwhile goes in the next. The sheet's answer wins: a cell changed there is not
   written, and the page says what it holds. A read that raced a write is thrown away and read again.
   Presses the sheet has not answered are kept in the tab for half a minute, so a reload sends them again, and only over
@@ -285,8 +306,8 @@ file `dfs week page` writes, except where it names `week_next`.
   targets and carries over its last three or five games or the season, from a game, a player's Weeks tab or More's Usage
   tab, which has targets over carries for every team, striped for anyone out. *The suggested starting pool* (panel `start`): `week_board.starting_pool`, the old
   page's list, behind a grey link beside the pool counts; Add all goes through `setPool` like any other press, and Take
-  those back out removes only what the sheet confirmed it added. Still only at `/old`: comparing players, prop lines by market, adding several
-  at once, salary watch and the entry plan.
+  those back out removes only what the sheet confirmed it added. Still only at `/old`: comparing players, adding several at once and the
+  entry plan.
 - **What it says about the numbers.** *Lines* (`odds.py`): every total, spread and expected score on the new page is the
   odds feed's newest line, and "was" is that feed's own first line this week, never TFFB's (EdgeRaw's `OverUnder` and
   `Spread`, which stop when TFFB does not load). It is a copy for the page: EdgeRaw, the sheet and every build are as they
@@ -302,7 +323,7 @@ file `dfs week page` writes, except where it names `week_next`.
   both browsers `test_week_next_browser.py`, `_run_browser`, `_lock_browser`, `_season_browser` and
   `_extras_browser`; usage and practice in `test_week_next_usage.py`; lines, sync times and reasons in
   `test_week_next_odds.py`; the season's data in
-  `test_week_next_season.py`; a planned swap read again in `test_week_next_plan.py` (node).
+  `test_week_next_season.py`; the tool's own lists in `test_week_next_models.py`; a planned swap read again in `test_week_next_plan.py` (node).
 
 ## The client: one script on both pages
 
@@ -354,13 +375,13 @@ file `dfs week page` writes, except where it names `week_next`.
 
 - **One control in the header** (`week_shell.pool_filter_html`, next to "Find a player"; Sam, 2026-12-12: "filter all my
   visualizations and compare only the people in my pool"): **All players | My pool | Cash pool | GPP pool**. Cash pool =
-  Cash or Both; GPP pool = GPP or Both; My pool = any tag. Each button shows how many players it holds. It defaults to
+  Cash; GPP pool = GPP; My pool = either. Each button shows how many players it holds. It defaults to
   All players, is kept per browser (localStorage `dfs-pool-filter`, in try/catch) and in the URL (`?pool=gpp`; the URL
   wins, so a link opens the same view), and a click re-filters with no reload. The client is `window.dfsPoolFilter`
   (`week_ui.py`, "the pool filter"): `allows(id)`, `matches(value)`, `on()`, `word()`, `empty()`. A player's value is the
   one the page shows (an unsent click counts), so a click on a pool control moves him in or out at once.
 - **What follows it:** the Explorer (table, count and lens chart; its old Pool menu is gone, so no second control can
-  disagree, and it no longer leaves Both out of Cash), the board, the value and leverage maps (redrawn by the client from
+  disagree), the board, the value and leverage maps (redrawn by the client from
   `chart-data`: the axes and the leverage shade stay the whole slate's, the dots and the named ones are the filtered set's
   best) and the full-screen viewer, the Games view (cards with a player in the pool, each with "N in pool", and the game
   view's rows), Usage (the table's top 15 / 30 and the two scatters; axes stay the slate's) and Model vs sources (the
@@ -375,8 +396,8 @@ file `dfs week page` writes, except where it names `week_next`.
   foot of Model vs sources, and anything about the field.
 - **How rows are found:** `tr[data-id]`, or the row's first `a.pl[data-id]` (the names `decorate` resolved), inside
   `#board`, `#model-card` and `#gameview` (`PFTABLES`); a group (`tbody`) with none left is hidden. `.pf-off` hides.
-  Tests: `tests/test_week_pool_filter_browser.py` (each mode in Chromium and Firefox against the exact pooled ids, a
-  Both player in both pools, a toggle with no reload, the URL and the remembered choice).
+  Tests: `tests/test_week_pool_filter_browser.py` (each mode in Chromium and Firefox against the exact pooled ids, one pool
+  or the other, a toggle with no reload, the URL and the remembered choice).
 
 ## Views, search and compare
 
