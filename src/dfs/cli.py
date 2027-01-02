@@ -4935,7 +4935,10 @@ def _run_suggest(
         # on his own contests. Never shown as a number: the Default's band word reads it, and the saved round
         # keeps it as `p_cash_shown` for the calibration scorecard (`numbers.py`, `cash_shown.csv`).
         cash_only = [b for b in report.builds if b.kind == "cash"]
-        shown = {b.number: b.p_cash for b in with_shown_cash(cash_only, specs, settings.lines.display_field)}
+        shown = {
+            b.number: b.p_cash
+            for b in with_shown_cash(cash_only, specs, settings.lines.display_field, draws=report.draws)
+        }
         for rec in record.builds:
             if shown.get(rec.number) is not None:
                 rec.metrics["p_cash_shown"] = round(float(shown[rec.number]), 4)

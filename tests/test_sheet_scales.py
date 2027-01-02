@@ -46,7 +46,8 @@ class Sheet:
         return [[cells.get((r, c), "") for c in range(width)] for r in range(1, last + 1)]
 
     def read_formula(self, tab, a1):
-        (a, top), (b, last) = re.findall(r"([A-Z]+)(\d+)", a1)
+        (a, top), (b, last) = re.findall(r"([A-Z]+)(\d*)", a1)
+        last = last or max([r for r, _ in self.tabs[tab]], default=1)  # an open end: to the last row used
         cols = range(column_index(a + "1"), column_index(b + "1") + 1)
         return [[self.tabs[tab].get((r, c), "") for c in cols] for r in range(int(top), int(last) + 1)]
 
@@ -125,6 +126,14 @@ def test_drift_is_silent_on_a_healthy_tab_and_names_what_moved():
     assert sheet_scales.drift(sheet, "PlayerPoolRaw", want) == "has no column for PlayerPoolRaw"
     sheet.tabs["Scales"][(2, 1)] = "=1"
     assert want[0][0] in sheet_scales.drift(sheet, "EdgeRaw", want)
+
+
+def test_drift_is_silent_after_a_scaled_column_is_dropped():
+    """The dropped column's cells stay until the next polish; the other columns' still read right."""
+    sheet = Sheet()
+    paint(sheet)
+    want = stored_anchor_rows("EdgeRaw", EDGE, EDGE_ROWS)
+    assert sheet_scales.drift(sheet, "EdgeRaw", want[:3] + want[5:]) is None
 
 
 def test_a_tab_name_is_quoted_only_when_it_needs_it():

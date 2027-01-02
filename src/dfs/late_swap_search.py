@@ -362,6 +362,10 @@ class _Search:
         self.stages = [slot for pos in _STAGE_ORDER for slot in slots if slot == pos]
         self.need = {pos: slots.count(pos) for pos in ("QB", "RB", "WR", "TE", "DST") if slots.count(pos)}
         self.flex = "FLEX" in slots
+        # What is still to fill after each stage: the same for every branch, so worked out once.
+        self.rests = [self.stages[d + 1 :] for d in range(len(self.stages))]
+        self.rest_needs = [{p: rest.count(p) for p in self.need if rest.count(p)} for rest in self.rests]
+        self.rest_flex = ["FLEX" in rest for rest in self.rests]
         self.deadline = None if time_limit is None else clock.now() + time_limit
         self.timed_out = False
         self.budget = state.cap - state.fixed_salary
@@ -429,39 +433,103 @@ class _Search:
                 self._offer(obj, chosen)
             return
         slot = self.stages[depth]
-        positions = sorted(FLEX_POSITIONS) if slot == "FLEX" else [slot]
-        for pos in positions:
-            players = self.by_position.get(pos, [])
-            for i in range(floor.get(pos, -1) + 1, len(players)):
+        rest = self.rests[depth]
+        lam, feasible = self.bound.lam, self.feasible
+        for pos in sorted(FLEX_POSITIONS) if slot == "FLEX" else (slot,):
+            players = self.by_position.get(pos, ())
+            first = floor.get(pos, -1) + 1
+            if first >= len(players):
+                continue
+            best_rest = self._best_rest(depth, pos, used, floor) if rest else None
+            checked = pos not in ("WR", "TE")  # `conflicts` never speaks about those two
+            for i in range(first, len(players)):
                 player = players[i]
-                if player.name in used or player.salary > budget or conflicts(player, placed):
+                if player.name in used or player.salary > budget or (checked and conflicts(player, placed)):
                     continue
                 new_obj = obj + player.value - _SALARY_TIEBREAK * player.salary / 100
                 new_budget = budget - player.salary
-                # FLEX goes last, so a regular slot's floor never needs the FLEX pick.
-                new_floor = floor if slot == "FLEX" else {**floor, pos: i}
-                rest = self.stages[depth + 1 :]
-                if self.feasible is not None and not self.feasible([*placed, player], rest):
-                    continue
-                rest_need = {p: rest.count(p) for p in self.need if rest.count(p)}
-                bound = (
-                    new_obj
-                    + self.bound.lam * new_budget
-                    + self.bound.best_sum(
-                        rest_need, "FLEX" in rest, used | {player.name}, new_floor, self.by_position
-                    )
-                )
+                bound = new_obj + lam * new_budget + (best_rest(i) if best_rest is not None else 0.0)
                 if bound <= self.best_obj:
                     # Players are visited best-first, so a later one in this list scores less -- but it may be
                     # cheaper, and the bound already prices salary, so keep scanning rather than stopping.
                     continue
+                # After the bound: both only ever rule a branch out, and the bound is the cheap one.
+                if feasible is not None and not feasible([*placed, player], rest):
+                    continue
                 chosen.append(player)
                 placed.append(player)
                 used.add(player.name)
+                # FLEX goes last, so a regular slot's floor never needs the FLEX pick.
+                new_floor = floor if slot == "FLEX" else {**floor, pos: i}
                 self._descend(depth + 1, placed, used, new_budget, new_obj, chosen, new_floor)
                 used.discard(player.name)
                 placed.pop()
                 chosen.pop()
+
+    def _best_rest(
+        self, depth: int, pos: str, used: set[str], floor: dict[str, int]
+    ) -> Callable[[int], float]:
+        """`_Bound.best_sum` for the slots after `depth` once the player at index `i` of `pos` is picked, as a
+        function of `i`. Only his own position's share depends on `i` (he and everyone above him are out), so
+        the other positions are read once here rather than once a candidate. The same numbers are added in the
+        same order as `best_sum`, so the bound is the same to the last bit."""
+        need, flex = self.rest_needs[depth], self.rest_flex[depth]
+        if self.stages[depth] == "FLEX":  # never followed by another slot; here so the method stands alone
+            return lambda i: self.bound.best_sum(
+                need, flex, used | {self.by_position[pos][i].name}, floor, self.by_position
+            )
+        ranked, by_position = self.bound.ranked, self.by_position
+
+        def taken(position: str, count: int, above: int) -> tuple[list[float], float | None] | None:
+            """The best `count` values still free at `position`, and the next one (a FLEX spare)."""
+            players, out = by_position.get(position, ()), []
+            for adj, i in ranked.get(position, ()):
+                if i <= above or players[i].name in used:
+                    continue
+                if len(out) < count:
+                    out.append(adj)
+                    if len(out) == count and position not in FLEX_POSITIONS:
+                        break
+                else:
+                    return out, adj
+            return (out, None) if len(out) == count else None
+
+        fixed: list[tuple[list[float], float | None] | None] = []  # None: the picked player's position
+        for position, count in need.items():
+            if position == pos:
+                fixed.append(None)
+                continue
+            share = taken(position, count, floor.get(position, -1))
+            if share is None:
+                return lambda i: float("-inf")  # that position can't be filled, whoever is picked here
+            fixed.append(share)
+        spares = []
+        if flex:  # FLEX also draws on positions with no open slot of their own
+            for position in FLEX_POSITIONS - need.keys() - {pos}:
+                share = taken(position, 0, floor.get(position, -1))
+                if share is not None and share[1] is not None:
+                    spares.append(share[1])
+        spares += [share[1] for share in fixed if share is not None and share[1] is not None]
+        own_count = need.get(pos, 0)
+        own_matters = pos in need or (flex and pos in FLEX_POSITIONS)
+
+        def best(i: int) -> float:
+            own = taken(pos, own_count, i) if own_matters else ([], None)
+            if own is None:
+                return float("-inf")
+            total = 0.0
+            for share in fixed:
+                for adj in (own if share is None else share)[0]:
+                    total += adj
+            if flex:
+                if own[1] is not None:
+                    return total + max(own[1], *spares) if spares else total + own[1]
+                if not spares:
+                    return float("-inf")
+                return total + max(spares)
+            return total
+
+        return best
 
 
 def best_refill(

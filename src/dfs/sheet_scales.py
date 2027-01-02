@@ -94,7 +94,7 @@ def drift(client, tab: str, want: list[list[str]]) -> str | None:
         return f"has no column for {tab}"
     first = header.index(tab)
     label, value = column_letter(first), column_letter(first + 1)
-    rows = client.read_formula(SCALES_TAB, f"{label}2:{value}{len(want) + 1}")
+    rows = client.read_formula(SCALES_TAB, f"{label}2:{value}")  # to the end: a dropped column leaves spares
     got = {str(r[0]): _plain(str(r[1])) for r in rows if len(r) > 1}
     wrong = [name for name, formula in want if got.get(name) != _plain(formula)]
     if wrong:
