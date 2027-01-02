@@ -43,7 +43,7 @@ function rate(typed, name, more) {
   return Math.max(near, whole.length > 3 && name.join('').includes(whole) ? 0.95 : 0);
 }
 // praise and time say nothing about which page
-const SOFT = new Set('best top good great better right today tonight week weekend current latest'.split(' '));
+const SOFT = new Set('best top good great better right today tonight week weekend current latest sunday'.split(' '));
 const firm = (typed) => { const l = typed.filter((w) => !SOFT.has(w) || (w === 'week' && typed.includes('last'))); return l.length ? l : typed; };
 // the position a word means: "wrs" and "receivers" are WR
 const posOf = (t) => { const m = MEANS[t] || MEANS[t.replace(/s$/, '')]; return m && m[0] === 'pos' && m[1] !== 'FLEX' ? m[1] : ''; };

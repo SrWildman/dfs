@@ -276,8 +276,9 @@ file `dfs week page` writes, except where it names `week_next`.
   it was, by `transform` and `opacity` only and only for what is on screen. Moving `left` or `width`, a blur behind
   something that scrolls, or a filter on hover makes the browser draw the whole page again every frame, which is what
   heated his Mac: don't bring one back. A piece that moves has to be a block (`.mvp`): an inline box ignores a transform.
-  A card that changes column fades in there rather than cross the one coming the other way, and whoever leaves
-  fades out exactly as he was last drawn.
+  A card that changes column fades in there rather than cross the one coming the other way, and whatever
+  leaves its place fades out as a copy of what was on screen (`fade`) while the new layout fades in, so the list is never
+  empty; pressed again within 0.3 s, the next layout is simply there.
   Nothing moves while nobody touches the page, and a hidden tab asks for news once a minute.
 - **The one panel.** Every detail opens in `#panel` (`PANELS`): a player, a game, who is out, the data's health, the chat,
   a command and its output. Focus moves into it and back to where it was; something opened from inside it gets a Back

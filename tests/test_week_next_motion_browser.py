@@ -142,7 +142,7 @@ FREEZE = """async ([tab, name]) => {
   for (let i = 0; i < 5; i++) await Promise.resolve(); // the page redraws right after the press
   document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 90; });
   return { places, cards: cards(),
-    leaving: seen('h').filter((r) => /m-bye/.test(r.className)).map((r) => [old[r.id.slice(2)], says(r)]),
+    leaving: [...document.querySelectorAll('.ghosts .rw')].map(says), old: Object.values(old),
     parts: seen('r').filter((r) => +r.querySelector('[data-mv=bar2]').style.opacity)
       .map((r) => box(r, '[data-mv=bar2]').left - box(r, '[data-mv=bar]').right) };
 }"""
@@ -162,5 +162,34 @@ def test_a_card_that_changes_column_never_slides_across_another(next_page):  # n
 def test_whoever_leaves_fades_out_as_he_was(next_page):  # noqa: F811
     pg, _ = next_page
     still(pg)
-    gone = pg.evaluate(FREEZE, ["#sub .seg button", "RB"])["leaving"]
-    assert gone and all(was == now for was, now in gone), gone[:3]
+    now = pg.evaluate(FREEZE, ["#sub .seg button", "RB"])
+    assert now["leaving"] and set(now["leaving"]) <= set(now["old"]), now["leaving"][:3]
+    assert pg.evaluate("document.querySelectorAll('.ghosts .card').length") > 1  # his card goes with him
+    pg.evaluate("document.getAnimations().forEach((a) => a.play())")
+    until(pg, "!document.querySelector('.ghosts')")
+
+
+@valued
+def test_switching_back_leaves_nothing_of_the_other_view(next_page):  # noqa: F811
+    """A card below the screen used to stay for good: pieces of Games behind Value."""
+    pg, _ = next_page
+    still(pg)
+    cards = """[...document.querySelectorAll('.card[id^=cd-]')].filter((c) => c.offsetParent)
+      .map((c) => c.id).sort().join()"""
+    first = pg.evaluate(cards)
+    for view in ("Games", "Value"):
+        pg.evaluate(FREEZE, ["#sub .seg button", view])
+        pg.evaluate("document.getAnimations().forEach((a) => a.finish())")
+        pg.wait_for_timeout(350)
+    assert pg.evaluate(cards) == first
+
+
+@valued
+def test_the_list_is_never_empty_when_he_presses_twice_quickly(next_page):  # noqa: F811
+    pg, _ = next_page
+    still(pg)
+    pg.evaluate(FREEZE, ["#sub .seg button", "RB"])
+    pg.evaluate(FREEZE, ["#sub .seg button", "All"])
+    shown = pg.evaluate("""[...document.querySelectorAll('.rw[id^=r-]')].filter((r) => r.offsetParent)
+      .map((r) => +getComputedStyle(r).opacity)""")
+    assert shown and min(shown) == 1

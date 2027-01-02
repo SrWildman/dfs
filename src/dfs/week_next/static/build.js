@@ -362,6 +362,9 @@ class Board {
       this.p0 = this.p1 || null;
       this.p1 = { n: COL.length, rw: RW, PL, view, HD: Object.fromEntries(heads.map((h) => [h.sl, h])) };
       this.sg = sig;
+      const at = performance.now();
+      this.quick = at - (this.when || 0) < 300; // pressed again before the last layout had settled: this one is simply there, so the list is never empty
+      this.when = at;
       this.gn = (this.gn || 0) + 1;
       this.vis = this.win; // who is on screen as this layout arrives: only they are animated
       this.nu = true;
@@ -385,27 +388,27 @@ class Board {
     this.nu = false;
     // a card that goes to the other column would cross the one coming the other way, so it fades in there instead
     const H1 = Object.fromEntries(heads.map((h) => [h.sl, h]));
-    const stays = (o, p) => Math.abs(o.x - p.x) < CW / 2, last = this.last || (this.last = {});
+    const stays = (o, p) => Math.abs(o.x - p.x) < CW / 2;
+    const quick = this.quick, gone = this.gone = []; // what leaves its place with this layout: a copy of it fades out while the new one fades in
     const rows = KEYS.map((k0) => {
       const x = BT[k0] || BY[k0],
         p = PL[k0], on = !!p, o = P0 && P0.PL[k0], go = on && o && (fly ? (wasMap || P0.view !== 'Map') : isMap || (o.sec === p.sec && stays(o, p))),
-        mode = !on ? (o && !fly ? 'bye' : 'off') : go ? (fly ? 'fly' : 'go') : 'in', shown0 = near(this.vis, p, o);
-      if (mode === 'off' || (mode === 'bye' && (!shown0 || o.y + o.h > y || o.x + (isMap ? 12 : Math.max(o.w || 12, CW)) > LW + 16))) return {
+        mode = !on ? 'off' : go ? (fly ? 'fly' : 'go') : 'in', shown0 = near(this.vis, p, o);
+      if (nu && o && !go && !fly && near(this.vis, o)) gone.push('r-' + k0);
+      if (mode === 'off') return {
         on: false, dsp: 'none', cls: 'rw', id: 'h-' + k0, dl: 0, w: 0, h: 0, tr: 'none', bg: 'transparent', sh: 'none', tw: 'transparent', zi: 0
       };
-      // whoever leaves fades out as he was, never redrawn in the layout that is arriving
-      if (mode === 'bye' && last[k0]) return { ...last[k0], cls: 'rw m-bye' + g2 + (last[k0].dot ? ' dot' : ''), id: 'h-' + k0, mode, seen: false, mv: null, exp: false, zi: 0, go: () => {} };
-      const q = on ? p : o,
+      const q = p,
         c = hue(x), isO = on && S.sel === k0, yy = chip(x), v1 = !isMap ? Xm(val(x)) : 0, car = view === 'Workload' ? Xm(x.i[4] || 0) : 0,
         big = q.h === 46, mine = !!mark(x), up = mode === 'go' && !isMap ? Math.round(cl((o.y - p.y) / 400) * 6) : 0,
         // his card is on its way: he waits for it
         late = mode === 'in' && P0 && !fly && P0.HD[q.sec] && H1[q.sec] && stays(P0.HD[q.sec], H1[q.sec]) && Math.abs(P0.HD[q.sec].y - H1[q.sec].y) > 8,
-        dl = late ? 140 : mode === 'in' && P0 ? 75 + Math.min(45, q.r * 4) : P0 ? Math.min(70, q.r * 5) : 60 + Math.min(160, q.o * 4);
+        dl = late ? 140 : mode === 'in' && P0 ? 50 + Math.min(40, q.r * 4) : P0 ? Math.min(70, q.r * 5) : 60 + Math.min(160, q.o * 4);
       const bl = isMap ? 0 : Math.min(X0, v1),
         bw = isMap ? 12 : Math.max(1.5, Math.abs(v1 - X0)), was = this.t0[k0], cells = COL.map(([t, f]) => f(x));
       this.t1[k0] = cells;
       let cx = MX + MW + (RW ? RW + 56 : 0);
-      const row = { ...tog(x), on: true, dsp: 'block', cls: 'rw m-' + (shown0 ? mode : 'at') + g2 + (isMap ? ' dot' : isO ? ' on' : ''), al: x.n + ', ' + say(x) + (isO ? ', close' : ', open'), tt: isMap ? x.n + ', ' + x.p + ' ' + x.t + ', ' + money(x.s) + ': value ' + sg(V(x)) + ', ' + pc(own0(x)) + ' owned, ' + x.c.toFixed(1) + ' points' : '', go: on ? openAt(p.sec, x) : () => {
+      return { ...tog(x), on: true, dsp: 'block', cls: 'rw m-' + (shown0 && !(quick && mode === 'in') ? mode : 'at') + g2 + (isMap ? ' dot' : isO ? ' on' : ''), al: x.n + ', ' + say(x) + (isO ? ', close' : ', open'), tt: isMap ? x.n + ', ' + x.p + ' ' + x.t + ', ' + money(x.s) + ': value ' + sg(V(x)) + ', ' + pc(own0(x)) + ' owned, ' + x.c.toFixed(1) + ' points' : '', go: on ? openAt(p.sec, x) : () => {
       }, exp: !!isO, dot: isMap, seen: on && near(this.win, p, o) && !(nu && mode === 'in'), mode, mv: on ? { mx: isMap ? 0 : MX, nx, b: isMap ? [0, 12] : view === 'Workload' ? [bl, car] : [bl, bw], b2: [bl + car, view === 'Workload' ? Math.max(0, v1 - car) : 0] } : null, id: (on ? 'r-' : 'h-') + k0, y: yy, hy: !isMap && !!yy.t, nw: isMap ? p && p.lw || 0 : NW, pe: isMap && !(p && p.lb) ? 'none' : 'auto', tr: `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`, w: isMap ? 12 : (on ? CW : Math.min(o.w || 12, CW)).toFixed(0), h: q.h, dl, zi: !on ? 0 : mode === 'in' ? 1 : isMap ? (isO ? 6 : 2) : 2 + up + (p.x > 0 ? 7 : 0), bg: isMap ? 'transparent' : 'var(--cd)', sh: 'none', tw: tint(x.t,
       isO ? 0.42 : 0.26),
       t: sn(x),
@@ -432,20 +435,18 @@ class Board {
           fw: j ? 450 : 650, c: j ? 'var(--dim)' : 'var(--ink)'
         };
       }) };
-      if (on) last[k0] = row;
-      return row;
     });
     const H0 = H1, cards = SLOTS.map((s) => {
-      const h = H0[s], o = P0 && P0.HD[s], z = h || o;
-      if (!z) return { on: false, dsp: 'none', cls: '', id: '', dl: 0, x: 0, y: 0, w: 0, ch: 0, bgi: 'none' };
-      const m = !h ? 'bye' : o && stays(o, h) ? 'go' : 'in';
-      if (!h && (z.y >= y || z.x + z.w > LW + 16)) return { on: false, dsp: 'none', cls: '', id: '', dl: 0, x: 0, y: 0, w: 0, ch: 0, bgi: 'none' };
+      const h = H0[s], o = P0 && P0.HD[s];
+      const m = h && o && stays(o, h) ? 'go' : 'in';
+      if (nu && o && m === 'in' && near(this.vis, o)) gone.push('cd-' + o.id, o.id, 'lw-' + o.id);
+      if (!h) return { on: false, dsp: 'none', cls: '', id: '', dl: 0, x: 0, y: 0, w: 0, ch: 0, bgi: 'none' };
       return {
-        ...z, ...(h ? {} : { ch: Math.min(z.ch, y - z.y), gh: Math.max(0, Math.min(z.gh, y - z.y - z.nh)), mt: '' }), on: true, dsp: 'block', nz: !z.gz, cls: 'm-' + (near(this.vis, h, o) ? m : 'at') + g2, seen: m === 'go' && near(this.win, h, o), mv: h ? { nx, lx: +h.lx, w: h.w + 32 } : null, dl: P0 ? 0 : 30 * heads.indexOf(h),
+        ...h, on: true, dsp: 'block', nz: !h.gz, cls: 'm-' + (near(this.vis, h, o) && !(quick && m === 'in') ? m : 'at') + g2, seen: m === 'go' && near(this.win, h, o), mv: { nx, lx: +h.lx, w: h.w + 32 }, dl: P0 ? 0 : 30 * heads.indexOf(h),
         cols: Array.from(
           { length: NC },
           (_, j) => (
-            z.cols[j] ? { ...z.cols[j], o: 1, nw: m === 'go' && P0 && j >= P0.n ? 'nw' + g2 : '' } : { nw: 'gone', t: '', x: z.w - 40, w: 40, o: 0 }
+            h.cols[j] ? { ...h.cols[j], o: 1, nw: m === 'go' && P0 && j >= P0.n ? 'nw' + g2 : '' } : { nw: 'gone', t: '', x: h.w - 40, w: 40, o: 0 }
           )
         )
       };
@@ -920,7 +921,7 @@ function draw() {
   const from = -buildBox.getBoundingClientRect().top;
   board.win = [from - 200, from + innerHeight + 200]; // the board's own rows are measured from its top
   const v = board.values();
-  if (shown) { pause(); fill('top', $('sub'), v); fill('build', buildBox, v); travel(v); }
+  if (shown) { pause(); fade(board.gone || [], buildBox); board.gone = []; fill('top', $('sub'), v); fill('build', buildBox, v); travel(v); }
   if (inside) fill('panel', panelBox, v);
 }
 const buildBox = h('div', { id: 'build' });

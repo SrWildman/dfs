@@ -196,7 +196,7 @@
         </div>
       </sc-for>
       <sc-for list="{{cards}}" as="h">
-        <div class="{{h.cls}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 20; pointer-events: none; left: 0; top: 0; transform: translate({{h.x}}px,{{h.y}}px); width: {{h.w}}px; height: 1px">
+        <div class="{{h.cls}}" id="lw-{{h.id}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 20; pointer-events: none; left: 0; top: 0; transform: translate({{h.x}}px,{{h.y}}px); width: {{h.w}}px; height: 1px">
           <sc-if value="{{h.on}}">
             <sc-for list="{{h.ticks}}" as="k">
               <span style="position: absolute; left: {{k.x}}px; top: {{h.nh}}px; width: 1px; height: {{h.gh}}px; background: var(--ln)"></span>

@@ -24,6 +24,24 @@ const appear = (el, ms = 180) => el.animate([{ opacity: 0 }, { opacity: 1 }], { 
 // where anything still moving has got to, read before the draw changes what it is moving to
 function pause() { for (const [el, p] of playing) { if (el.isConnected) p[1] = at0(el); else playing.delete(el); } }
 
+// a copy of everything that is about to lose its place, exactly as it is on screen now, fades out over the new layout: nothing
+// blinks away, and nobody is redrawn in a layout he is not part of
+function fade(ids, box) {
+  const els = calm.matches ? [] : ids.map((id) => $(id)).filter((e) => e && e.offsetParent);
+  if (!els.length) return;
+  const at = els[0].offsetParent.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const all = h('div', { style: `position:absolute;left:${at.left - b.left + 16}px;top:${at.top - b.top}px;width:${at.width}px;height:${at.height}px` }, els.map((e) => {
+    const c = e.cloneNode(true), now = getComputedStyle(e);
+    for (const z of [c, ...c.querySelectorAll('[id]')]) z.removeAttribute('id');
+    c.className = c.className.replace(/\bm-\w+/, '');
+    Object.assign(c.style, { opacity: now.opacity, transform: now.transform, translate: now.translate });
+    return c;
+  }));
+  const layer = h('div', { cls: 'ghosts', 'aria-hidden': 'true', inert: '' }, all);
+  box.append(layer);
+  layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => layer.remove();
+}
+
 const parts = new WeakMap(); // a row's or a heading's own pieces
 function piecesOf(el) {
   let p = parts.get(el);
