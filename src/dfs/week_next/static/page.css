@@ -147,9 +147,9 @@ text-decoration-color:#5a6270;text-underline-offset:4px;transition:color .12s}.t
 .rw:not(.dot){contain:layout style}
 /* m-at: off screen, so it is simply where it belongs. What moves inside a row is played by move.js */
 .m-go0,.m-go1{transition:transform var(--t) var(--e),translate var(--t) var(--e)}.m-fly0,.m-fly1{--t:.4s;transition:transform var(--t) var(--e),background-color 0s .36s}
-.m-bye0,.m-bye1{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s linear,visibility 0s .16s}
+.m-bye0,.m-bye1{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .11s linear,visibility 0s .11s}
 @keyframes in0{from{opacity:0}}@keyframes in1{from{opacity:.001}}.m-in0{animation:in0 .2s ease-out var(--d,0ms) backwards}.m-in1{animation:in1 .2s ease-out var(--d,0ms) backwards}
-@keyframes gw0{from{scale:0 1}}@keyframes gw1{from{scale:.001 1}}.m-in0 .bar{animation:gw0 .3s cubic-bezier(.2,.85,.2,1) var(--d,0ms) backwards}.m-in1 .bar{animation:gw1 .3s cubic-bezier(.2,.85,.2,1) var(--d,0ms) backwards}.dot .bar{animation:none!important}
+@keyframes gw0{from{scale:0 1}}@keyframes gw1{from{scale:.001 1}}@keyframes gt0{from{scale:0 1}from,to{transform-origin:var(--o) 50%}}@keyframes gt1{from{scale:.001 1}from,to{transform-origin:var(--o) 50%}}.m-in0 .bar{animation:gw0 .3s cubic-bezier(.2,.85,.2,1) var(--d,0ms) backwards}.m-in1 .bar{animation:gw1 .3s cubic-bezier(.2,.85,.2,1) var(--d,0ms) backwards}.m-in0 .b2{animation-name:gt0}.m-in1 .b2{animation-name:gt1}.dot .bar{animation:none!important}
 .nw0{animation:in0 .18s ease-out .1s backwards}.nw1{animation:in1 .18s ease-out .1s backwards}
 @keyframes lt0{0%,62%{opacity:0}}@keyframes lt1{0%,62%{opacity:.001}}.m-fly0 .lt{animation:lt0 .46s linear}.m-fly1 .lt{animation:lt1 .46s linear}
 @keyframes tk0{from{opacity:0;transform:translateY(7px)}}@keyframes tk1{from{opacity:0;transform:translateY(7.1px)}}

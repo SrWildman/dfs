@@ -1,9 +1,9 @@
 // -- two or three players side by side, in the one panel: "rattler vs winston" in Find opens it. The better number of each
-// line is bright. Salary and ownership are never better or worse, so neither side of those is
+// line is bright. Salary, ownership and recent snaps are never better or worse, so neither side of those is, and nor is anyone who is out
 const COMPARE = [ // what, its number, how it is written, and which way is better (1 more, -1 less, 0 neither)
   ['Value', (x) => x.v, sg, 1], ['Flex value', (x) => fv(x), sg, 1], ['Points', (x) => x.c, one, 1], ['Salary', (x) => x.s, money, 0], ['Floor', (x) => x.f, one, 1], ['Ceiling', (x) => x.ce, one, 1],
   ['Boom', (x) => x.i[0], pc, 1], ['Bust', (x) => x.i[1], pc, -1], ['Cash own', (x) => x.own, pc, 0], ['GPP own', (x) => x.g, pc, 0], ['Matchup', (x) => x.i[6], soft, -1],
-  ['Team points', tot, one, 1], ['Snaps', (x) => x.i[2], pc, 1], ['Carries', (x) => x.i[4], one, 1], ['Targets', (x) => x.i[3], one, 1]
+  ['Team points', tot, one, 1], ['Snaps', (x) => x.i[2], pc, 0], ['Carries', (x) => x.i[4], one, 1], ['Targets', (x) => x.i[3], one, 1]
 ];
 
 // "$800 cheaper and projected 2.1 points more": the trade between the first two, as a fact
@@ -31,19 +31,55 @@ PANELS.compare = (at) => {
     h('div', null, h('h2', null, n === 2 ? 'Head to head' : 'Side by side'), h('span', { cls: 'sub' }, n === 2 ? tradeOf(...l) : 'The best number of each line is bright.')),
     h('div', { cls: 'vs-grid', style: `--n: ${n}` }, h('span'), l.map(top),
       lines.flatMap(([t, f, say, way]) => {
-        const v = l.map(f), known = v.filter(has), best = way && known.length > 1 && new Set(known.map((z) => say(z))).size > 1 ? (way > 0 ? Math.max(...known) : Math.min(...known)) : null;
-        return [h('span', { cls: 'vs-t' }, t), ...v.map((z) => h('span', { cls: best !== null && z === best ? 'vs-v win' : 'vs-v' }, has(z) ? say(z) : '\u2013'))];
+        const v = l.map(f), known = v.filter((z, i) => has(z) && !['OUT', 'IR'].includes(l[i].q)), best = way && known.length > 1 && new Set(known.map((z) => say(z))).size > 1 ? (way > 0 ? Math.max(...known) : Math.min(...known)) : null;
+        return [h('span', { cls: 'vs-t' }, t), ...v.map((z, i) => h('span', { cls: best !== null && z === best && !['OUT', 'IR'].includes(l[i].q) ? 'vs-v win' : 'vs-v' }, has(z) ? say(z) : '\u2013'))];
       })),
     l.map((x) => h('section', null, h('h3', null, sn(x)), why(x).length
       ? h('ul', null, why(x).slice(0, 4).map(([c, t]) => h('li', { cls: { u: 't-up', d: 't-down', q: 't-warn' }[c] || '' }, h('span', null, t)))) : h('p', null, 'No news on him or his role this week.'))));
 };
 
-// the players on each side of a "vs", the first where a name fits more than one; null unless it is a comparison
+// what he wrote as sides: "a vs b", "a or b", "a, b", "a better than b", and "compare a b" with nothing between them
+const CONTEXT = new Set('compare comparison difference start sit play pick take choose better best than more worth cash gpp gpps flex tournament lineup week today sunday'.split(' '));
+const DEFENSE = new Set('dst dsts defense defenses defence def d'.split(' '));
+const teamsOf = (z) => { // the teams a side names, whole or in part: two for "new york"
+  const t = z.filter((w) => !DEFENSE.has(w)), l = t.length ? Object.keys(S.week.cities).filter((c) => (t.length === 1 && c.toLowerCase() === t[0]) || t.every((w) => plain(S.week.cities[c]).split(' ').includes(w))) : [];
+  return l;
+};
+const lastOf = (p) => plain(surname(p.name)).split(' ').pop();
+// everyone one side could mean, the likeliest first: that exact last name by projection, then whoever Find would list
+function meant(z) {
+  const named = (p) => z.every((w) => best(w, plain(p.name).split(' ')) >= 0.5 || w === p.team.toLowerCase() || posOf(w) === p.pos || initials(p.name) === w); // "green bay" is not Greene of Tampa Bay
+  const l = people(z, false).filter((p) => named(p) || fits(z.join(''), plain(p.name).replace(/ /g, '')) >= 0.5), own = z.length === 1 ? S.week.players.filter((p) => p.pos !== 'DST' && plain(surname(p.name)) === z[0]).sort((a, b) => (b.points || 0) - (a.points || 0)) : [];
+  return own.length ? [...own, ...l.filter((p) => !own.includes(p))].slice(0, own.length) : l.slice(0, 1);
+}
+
+// {l: the players to compare, also: who else a shared last name could mean, gone: a name nobody here has}; null unless
+// he asked for a comparison
 function versus(text) {
-  const sides = plain(text).replace(/^(compare|who is better|whos better|who should i (?:play|start)|should i (?:play|start))\b/, '').split(/\b(?:vs|versus|v|or|and|against)\b/).map((z) => gist(z.trim())).filter((z) => z.length);
-  if (sides.length < 2 || sides.length > 3) return null;
-  const place = (t) => posOf(t) || Object.keys(S.week.cities).some((c) => c.toLowerCase() === t || cityWords(c).includes(t)); // "dal vs phi" is a game
-  if (sides.some((z) => z.every(place))) return null;
-  const l = sides.map((z) => people(z, false)[0]);
-  return l.every(Boolean) && new Set(l.map((p) => p.id)).size === l.length ? l : null;
+  const said = plain(text.replace(/[,/&+]/g, ' vs ')), asks = /\b(compare|comparison|difference|start|pick|better)\b/.test(said);
+  const sides = said.split(/\b(?:vs|versus|v|or|and|against|over|than|with)\b/).map((z) => z.split(' ').filter((w) => w && !FILLER.has(w) && !CONTEXT.has(w))).filter((z) => z.length);
+  if (sides.length === 1) { // "compare rattler winston", or just "bijan gibbs": a name each
+    const each = sides[0].map((w) => S.week.players.filter((p) => p.pos !== 'DST' && plain(p.name).split(' ').includes(w))), pair = each.length === 2 && each.every((z) => z.length === 1) ? each.flat() : [];
+    const two = sides[0].map((w) => teamsOf([w])); // "49ers bears", who do not play each other
+    if (two.length === 2 && two.every((z) => z.length === 1) && two[0][0] !== two[1][0] && !matchups(sides[0]).length) return { l: two.map(([t]) => S.week.players.find((p) => p.pos === 'DST' && p.team === t)).filter(Boolean), also: [], gone: '', past: 0 };
+    const l = pair.length && pair[0] !== pair[1] ? pair : asks ? inside(sides[0]) : [];
+    return l.length === 2 || l.length === 3 ? { l, also: [], gone: '', past: 0 } : null;
+  }
+  if (sides.length < 2) return null;
+  const named = sides.map(teamsOf), teams = named.map((z) => (z.length === 1 ? z[0] : '')), dst = sides.some((z) => z.some((w) => DEFENSE.has(w)));
+  const game = (a, b) => GK.some((k) => [G[k].a, G[k].h].includes(a) && [G[k].a, G[k].h].includes(b));
+  if (sides.some((z, i) => named[i].length > 1 || z.every((w) => posOf(w)))) return null; // "new york" is two teams; "rb vs wr" is no one
+  if (!dst && teams.every(Boolean) && (teams.length > 2 || game(...teams))) return null; // "dal vs phi" is a game
+  const l = [], also = [];
+  let gone = '';
+  for (const [i, z] of sides.slice(0, 3).entries()) {
+    const own = teams[i] && !dst && !teams.every(Boolean) && z.length === 1 ? S.week.players.filter((p) => lastOf(p) === z[0]) : []; // "washington vs odunze" is the man
+    const of = own.length ? own : teams[i] ? S.week.players.filter((p) => p.pos === 'DST' && p.team === teams[i]) : meant(z), one1 = of.find((p) => !l.includes(p));
+    if (!one1) { gone = gone || z.join(' '); continue; }
+    l.push(one1);
+    also.push(...of.filter((p) => p !== one1).slice(0, 2).map((p) => [l.length - 1, p]));
+  }
+  if (gone) return l.length && !places(gist(gone)).length && !MEANS[gone] ? { l, also: [], gone, past: 0 } : null;
+  if (!dst && teams.some(Boolean) && l.some((p, i) => p.pos !== 'DST' && l.some((q, j) => j !== i && q.pos === 'DST' && game(p.team, q.team)))) return null; // his own game
+  return { l, also: also.filter(([, p]) => !l.includes(p)), gone: '', past: Math.max(0, sides.length - 3) };
 }

@@ -45,9 +45,10 @@ function travel(v) {
     const el = $(w.id), p = el && piecesOf(el);
     if (!p || !p.bar) continue;
     const ms = w.mode === 'fly' ? (w.dot ? 220 : 380) : 280, off = o.mv.mx - w.mv.mx, mid = { mid: 'translateY(-50%)' };
-    stretch(p.bar, [o.mv.b[0] + off, o.mv.b[1]], w.mv.b, ms, mid);
-    if (w.mv.b2[1] > 0 && o.mv.b2[1] > 0) stretch(p.bar2, [o.mv.b2[0] + off, o.mv.b2[1]], w.mv.b2, ms, mid);
-    else if (w.mv.b2[1] > 0) appear(p.bar2);
+    const two = w.mv.b2[1] > 0, had = o.mv.b2[1] > 0, end = o.mv.b[0] + o.mv.b[1] + off;
+    // a bar in two parts grows out of the end of the whole one, and folds back into it, with no gap between them
+    stretch(p.bar, [o.mv.b[0] + off, o.mv.b[1] + (had && !two ? o.mv.b2[1] : 0)], w.mv.b, ms, mid);
+    if (two) stretch(p.bar2, had ? [o.mv.b2[0] + off, o.mv.b2[1]] : [end, 0], w.mv.b2, ms, mid);
     if (w.mode === 'fly' || !p.nums) continue;
     if (same) slide(p.nums, o.mv.nx - w.mv.nx); else appear(p.nums);
   }

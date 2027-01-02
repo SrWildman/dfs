@@ -128,3 +128,39 @@ def test_closing_the_panel_while_it_is_still_opening_carries_on_from_where_thing
     }""")
     assert max(max(j) for j in jumps) < 12, jumps
     still(pg)
+
+
+FREEZE = """async ([tab, name]) => {
+  const seen = (kind) => [...document.querySelectorAll(`.rw[id^=${kind}-]`)].filter((r) => r.offsetParent);
+  const says = (r) => r.querySelector('[data-mv=nums]').textContent + r.style.width;
+  const box = (r, part) => r.querySelector(part).getBoundingClientRect();
+  const old = Object.fromEntries(seen('r').map((r) => [r.id.slice(2), says(r)]));
+  const cards = () => [...document.querySelectorAll('.card[id^=cd-]')].filter((c) => c.offsetParent)
+    .map((c) => Math.round(c.getBoundingClientRect().left));
+  const places = cards();
+  [...document.querySelectorAll(tab)].find((b) => b.textContent.trim() === name).click();
+  for (let i = 0; i < 5; i++) await Promise.resolve(); // the page redraws right after the press
+  document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 90; });
+  return { places, cards: cards(),
+    leaving: seen('h').filter((r) => /m-bye/.test(r.className)).map((r) => [old[r.id.slice(2)], says(r)]),
+    parts: seen('r').filter((r) => +r.querySelector('[data-mv=bar2]').style.opacity)
+      .map((r) => box(r, '[data-mv=bar2]').left - box(r, '[data-mv=bar]').right) };
+}"""
+
+
+@valued
+def test_a_card_that_changes_column_never_slides_across_another(next_page):  # noqa: F811
+    pg, _ = next_page
+    still(pg)
+    now = pg.evaluate(FREEZE, ["#sub .seg button", "Workload"])
+    assert len(set(now["places"])) == 2 and set(now["cards"]) <= set(now["places"]), now["cards"]
+    # carries and targets grow as one bar
+    assert now["parts"] and all(abs(gap) < 1.5 for gap in now["parts"]), now["parts"]
+
+
+@valued
+def test_whoever_leaves_fades_out_as_he_was(next_page):  # noqa: F811
+    pg, _ = next_page
+    still(pg)
+    gone = pg.evaluate(FREEZE, ["#sub .seg button", "RB"])["leaving"]
+    assert gone and all(was == now for was, now in gone), gone[:3]
