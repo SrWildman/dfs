@@ -266,14 +266,18 @@ file `dfs week page` writes, except where it names `week_next`.
   backs in my cash pool") make one from the page's own filters (`asked`), only when every word was understood, and its title
   says exactly what it will show. What it cannot place is offered to Ask Claude, which fills the chat box and sends nothing.
   `tests/test_week_next_find.py` holds the phrasings that have to work: add his when one fails.
-- **Side by side** (`compare.js`, panel `compare`). "rattler vs winston" in Find, and "x or y", "compare x and y", up to three
-  names (`versus`), opens the players together: each line of numbers with the better one bright, then why. Salary and
-  ownership are never the better or the worse. Two positions are compared by Flex value. Two teams are a game, never this; and
-  when one of them has no projection, both are listed to open alone.
+- **Side by side** (`compare.js`, panel `compare`). "rattler vs winston" in Find, or any way of putting two or three names
+  together ("x or y", "x, y", "is x better than y", "compare x y", "bijan gibbs"; `versus`), opens the players together: each
+  line of numbers with the better one bright, then why. Salary, ownership and recent snaps are never the better or the worse,
+  and nobody who is out is. Two positions are compared by Flex value. Two teams that play each other are a game; two that do
+  not are their defenses. A last name several share takes the best projection and offers the others as their own comparison.
+  A name that is not on the slate, or a player with no projection, is said under the list, never swapped for someone else.
 - **Motion** (`move.js`). The templates hold where things end up; `travel` runs after a Build draw and plays each piece from where
   it was, by `transform` and `opacity` only and only for what is on screen. Moving `left` or `width`, a blur behind
   something that scrolls, or a filter on hover makes the browser draw the whole page again every frame, which is what
   heated his Mac: don't bring one back. A piece that moves has to be a block (`.mvp`): an inline box ignores a transform.
+  A card that changes column fades in there rather than cross the one coming the other way, and whoever leaves
+  fades out exactly as he was last drawn.
   Nothing moves while nobody touches the page, and a hidden tab asks for news once a minute.
 - **The one panel.** Every detail opens in `#panel` (`PANELS`): a player, a game, who is out, the data's health, the chat,
   a command and its output. Focus moves into it and back to where it was; something opened from inside it gets a Back
