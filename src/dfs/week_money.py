@@ -503,6 +503,14 @@ def _typed():  # noqa: ANN202
 
 
 def consensus_view(inp: WeekInputs) -> dict:
+    """The field's likely lineup and copies for these inputs, worked out once: the section and its one-line
+    summary both read it."""
+    if inp.consensus is None:
+        inp.consensus = _consensus_view(inp)
+    return inp.consensus
+
+
+def _consensus_view(inp: WeekInputs) -> dict:
     from dfs import contest_tiers
     from dfs.sim import dup_calibration as dc
 

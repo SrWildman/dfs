@@ -408,7 +408,7 @@ def iterate_builds(
     # --- every candidate simulated together ----------------------------------------------------------------
     t = time.monotonic()
     cutoff = max(cutoffs) if cutoffs else None
-    draws: dict = {}  # the slate is drawn once for all the simulations of this run
+    draws = report.draws  # the slate is drawn once for the whole run
 
     def rate(lineups: list[list[SwapPlayer]]) -> dict[tuple[str, ...], ls.Scored]:
         if not lineups:

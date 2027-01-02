@@ -159,6 +159,8 @@ class SuggestReport:
     candidates: dict[str, int] = field(default_factory=dict)  # "cash" / "gpp" -> players considered
     complete: bool = True  # False when the time limit cut a search short
     phases: dict[str, float] = field(default_factory=dict)  # phase -> seconds, in the order they ran
+    # The slate's simulated points, drawn once for every simulation of the run (`simulate_lineups(draws=)`)
+    draws: dict = field(default_factory=dict, repr=False, compare=False)
     rank: str = DEFAULT_RANK  # what ordered the GPP candidates ("top1" or "share")
     # The Default cash lineup, its core and its open spots (`cash_core.py`; None without a cash search)
     cash_core: cash_core_mod.CashCore | None = None
@@ -486,10 +488,12 @@ def with_shown_cash(
     *,
     n_sims: int = N_SIMS,
     seed: int = SEED,
+    draws: dict | None = None,
 ) -> list[Build]:
     """`builds` with `p_cash` re-scored against `field` (`SimLines.display_field`, `[sim.lines]
     calibrated_cash_offset`): the Cash % SHOWN for builds already chosen and ranked on today's line. Nothing
-    else about a build changes; a build the simulator cannot rate keeps its number."""
+    else about a build changes; a build the simulator cannot rate keeps its number. `draws` is the run's
+    (`SuggestReport.draws`), so the slate is not drawn again."""
     from dfs.sim.simulate import simulate_lineups
 
     rated = [
@@ -498,7 +502,7 @@ def with_shown_cash(
     if not rated:
         return builds
     result = simulate_lineups(
-        [s for _, s in rated], n_sims=n_sims, seed=seed, field=field, universe=specs.values()
+        [s for _, s in rated], n_sims=n_sims, seed=seed, field=field, universe=specs.values(), draws=draws
     )
     out = list(builds)
     for (i, _), stats in zip(rated, result.lineups, strict=True):
@@ -974,6 +978,7 @@ def suggest_builds(
                 n_sims=n_sims,
                 seed=seed,
                 field=field,
+                draws=report.draws,
             )
         }
         picks = [rated.get(lineup_key(p), p) for p in picks]
@@ -1023,8 +1028,6 @@ def suggest_builds(
         report.complete = report.complete and done
         t = timed("search", t)
 
-        draws: dict = {}  # the slate is drawn once for all the simulations of the GPP builds
-
         def rate(found: list[list[SwapPlayer]]) -> list[Scored]:
             scored = score(
                 found,
@@ -1035,7 +1038,7 @@ def suggest_builds(
                 n_sims=n_sims,
                 seed=seed,
                 field=field,
-                draws=draws,
+                draws=report.draws,
             )
             return annotate(
                 scored,
