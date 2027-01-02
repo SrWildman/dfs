@@ -990,6 +990,25 @@ def test_the_first_answer_is_the_one_he_meant(next_page, said, first):
     assert ("mahomes" in missing) == ("vs mahomes" in said) and not (missing and "vs mahomes" not in said)
 
 
+ALLENS = ("Josh Allen", "Keenan Allen", "Kyle Allen", "Braelon Allen", "Davis Allen")
+
+
+def _allens(served):
+    for n, (row, name) in enumerate(zip(served.rows, ALLENS, strict=False)):
+        row.update({"Name": name, "CalPts": str(25 - n * 3)})
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", served.rows)
+
+
+@pytest.mark.parametrize("next_page", [_allens], indirect=True)
+def test_a_shared_last_name_lists_them_all_when_the_other_side_is_not_here(next_page):
+    pg, served = next_page
+    here = [n for n in ALLENS if n in {r["Name"] for r in served.rows}]
+    assert len(here) > 3
+    pg.fill("#q", "mahomes or allen")
+    got = pg.locator("#hits .hit b").all_inner_texts()
+    assert sorted(got[: len(here)]) == sorted(here) and got[0] == "Josh Allen"
+
+
 @valued
 def test_what_a_number_means_lands_on_the_meanings(next_page):
     pg, _ = next_page
