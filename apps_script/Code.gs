@@ -8,14 +8,14 @@
 //   1. Lineup Tools > Clear Lineup Names: clears the player names of the Lineups tab (always that tab,
 //      never the active one), only the 9 player rows of each block, after a confirm dialog.
 //   2. onEdit, the `Pool` dropdown: every player row on the Edge Finder, Board and Player Pool tabs has a
-//      `Pool` cell left of his name. The cell holds a formula that shows his state on EdgeRaw (blank, Cash,
-//      GPP or Both); picking a value overwrites that formula, so this script writes the value to EdgeRaw's
+//      `Pool` cell left of his name. The cell holds a formula that shows his state on EdgeRaw (blank, Cash
+//      or GPP); picking a value overwrites that formula, so this script writes the value to EdgeRaw's
 //      `Pool` cell (found by the row's hidden `Id`, never by name) and puts the formula back. Clearing the
 //      cell (Delete) removes him from the pool. Every other `Pool` cell follows by itself, because each is
 //      the same formula.
 //   3. onEdit, Player Pool's add-a-player box: the Name-column cell of row 1, which holds the hint "Add a
 //      player: type a name" while empty. Pick or type a name, and he is added to the pool as the type beside
-//      the box (default Both); the hint then goes back. The box is found from the header, never from text
+//      the box (default Cash); the hint then goes back. The box is found from the header, never from text
 //      in row 1 (version 5; before that a blank label cell silently killed it).
 //   4. Lineup Tools > Fix FLEX order: for every lineup block on the Lineups tab, puts the player with the
 //      latest kickoff (among the position that has one more player than its own slots hold) in the FLEX slot,
@@ -35,7 +35,7 @@
 // functions at the bottom are unit-tested with node (tests/test_apps_script.py).
 
 // Bump this whenever this file changes: `dfs doctor` warns when the sheet's stamp is older.
-var DFS_SCRIPT_VERSION = 7;
+var DFS_SCRIPT_VERSION = 8;
 
 var VERSION_RANGE_NAME = 'DFS_SCRIPT_VERSION';
 var VERSION_TAB = 'NameAlias'; // a hidden tab nothing rewrites
@@ -70,10 +70,13 @@ var MARKER_VALUES = ['Cash', 'GPP'];
 
 var ID_HEADER = 'Id';
 var POOL_HEADER = 'Pool';
-var POOL_VALUES = ['Cash', 'GPP', 'Both'];
+var POOL_VALUES = ['Cash', 'GPP'];
+// Version 8 dropped the third mark, Both (a GPP lineup may use his cash players anyway). A dropdown that still
+// lists it works until the sheet's own lists are rewritten, and a Both picked or pasted there means Cash.
+var OLD_POOL_VALUES = ['Cash', 'GPP', 'Both'];
 var ADD_HINT = 'Add a player: type a name'; // what the add-a-player box holds while it is empty
 var ADD_LEGACY_LABEL = 'Add a player'; // the old label cell's text: counts as an empty box
-var ADD_DEFAULT_TYPE = 'Both';
+var ADD_DEFAULT_TYPE = 'Cash';
 var HEADER_SEARCH_ROWS = 10; // Player Pool's header is within the first rows under the control row
 var MAX_POOL_EDIT_ROWS = 100; // a bigger paste or delete is ignored rather than half-applied
 
@@ -300,12 +303,13 @@ function onEdit(e) {
   }
 }
 
-/** True when the cell carries the Pool dropdown (a list of exactly POOL_VALUES). */
+/** True when the cell carries the Pool dropdown (a list of exactly POOL_VALUES, or the one before version 8). */
 function isPoolControl_(validation) {
   if (!validation || validation.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
     return false;
   }
-  return sameList(validation.getCriteriaValues()[0], POOL_VALUES);
+  var list = validation.getCriteriaValues()[0];
+  return sameList(list, POOL_VALUES) || sameList(list, OLD_POOL_VALUES);
 }
 
 function handlePoolEdit_(range) {
@@ -346,7 +350,7 @@ function handlePoolEdit_(range) {
     }
     if (action.kind === 'invalid') {
       restoreFormula_(cell, formula);
-      toast_('"' + values[i][0] + '" is not Cash, GPP or Both, nothing changed.');
+      toast_('"' + values[i][0] + '" is not Cash or GPP, nothing changed.');
       continue;
     }
     var edgeRow = findEdgeRow_(edge, id);
@@ -364,7 +368,7 @@ function handlePoolEdit_(range) {
 }
 
 /**
- * Puts the Pool formula back in a mirrored cell. The cell is a strict Cash / GPP / Both dropdown, and Apps
+ * Puts the Pool formula back in a mirrored cell. The cell is a strict Cash / GPP dropdown, and Apps
  * Script refuses to write a result the list does not hold (a player taken out of the pool shows a blank), with
  * "The data you entered in cell A741 violates the data validation rules": the edit then left the cell empty.
  * So: let EdgeRaw settle first, try the plain write, and if the validation refuses it, lift the rule for the one
@@ -744,12 +748,13 @@ function planFlexSwap(seats, nowEt) {
 }
 
 /**
- * What an edit of a Pool cell means: {kind:'set', value:'Cash'|'GPP'|'Both'} for a pool value (any case,
- * trimmed), {kind:'remove'} for a cleared cell, {kind:'invalid'} for anything else.
+ * What an edit of a Pool cell means: {kind:'set', value:'Cash'|'GPP'} for a pool value (any case,
+ * trimmed; an old Both is Cash), {kind:'remove'} for a cleared cell, {kind:'invalid'} for anything else.
  */
 function normalizePoolValue(value) {
   var text = String(value === null || value === undefined ? '' : value).trim();
   if (text === '') return { kind: 'remove' };
+  if (text.toLowerCase() === 'both') return { kind: 'set', value: 'Cash' };
   for (var i = 0; i < POOL_VALUES.length; i++) {
     if (POOL_VALUES[i].toLowerCase() === text.toLowerCase()) return { kind: 'set', value: POOL_VALUES[i] };
   }

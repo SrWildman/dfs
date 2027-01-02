@@ -200,7 +200,7 @@ _GROUP = (
 # are here.
 CORE_NOTES = {
     "Pool": (
-        "Whether he is in your pool: Cash, GPP or Both. Pick one to add him, blank it to remove him. The "
+        "Whether he is in your pool: Cash or GPP. Pick one to add him, blank it to remove him. The "
         "same "
         "cell on EdgeRaw, Player Pool and the Edge Finder."
     ),
@@ -561,7 +561,7 @@ EDGE_FINDER_TAB_NOTES = {
     "Do": (
         "The verb: what to do with him. 'Cash add', 'GPP add' and 'GPP leverage' are the pool candidates; "
         "'Next up' (greyed, in Top plays' Cash block) only fills the list, it is not a model pick; "
-        "'In pool (Both)' once you have ticked him. Reads your Pool live."
+        "'In pool (Cash)' once you have ticked him. Reads your Pool live."
     ),
     "Why": "A one-line reason. Hover the cell for the full explanation.",
     "Lev": (
@@ -616,12 +616,12 @@ BOARD_NOTES = {
         "TFFB's pace-of-play score for the game, 1-5 (Kyle Borgognoni's weekly article). Blank "
         "until it publishes."
     ),
-    "Player": f"The player; Pool is his live Cash / GPP / Both control. {CONSIDER_NOTE}",
+    "Player": f"The player; Pool is his live Cash / GPP control. {CONSIDER_NOTE}",
     "What changed": "What moved since the last sync, for the players in your pool.",
     "Why": "Why he is on this list.",
     "Pooled": "Players in your pool at this position.",
-    "Cash": "Of those, tagged Cash or Both.",
-    "GPP": "Of those, tagged GPP or Both.",
+    "Cash": "Of those, tagged Cash.",
+    "GPP": "Of those, tagged GPP.",
     "Min Sal": "Cheapest salary in your pool at this position.",
     "Max Sal": "Most expensive salary in your pool at this position.",
     "Avg Sal": "Average salary of your pool at this position.",

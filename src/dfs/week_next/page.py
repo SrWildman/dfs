@@ -20,6 +20,7 @@ FONTS = (
 # one script, in this order: how things are drawn, the page and its panel, what opens in it, then the start
 SCRIPTS = (
     "render.js",
+    "move.js",
     "slate.js",
     "find.js",
     "page.js",
@@ -31,6 +32,7 @@ SCRIPTS = (
     "season.js",
     "places.js",
     "extras.js",
+    "compare.js",
     "boot.js",
 )
 TEMPLATES = ("top", "build", "panel", "lock", "close", "more")  # static/view/*.html, drawn by render.js

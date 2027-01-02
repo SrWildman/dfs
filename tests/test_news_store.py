@@ -178,6 +178,21 @@ def test_the_week_nine_sunday_replay_lists_the_status_changes_with_their_times()
     assert news_store.week_changes(2026, 10).empty
 
 
+def test_a_weeks_changes_are_read_once_until_the_log_changes_and_a_caller_cannot_change_them(monkeypatch):
+    save_snapshots(SUNDAY)
+    news_store.backfill()
+    reads, read = [], news_store.read
+    monkeypatch.setattr(news_store, "read", lambda path: reads.append(path) or read(path))
+    first = news_store.week_changes(2026, 9)
+    first["name"] = "nobody"
+    again = news_store.week_changes(2026, 9)
+    assert len(again) == 4 and "nobody" not in set(again["name"]) and len(reads) == 1
+    path = news_store.changes_path()
+    with path.open("a") as fh:
+        fh.write(path.read_text().splitlines()[-1] + "\n")
+    assert len(news_store.week_changes(2026, 9)) == 5 and len(reads) == 2
+
+
 def test_an_espn_refresh_is_logged_once_however_often_late_swap_runs():
     changes = [
         SimpleNamespace(

@@ -144,9 +144,9 @@ def test_overflow_formula_thresholds_on_the_same_cap():
         assert f"IF(ROWS(withSeps)>{cap}," in name
 
 
-def test_a_block_at_its_cap_with_all_three_tag_groups_shows_every_player():
-    """Sam, Dec 6: "If I have more in my pool they don't show." 17 WRs in a 17-row block, split across Both,
-    Cash and GPP, need 19 rows with the two separators, and ARRAY_CONSTRAIN cut the last two. Now the grouped
+def test_a_block_at_its_cap_with_both_tag_groups_shows_every_player():
+    """Sam, Dec 6: "If I have more in my pool they don't show." 17 WRs in a 17-row block, split across Cash
+    and GPP, need 18 rows with the separator, and ARRAY_CONSTRAIN cut the last one. Now the grouped
     array (`withSeps`) is used only when it fits; otherwise the block shows `uArr`, every pooled player once,
     sorted by tag then salary with no separator rows, so 17 players fill 17 rows."""
     grouped = _grouped_with_separators_formula(_union_array("EdgeRaw", "WR"), 17)
@@ -179,7 +179,7 @@ def test_name_formula_reads_edgeraw_pool_ticks_alone_no_box_and_no_added_list():
 
     name_formula = {a1: rows[0][0] for _, a1, rows in client.update_calls}[f"{NAME_COL}2"]
     assert "UNIQUE(IFERROR(FILTER({" in name_formula
-    assert "FILTER({EdgeRaw!$B$2:$B,EdgeRaw!$F$2:$F,MATCH(" in name_formula
+    assert "FILTER({EdgeRaw!$B$2:$B,EdgeRaw!$F$2:$F,IFERROR(MATCH(" in name_formula
     assert "$B$1" not in name_formula and "$C$1" not in name_formula  # the add-a-player box feeds nothing
     assert name_formula.count("VLOOKUP(") == 0  # nothing looked up by typed name
     assert "Added" not in name_formula
@@ -193,14 +193,7 @@ def test_union_array_is_one_guarded_source_so_it_never_errors():
 
 
 def test_name_formula_sorts_by_tag_rank_then_salary_descending():
-    # Fix 2.10 (Salary) + Part 7.10 (tag rank), Sam: "The pool should
-    # order players by position by salary high to low, but grouped by
-    # Both, Cash, GPP." Tag rank (column 3, via each tag's own LET group)
-    # is the primary grouping -- Both/Cash/GPP in that order -- Salary
-    # (column 2) descending breaks ties within a tag group. Fix 3 (A7)
-    # replaced the single flat SORT(UNIQUE(...),3,TRUE,2,FALSE) with a
-    # per-tag SORT inside a LET, so this checks the per-group SORT/UNIQUE
-    # calls rather than that literal string.
+    # Cash, then GPP (tag rank, column 3, one LET group each), and salary (column 2) high to low in each.
     client = SpySheetsClient(_POSITIONS)
     write_pool_formulas(client, player_pool_tab="Player Pool", edge_tab="EdgeRaw", name_blocks=_BLOCKS)
 
@@ -209,11 +202,10 @@ def test_name_formula_sorts_by_tag_rank_then_salary_descending():
     assert "LET(rawArr,UNIQUE(" in name_formula
     assert "SORT(FILTER(uArr,INDEX(uArr,0,3)=1),2,FALSE)" in name_formula
     assert "SORT(FILTER(uArr,INDEX(uArr,0,3)=2),2,FALSE)" in name_formula
-    assert "SORT(FILTER(uArr,INDEX(uArr,0,3)=3),2,FALSE)" in name_formula
 
 
 def test_name_formula_emits_one_blank_row_between_tag_groups():
-    # Fix 3 (A7, 2026-09-23): "I like the blank line between cash/gpp/both
+    # Fix 3 (A7, 2026-09-23): "I like the blank line between cash/gpp
     # blocks in the pool, but it doesn't seem to consistently work." The
     # separator is a same-shape (Name, Salary, TagRank) blank row --
     # {"",0,0} -- inserted between adjacent groups via nested IF/hasX
@@ -224,35 +216,29 @@ def test_name_formula_emits_one_blank_row_between_tag_groups():
     formulas = {a1: rows[0][0] for _, a1, rows in client.update_calls}
     name_formula = formulas[f"{NAME_COL}2"]
     assert 'sepRow,{"",0,0}' in name_formula
-    assert "IF(hasOne,IF(hasTwo,IF(hasThree,{grpOne;sepRow;grpTwo;sepRow;grpThree}" in name_formula
+    assert "IF(hasOne,IF(hasTwo,{grpOne;sepRow;grpTwo},grpOne),IF(hasTwo,grpTwo,sepRow))" in name_formula
 
 
 def test_name_formula_does_not_silently_drop_an_unknown_tag_rank_row():
-    # A typed (control-cell/added-list) name EdgeRaw can't currently match
-    # a real Pool tag for falls back to _UNKNOWN_TAG_RANK (4) -- an
-    # earlier version of Fix 3 only ever filtered for tag ranks 1-3 and
-    # silently dropped these rows from the pool entirely, a regression
-    # from the pre-Fix-3 flat SORT(UNIQUE(...)) which included them
-    # (sorted last). `grpOther` must still catch anything that isn't 1,
-    # 2, or 3.
+    # A tag that is neither (an old `Both` typed on EdgeRaw) ranks after the known ones and is still listed,
+    # last: one failed MATCH would otherwise empty the whole block.
     client = SpySheetsClient(_POSITIONS)
     write_pool_formulas(client, player_pool_tab="Player Pool", edge_tab="EdgeRaw", name_blocks=_BLOCKS)
 
     formulas = {a1: rows[0][0] for _, a1, rows in client.update_calls}
     name_formula = formulas[f"{NAME_COL}2"]
-    assert "grpOther,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)<>1,INDEX(uArr,0,3)<>2,INDEX(uArr,0,3)<>3)" in (
-        name_formula
-    )
+    assert f",0),{_UNKNOWN_TAG_RANK})}}" in name_formula and _UNKNOWN_TAG_RANK == 3
+    assert "grpOther,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)>2),2,FALSE)" in name_formula
     assert "IF(hasOther,IF(hasKnown,{known;sepRow;grpOther},grpOther),known)" in name_formula
 
 
 def test_grouped_separator_formula_raises_if_pool_tag_count_ever_changes(monkeypatch):
-    # Guarded, not silently mismatched -- the 3-way nested IF only makes
-    # sense for exactly the 3 tags it was built for.
+    # Guarded, not silently mismatched -- the nested IF only makes
+    # sense for exactly the 2 tags it was built for.
     import dfs.sheet_pool_formulas as pool_formulas
 
-    monkeypatch.setattr(pool_formulas, "POOL_TYPE_SORT_ORDER", ["Both", "Cash", "GPP", "Extra"])
-    with pytest.raises(ValueError, match="hardcodes exactly 3 pool tags"):
+    monkeypatch.setattr(pool_formulas, "POOL_TYPE_SORT_ORDER", ["Cash", "GPP", "Extra"])
+    with pytest.raises(ValueError, match="hardcodes exactly 2 pool tags"):
         pool_formulas._grouped_with_separators_formula("{1,2,3}")
 
 

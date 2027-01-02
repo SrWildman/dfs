@@ -38,7 +38,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import linprog
 
 from dfs.paths import REPO_ROOT
 
@@ -173,6 +172,8 @@ def _quantile_fit(X: np.ndarray, y: np.ndarray, tau: float) -> np.ndarray:
     the rows strictly below it and at least a `tau` share at or below it, up to the `k` rows it passes
     through -- so a solver whose sign convention differs fails loudly rather than shipping a wrong table."""
     n, k = X.shape
+    from scipy.optimize import linprog  # slow to load: only a refit needs it
+
     res = linprog(-y, A_eq=X.T, b_eq=(1 - tau) * X.sum(axis=0), bounds=(0, 1), method="highs")
     if res.status != 0:
         raise DistributionError(f"quantile regression failed at level {tau}: {res.message}")

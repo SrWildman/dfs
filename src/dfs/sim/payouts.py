@@ -34,7 +34,6 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize_scalar
 
 from dfs.contests.series import DOUBLE_UP, FIFTY_FIFTY, MULTIPLIER, N_MAX_GPP, SE_GPP
 
@@ -216,6 +215,8 @@ def fit_exponent(paid: pd.DataFrame, min_cash: MinCash | None = None, *, form: s
     if len(paid) < 3:
         raise ValueError("need at least three paid entries to fit a payout curve")
     mc = min_cash if min_cash is not None else fit_min_cash(paid)
+    from scipy.optimize import minimize_scalar  # slow to load: only a refit needs it
+
     res = minimize_scalar(
         lambda b: _log_loss(paid, mc, b, form),
         bounds=EXPONENT_BOUNDS,

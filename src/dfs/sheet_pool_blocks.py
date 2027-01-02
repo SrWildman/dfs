@@ -9,7 +9,7 @@ What it does, all found by header and by `weekly_reset.PLAYER_POOL_NAME_BLOCKS`,
   moved to the new row (`sheet_formula_ranges.shift_rows`), except `Name` (the block's one spilling formula)
   and `Overflow` (only at the block's start). A row that is not blank is refused, never overwritten.
 - **The Name, Overflow and Pool formulas** are rewritten on every block (`sheet_pool_formulas`): the Name
-  formula drops the Both/Cash/GPP separators when they would cut a player, and the Overflow warning uses the
+  formula drops the Cash/GPP separator when they would cut a player, and the Overflow warning uses the
   same cap.
 - **Overflow cells left at old rows** (row 37 and 63 on Week 13 and the template) are cleared.
 

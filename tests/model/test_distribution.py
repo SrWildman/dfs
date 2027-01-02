@@ -190,14 +190,16 @@ def test_the_quantile_fit_is_the_exact_solution_scikit_learn_finds(tau):
 
 
 def test_a_solver_with_the_wrong_sign_convention_fails_loudly_instead_of_shipping_a_wrong_table(monkeypatch):
-    real = D.linprog
+    import scipy.optimize
+
+    real = scipy.optimize.linprog
 
     def flipped(*args, **kwargs):
         res = real(*args, **kwargs)
         res.eqlin.marginals = -res.eqlin.marginals
         return res
 
-    monkeypatch.setattr(D, "linprog", flipped)
+    monkeypatch.setattr(scipy.optimize, "linprog", flipped)
     rng = np.random.default_rng(1)
     x = rng.uniform(0, 3, 300)
     X = D._spline_basis(x, np.array([1.5]))

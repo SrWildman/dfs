@@ -906,7 +906,7 @@ POSITION_TINTS = {
 WIND_CHIP_THRESHOLD = "15"
 
 # Part 7.10 (2026-09-18): a light per-tag tint on Player Pool's own
-# `Pool` column, so the three sort groups (Both/Cash/GPP, in that order --
+# `Pool` column, so the two sort groups (Cash then GPP --
 # see `sources.edge.POOL_TYPE_SORT_ORDER`) read as bands at a glance,
 # same "muted, don't compete with the Flag chips" policy as
 # `POSITION_TINTS` above. A blank Pool cell (shouldn't happen on a real
@@ -914,10 +914,9 @@ WIND_CHIP_THRESHOLD = "15"
 # control-cell add whose EdgeRaw tag lookup came back empty is possible)
 # is deliberately left untinted rather than guessed at.
 #
-# The Week page's colours (usability build item 17): Cash blue, GPP purple, Both plain ink (`week_style`'s
+# The Week page's colours (usability build item 17): Cash blue, GPP purple (`week_style`'s
 # `--cash`, `--gpp`, `--gpp-soft`).
 POOL_TAG_TINTS = {
-    "Both": FLAT_BG,
     "Cash": _rgb("#E5EEF7"),
     "GPP": _rgb("#F1EAFA"),
 }
@@ -993,11 +992,10 @@ AVAIL_CHIPS = {
 
 # Player Pool's own surfaced Pool value (Fix 2.11) -- categorical state,
 # same treatment as Source/Venue, never a colour scale.
-# The same three colours wherever the Pool dropdown is, and on the Week page.
+# The same two colours wherever the Pool dropdown is, and on the Week page.
 POOL_TYPE_CHIPS = {
     "Cash": _chip(POOL_TAG_TINTS["Cash"], _rgb("#1F56D6")),
     "GPP": _chip(POOL_TAG_TINTS["GPP"], _rgb("#7A3FC4")),
-    "Both": _chip(POOL_TAG_TINTS["Both"], INK),
 }
 
 # Venue (Fix 2.1): `H`/`R` text, categorical only -- home/road is
@@ -1180,7 +1178,7 @@ def _apply_position_tint(
 def _apply_pool_tag_tint(
     client: SheetsClient, tab: str, header: list, *, column_name: str, data_start: int, last_row: int
 ) -> None:
-    """Part 7.10: bands Player Pool's `Pool` column by tag (Both/Cash/
+    """Part 7.10: bands Player Pool's `Pool` column by tag (Cash /
     GPP) so the sort groups `sheet_pool_formulas.py` now produces read
     visually, not just by scrolling and reading the text. No-ops on any
     tab without a `Pool` column (PlayerPoolRaw/Lineups have no such
@@ -1202,7 +1200,7 @@ def _apply_pool_tag_tint(
 def _apply_pool_control(
     client: SheetsClient, tab: str, header: list, *, blocks: list[tuple[int, int]]
 ) -> None:
-    """Player Pool's `Pool` column is the control (the same Cash / GPP / Both dropdown as every tab's): input
+    """Player Pool's `Pool` column is the control (the same Cash / GPP dropdown as every tab's): input
     colour and a dropdown over each position block. No-ops on a tab without a `Pool` column. The tags'
     own tint and chip colours sit on top (conditional formats outrank the base fill)."""
     if "Pool" not in header:
@@ -1537,13 +1535,13 @@ def polish_edge(client: SheetsClient, edge_tab: str) -> str:
     _apply_zone_label_style(client, edge_tab, edge_header, data_start=2, last_row=EDGE_ROWS)
 
     # "Already in my pool" + "flagged" on the Name cell -- Pool is a
-    # blank/Cash/GPP/Both dropdown now, not a TRUE/FALSE checkbox (Fix
+    # blank/Cash/GPP dropdown now, not a TRUE/FALSE checkbox (Fix
     # 2.11), so any non-blank value counts as "pooled".
     _apply_name_flag_style(
         client, edge_tab, edge_header, data_start=2, last_row=EDGE_ROWS, pool_column=POOL_HEADER
     )
 
-    # The Pool cell shows its Cash / GPP / Both colour here too, the same chips as the Edge Finder and the
+    # The Pool cell shows its Cash / GPP colour here too, the same chips as the Edge Finder and the
     # Board (the typed-input fill stays under a blank cell).
     for state, fmt in POOL_TYPE_CHIPS.items():
         client.add_boolean_rule(
@@ -3002,7 +3000,7 @@ def style_board(client: SheetsClient, tab: str = "Board") -> str:
     apart. Every section is grouped and left EXPANDED (the +/- controls still collapse them).
 
     Column A is the Pool gutter: on the player rows of the Queue, Pool check and Chalk map it is the live
-    `Pool` cell, a pale-yellow Cash / GPP / Both dropdown (`POOL_OPTIONS`) the Apps Script reads; on every
+    `Pool` cell, a pale-yellow Cash / GPP dropdown (`POOL_OPTIONS`) the Apps Script reads; on every
     other row it stays blank. The hidden `Id` column behind the player rows is what the Apps Script finds the
     player by. The Queue's unused rows are hidden again here (the sync hides them when it writes; a polish
     run must not undo that). Position-ranked colour scales are gone with the leaders; Slate shape and Stack
@@ -3096,7 +3094,7 @@ def style_board(client: SheetsClient, tab: str = "Board") -> str:
         last_col=last_visible_col,
     )
 
-    # Queue, Pool check and Chalk map: the Pool gutter is the control (input colour, a Cash / GPP / Both
+    # Queue, Pool check and Chalk map: the Pool gutter is the control (input colour, a Cash / GPP
     # dropdown, and a chip colour per state).
     # (The Queue's dropdown goes on its player rows only, below, once its body is read back.)
     for first, last in (

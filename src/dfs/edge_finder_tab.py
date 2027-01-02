@@ -308,7 +308,7 @@ class Inputs:
     calibration: calibration.Calibration | None = None
     r6: R6View | None = None
     history: dict[str, tuple[float, int]] = field(default_factory=dict)
-    # The page's "data likes" list as DraftKings ids, Cash (Cash and Both) then GPP (`week_likes.sheet_ids`)
+    # The page's "data likes" list as DraftKings ids, Cash then GPP (`week_likes.sheet_ids`)
     likes: tuple[list[str], list[str]] = field(default_factory=lambda: ([], []))
     price_gap_record: str = ""  # Model Check's one-line record of the PRICE GAP signal (blank until saved)
 

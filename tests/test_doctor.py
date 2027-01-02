@@ -99,7 +99,7 @@ class FakeDoctorClient:
     def read_range(self, tab_name: str, a1_range: str) -> list[list[str]]:
         if (tab_name, a1_range) not in self._rows and (tab_name, a1_range) == ("Player Pool", "A1:1"):
             return [
-                ["Both", "Add a player: type a name"]
+                ["Cash", "Add a player: type a name"]
             ]  # a healthy control row unless a test says otherwise
         if (
             (tab_name, a1_range) not in self._rows
@@ -960,7 +960,7 @@ def test_a_blank_add_a_player_box_is_reported():
 
 def test_a_name_waiting_in_the_box_is_not_a_fault():
     rows = _lineups_rows()
-    rows[("Player Pool", "A1:1")] = [["Both", "Jeremiah Love"]]
+    rows[("Player Pool", "A1:1")] = [["Cash", "Jeremiah Love"]]
     assert _control_issues(FakeDoctorClient(dict(_ALL_GOOD_TABS), rows=rows)) == []
 
 
@@ -973,7 +973,7 @@ def test_a_type_cell_that_lost_its_dropdown_or_holds_junk_is_reported():
     rows = _lineups_rows()
     rows[("Player Pool", "A1:1")] = [["Maybe", "Add a player: type a name"]]
     assert (
-        "type in A1 is not Cash, GPP or Both"
+        "type in A1 is not Cash or GPP"
         in _control_issues(FakeDoctorClient(dict(_ALL_GOOD_TABS), rows=rows))[0].detail
     )
 

@@ -161,7 +161,7 @@ match exactly.
 
 **Added a player but they're not showing in Player Pool.**
 Cause: that position has more players pooled than its block has rows (QB 17, RB 22, WR 27, TE 17, DST 20;
-`weekly_reset.PLAYER_POOL_NAME_BLOCKS`). A full block first drops its Both/Cash/GPP divider rows, so a player
+`weekly_reset.PLAYER_POOL_NAME_BLOCKS`). A full block first drops the divider row between Cash and GPP, so a player
 is hidden only when the players alone outnumber the rows; EdgeRaw always has them all. Before Dec 6 the
 dividers pushed the last two players out of a full block (and DST had 12 rows), and old Overflow warnings sat at
 rows no block starts on.
@@ -178,8 +178,15 @@ Fix: `dfs doctor` reports a blank box as `pool-control-row` and an old script as
 
 ---
 
+**Picking Cash or GPP in a Pool cell on the sheet does nothing.**
+Cause: the sheet's dropdowns say Cash / GPP (since 2027-01-01) and the script pasted in it is version 7 or older,
+which only knows a list that ends in Both. Fix: paste `apps_script/Code.gs` (`docs/APPS_SCRIPT.md`, five steps).
+`dfs doctor` warns when the pasted script is old. The Week page's C and G do not use the script.
+
+---
+
 **"Pool change failed: The data you entered in cell A741 violates the data validation rules", and the Pool cell is now empty.**
-Cause: the Pool cell is a strict Cash / GPP / Both dropdown holding a formula, and the Apps Script (version 2) could not write the formula back when its
+Cause: the Pool cell is a strict Cash / GPP dropdown holding a formula, and the Apps Script (version 2) could not write the formula back when its
 result was blank (a player removed from the pool): the pool change itself had already landed on EdgeRaw, the cell was left empty. Fix: paste the current
 `apps_script/Code.gs` (version 3, `docs/APPS_SCRIPT.md`), run `dfs setup polish` (the Pool dropdowns become warnings), then `dfs sync --only edge` to write the
 formula back into the empty cell. `dfs doctor` flags a player row whose Pool cell is empty.

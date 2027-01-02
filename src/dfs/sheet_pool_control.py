@@ -1,7 +1,7 @@
 """The "add a player" control row at the top of Player Pool.
 
-One control row pinned above Player Pool's header: a type dropdown in the `Pool` column (Cash / GPP / Both,
-default Both) and the name box in the `Name` column beside it, a live search box against EdgeRaw's Name
+One control row pinned above Player Pool's header: a type dropdown in the `Pool` column (Cash / GPP, default
+Cash) and the name box in the `Name` column beside it, a live search box against EdgeRaw's Name
 column. While the box is empty it holds a hint ("Add a player: type a name"), so it is plainly the thing to
 type in; picking a name sets EdgeRaw's `Pool` to the type and puts the hint back. The bound Apps Script
 (`apps_script/Code.gs`, `handleAddPlayer_`) does it the moment the cell is edited, and `dfs sync` does the
@@ -37,8 +37,8 @@ from dfs.weekly_reset import PLAYER_POOL_CONTROL_HINT, PLAYER_POOL_CONTROL_ROW, 
 
 HINT_TEXT = PLAYER_POOL_CONTROL_HINT  # apps_script/Code.gs ADD_HINT
 LEGACY_LABEL = "Add a player"  # the old label cell's text; counts as an empty box
-DEFAULT_TYPE = "Both"  # apps_script/Code.gs ADD_DEFAULT_TYPE
-TYPE_NOTE = "Pool type for the player you add: Cash, GPP or Both."
+DEFAULT_TYPE = "Cash"  # apps_script/Code.gs ADD_DEFAULT_TYPE
+TYPE_NOTE = "Pool type for the player you add: Cash or GPP."
 BOX_NOTE = (
     "Add a player: pick or type a name here. He is added to your pool as the type to the left, and this box "
     "goes back to its hint."
@@ -150,7 +150,7 @@ def ensure_pool_control_row(client: SheetsClient, player_pool_tab: str, edge_tab
 def add_typed_player_to_pool(client: SheetsClient, player_pool_tab: str, edge_tab: str) -> str:
     """The sync's safety net for the add-a-player box (an API write never fires the Apps Script, and the
     script may not be pasted): a name left in the box is set on EdgeRaw's `Pool` as the type beside it
-    (default Both) and the hint goes back in. The name is resolved to DK's spelling first. A name EdgeRaw
+    (default Cash) and the hint goes back in. The name is resolved to DK's spelling first. A name EdgeRaw
     does not have is left in the box, so it is not silently lost."""
     cells = control_cells(_read_header(client, player_pool_tab))
     typed_rows = client.read_range(player_pool_tab, cells["input"])
@@ -198,7 +198,7 @@ def retire_added_list(client: SheetsClient, player_pool_tab: str, edge_tab: str)
     if names:
         raise ValueError(
             f"{player_pool_tab!r} {ADDED_HEADER!r} list still holds {names}: set each on EdgeRaw's Pool "
-            "(Both) first, then run this again"
+            "first, then run this again"
         )
     write_pool_formulas(client, player_pool_tab=player_pool_tab, edge_tab=edge_tab)
     return remove_header_columns(client, player_pool_tab, [ADDED_HEADER], header_row=PLAYER_POOL_HEADER_ROW)

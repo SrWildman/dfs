@@ -422,7 +422,7 @@ def gather_state() -> LauncherState:
         state.lineups_error = str(e)
         return state
 
-    # Pool is a blank/Cash/GPP/Both dropdown now, not a TRUE/FALSE
+    # Pool is a blank/Cash/GPP dropdown now, not a TRUE/FALSE
     # checkbox (Fix 2.11) -- any non-blank value counts as pooled.
     state.pool_count = sum(1 for row in pool_values if row and row[0].strip())
 
@@ -787,7 +787,7 @@ def sheets_pool_blocks(
 ) -> None:
     """Puts Player Pool's position blocks right on an existing sheet (`sheet_pool_blocks`): rows a block grew
     into (DST, 90-109 from Dec 6) get the block's per-row formulas and label from its last filled row; every
-    block's Name, Overflow and Pool formulas are rewritten (a full block drops its Both/Cash/GPP separators
+    block's Name, Overflow and Pool formulas are rewritten (a full block drops its Cash/GPP separator
     rather than cut a player; the Overflow warning uses the same cap); Overflow cells left at old rows are
     cleared. A row that is not blank is never overwritten. Prints each block's rows against the players
     EdgeRaw has pooled at that position, and reads back after a write. Template first, then the live sheet,
@@ -1106,7 +1106,7 @@ def sheets_add_pool_control(
     ),
 ) -> None:
     """A3: create (or refresh) Player Pool's own "add a player" row --
-    a type dropdown (Cash / GPP / Both, default Both) and a live search box
+    a type dropdown (Cash / GPP, default Cash) and a live search box
     (ONE_OF_RANGE validation) against EdgeRaw's Name column, pinned at the
     top of Player Pool itself, for when typing a
     name is faster than scrolling EdgeRaw to tick a checkbox (the "Pool
@@ -4766,7 +4766,7 @@ def _run_suggest(
     if not tags:
         console.print(
             "[yellow]Your pool is empty, so there is nothing to build from. Tick players into it "
-            "(Cash, GPP or Both) and run this again.[/yellow]"
+            "(Cash or GPP) and run this again.[/yellow]"
         )
         raise typer.Exit(code=1)
     week = _suggest_week(title)
@@ -5244,7 +5244,7 @@ def week_serve_command(
     standings at close. Claude Code runs here in the main checkout under your own login and asks you
     (Approve / Deny on the page) before anything that needs approval; commands that write take the run lock,
     so the chat, the buttons and a terminal cannot write at once. The page itself writes three things to the
-    week's sheet: a player's Pool cell (Cash / GPP / Both / none, the sheet dropdown's cell), a
+    week's sheet: a player's Pool cell (Cash / GPP / none, the sheet dropdown's cell), a
     decision's line in Suggested's rules box, and the suggested starting pool; each re-reads the cell first
     and refuses on a change,
     takes the run lock, is read back and is logged to data/week/edits.log. A closed week is read only. Ctrl-C

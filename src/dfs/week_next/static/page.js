@@ -168,13 +168,16 @@ let drawn = ''; // which panel is on show
 function drawPanel() {
   const at = S.panel, team = !at ? '' : at.kind === 'player' ? (byId(at.id) || {}).team : at.kind === 'game' && G[at.id] ? G[at.id].h : at.kind === 'team' ? at.id : '';
   const color = S.week && S.week.colors[team];
-  document.body.classList.toggle('open', !!at);
+  const opens = document.body.classList.contains('open') !== !!at, room = () => {
+    document.body.classList.toggle('open', !!at);
+    draw(); // the board gives way to the panel, and the panel's own templates fill
+    drawHealth(); // the line is shorter beside the panel, so it is never cut off
+  };
   document.body.classList.toggle('teamed', !!color);
-  if (color) document.documentElement.style.setProperty('--team', color);
+  if (color) for (const id of ['glow', 'panel']) $(id).style.setProperty('--team', color); // only where it is used: on the root it restyles the whole page
   $('panel').inert = !at;
   for (const [id, kind] of [['out', 'out'], ['health', 'health'], ['ask-open', 'chat'], ['job-see', 'job']]) $(id).setAttribute('aria-expanded', String(!!at && at.kind === kind));
-  draw(); // the board gives way to the panel, and the panel's own templates fill
-  drawHealth(); // the line is shorter beside the panel, so it is never cut off
+  if (opens) glide('#out,#run-open,#find,#ask-open,#old,#sub>.w>:last-child', room); else room();
   if (!at) { drawn = ''; return; }
   const sheet = PANELS[at.kind](at), same = drawn === at.kind + (at.id || ''); // the same panel again, after a press or a save, does not fade in again
   drawn = at.kind + (at.id || ''); sheet.classList.toggle('still', same);
@@ -202,7 +205,7 @@ function staying(el) {
   return () => { addEventListener('wheel', mine, { once: true, passive: true }); hold(); };
 }
 
-const BACK = { player: 'the player', team: 'team usage', start: 'the suggestions', out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
+const BACK = { player: 'the player', compare: 'both players', team: 'team usage', start: 'the suggestions', out: 'who is out', hurt: 'everyone with a status', chat: 'the chat', health: 'the data', game: 'the game', job: 'the output', run: 'Run' };
 // `from` is what he pressed: where the focus goes back to, and whether it was inside the panel (then there is a way back)
 // `next`: the arrows went on to the next player, so the way back stays
 function open(at, from = S.from, next = false) {
@@ -270,7 +273,7 @@ function inside(typed) {
 }
 // a game, by either team or both ("buf mia", "cowboys game")
 function matchups(typed) {
-  const ts = typed.filter((t) => !['game', 'games', 'matchup', 'vs', 'at'].includes(t)), of = (t) => Object.keys(S.week.cities).filter((c) => c.toLowerCase() === t || (t.length > 2 && cityWords(c).includes(t)));
+  const ts = typed.filter((t) => !['game', 'games', 'matchup', 'vs', 'at', 'new', 'bay', 'city'].includes(t)), of = (t) => Object.keys(S.week.cities).filter((c) => c.toLowerCase() === t || (t.length > 2 && cityWords(c).includes(t)));
   const sets = ts.map(of);
   if (!ts.length || sets.some((l) => !l.length)) return [];
   return GK.filter((z) => sets.every((l) => l.some((c) => G[z].a === c || G[z].h === c))).slice(0, 2)
@@ -294,7 +297,13 @@ function found() {
   const room = Math.max(3, SHOW - games.length - list.length - terms.length - past1.length - to.length), named = who.slice(0, room);
   const l = sure ? [...named, ...games, ...list, ...past1, ...rest, ...terms] : asks && terms.length ? [...terms, ...games, ...first, ...list, ...named, ...rest]
     : [...past1, ...games, ...exact, ...list, ...first.filter((z) => !exact.includes(z)), ...terms, ...named, ...rest];
-  const said = $('q').value.trim();
+  const said = $('q').value.trim(), two = versus(said);
+  if (two) {
+    const side = (z) => ({ title: z.map((p) => p.name).join(z.length > 2 ? ', ' : ' and '), what: 'Side by side: value, points, ownership, matchup and news', go: () => open({ kind: 'compare', id: z.map((p) => p.id).join('-'), ids: z.map((p) => p.id) }) });
+    const bare = two.l.filter((p) => !BY['p' + p.id]), ready = two.l.length > 1 && !bare.length;
+    l.splice(0, l.length, ...(ready ? [side(two.l), ...two.also.filter(([, p]) => BY['p' + p.id]).slice(0, 2).map(([i, p]) => side(two.l.map((z, j) => (j === i ? p : z))))] : []), ...two.l, ...(two.l.length < 2 ? [] : l.filter((p) => !two.l.includes(p) && !p.go)));
+    l.note = two.gone ? `\u201c${two.gone}\u201d is not on this slate${two.l.length > 1 ? ': left out.' : ', so there is no one to compare.'}` : bare.length ? `${bare.map((p) => p.name).join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no projection, so there is nothing to compare.` : two.past ? 'Three players at a time: the rest were left out.' : '';
+  }
   l.more = Math.max(0, who.length - room);
   l.none = !l.length;
   if (l.length < 4 && q.length > 3) l.push({ title: 'Ask Claude', what: `\u201c${said}\u201d`, go: () => askClaude(said) });
@@ -312,6 +321,7 @@ function drawHits() {
     tabindex: '-1', 'aria-selected': String(i === S.hit), on: { mousedown: (e) => e.preventDefault(), mousemove: () => { if (S.hit !== i) { S.hit = i; drawHits(); } }, click: () => pick(p) } },
   ...(p.go ? [h('b', null, p.title), h('span', { cls: 'to' }, p.what)] : [h('b', null, p.name), h('span', null, `${p.pos} ${p.team} ${money(p.salary)}`), h('em', { cls: p.status === 'Q' ? 't-warn' : 't-down' }, STATUS[p.status] || ''), h('strong', null, p.points >= 1 && has(p.value) ? sg(p.value) : '')])))
     .concat(list.more ? [h('p', { cls: 'hint' }, `${list.more} more players. Keep typing.`)] : [])
+    .concat(list.note ? [h('p', { cls: 'hint' }, list.note)] : [])
     .concat(list.none ? [h('p', { cls: 'hint' }, 'No player, team or page by that name on this slate.')] : [])
     : [h('p', { cls: 'hint' }, 'No player, team or page by that name on this slate.')]));
 }
@@ -388,6 +398,7 @@ async function poll(back) {
   }
   drawHealth();
   asking = false;
-  timer = setTimeout(poll, POLL_MS);
+  timer = setTimeout(poll, document.hidden ? 60000 : POLL_MS); // behind another tab it only looks in
 }
-window.addEventListener('focus', () => poll(true)); // coming back to the page asks at once, not in five seconds
+window.addEventListener('focus', () => poll(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(true); }); // coming back to the page asks at once, not in five seconds

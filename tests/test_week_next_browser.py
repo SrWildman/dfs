@@ -957,7 +957,24 @@ def _named_for_find(served):
     ("said", "first"),
     [
         ("is gibbs playing", ["Jahmyr Gibbs"]),
-        ("bijan vs gibbs", ["Bijan Robinson", "Jahmyr Gibbs"]),
+        ("bijan vs gibbs", ["Bijan Robinson and Jahmyr Gibbs", "Bijan Robinson", "Jahmyr Gibbs"]),
+        ("compare bijan gibbs", ["Bijan Robinson and Jahmyr Gibbs"]),
+        ("is gibbs better than bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs, bijan for flex", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs vs bijan vs mahomes", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs projected more than bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("stack gibbs with bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("which rb is better, gibbs or bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs with a knee injury", ["Jahmyr Gibbs"]),
+        ("gibbs, jahmyr", ["Jahmyr Gibbs"]),
+        ("gibbs vs bijan week 17 value", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("jahmyr gibbs bijan robinson", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs instead of bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("should i fade gibbs or bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs cowboys or bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("is gibbs limping or should i play bijan", ["Jahmyr Gibbs", "Bijan Robinson"]),
+        ("who gets more yards, gibbs or bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs vs mahomes", ["Jahmyr Gibbs", "Ask Claude"]),  # and the list says who is not here
         ("patrick mahomes", ["Ask Claude"]),  # Tim Patrick is not who he asked for
         ("most owned rbs", ["Running backs, most owned first"]),
         ("my lineups", ["Lock and your lineups"]),
@@ -969,6 +986,8 @@ def test_the_first_answer_is_the_one_he_meant(next_page, said, first):
     pg, _ = next_page
     pg.fill("#q", said)
     assert pg.locator("#hits .hit b").all_inner_texts()[: len(first)] == first
+    missing = " ".join(t for t in pg.locator("#hits .hint").all_inner_texts() if "not on this slate" in t)
+    assert ("mahomes" in missing) == ("vs mahomes" in said) and not (missing and "vs mahomes" not in said)
 
 
 @valued

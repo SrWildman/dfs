@@ -97,7 +97,7 @@ RANK_NOTES = {
 }
 RULES_TITLE = "RULES  ·  typed here; they apply to every rebuilt and new build"
 ANY_DST_NOTE = "plus any DST on the slate (pooled or not)"
-EMPTY = "No builds yet. Put players in your pool (Cash, GPP or Both) and run `dfs lineups suggest`."
+EMPTY = "No builds yet. Put players in your pool (Cash or GPP) and run `dfs lineups suggest`."
 WIDTHS = [56, 34, 170, 48, 48, 70, 62, 92, 56, 66, 74, 62]
 # Rows 1-3 are the title, the status and the how-to; row 4 is blank; then the rules box (a title, one row per
 # label, the syntax line) and a blank row, and the builds start (after the OPEN SPOTS block, when a run has a

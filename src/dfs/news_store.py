@@ -22,6 +22,7 @@ import csv
 import io
 from collections import Counter
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -149,12 +150,23 @@ def log_espn(edge: pd.DataFrame, changes: list, *, at: datetime, path: Path | No
     return append(news_log.espn_rows(edge, changes, at=at, logged=logged), path)
 
 
+@lru_cache(maxsize=2)
+def _week_rows(path: Path, _stamp: tuple[int, int], season: int, week: int) -> pd.DataFrame:
+    """One week of the log, kept until the file changes: the page asks twice for every load. Callers copy."""
+    log = read(path)
+    return log[(log["season"] == str(season)) & (log["week"] == str(week))].copy()
+
+
 def week_changes(
     season: int, week: int, *, fields: tuple[str, ...] = (), path: Path | None = None
 ) -> pd.DataFrame:
     """One week's rows, oldest first (`at`, then file order), cut to `fields` when given."""
-    log = read(path)
-    out = log[(log["season"] == str(season)) & (log["week"] == str(week))]
+    path = path or changes_path()
+    try:
+        stamp = path.stat()
+    except OSError:
+        return pd.DataFrame(columns=news_log.COLUMNS)
+    out = _week_rows(path, (stamp.st_mtime_ns, stamp.st_size), season, week)
     if fields:
         out = out[out["field"].isin(fields)]
     return out.sort_values("at", kind="stable").reset_index(drop=True)

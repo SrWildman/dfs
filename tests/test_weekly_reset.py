@@ -64,7 +64,7 @@ def test_clear_previous_week_puts_the_hint_back_in_the_add_a_player_box_and_rese
     client = SpySheetsClient()
     clear_previous_week(client, "Lineups", "Player Pool", "DK Upload")
     assert ("Player Pool", "B1", [[PLAYER_POOL_CONTROL_HINT]]) in client.updates
-    assert ("Player Pool", "A1", [["Both"]]) in client.updates
+    assert ("Player Pool", "A1", [["Cash"]]) in client.updates
 
 
 def test_clear_previous_week_leaves_the_control_row_alone_when_the_header_has_no_name_column():

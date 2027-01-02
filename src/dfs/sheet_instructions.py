@@ -192,7 +192,7 @@ _ONE_THING_ROWS: list[tuple[str, str]] = [
     (
         "The Pool dropdown",
         "The Pool cell at the left of every player on the Edge Finder, the Board and Player Pool shows "
-        "whether he is in your pool and is the control: pick Cash, GPP or Both to add him, or press Delete "
+        "whether he is in your pool and is the control: pick Cash or GPP to add him, or press Delete "
         "to take him out. It needs the one-time Lineup Tools script pasted into the sheet (Extensions, then "
         "Apps Script; the dfs doctor check says when it is missing). Until then, use the Pool dropdown on "
         "EdgeRaw, which does the same thing. To add by name from the terminal or the chat: dfs pool add "
@@ -429,7 +429,7 @@ _NUMBER_ROWS: list[tuple[str, str]] = [
         "or worse compared with others at the same position, never a fixed cut-off. Player Pool and Lineups "
         "colour only what decides something: vs Price (green above its price, red below), ownership of 20% "
         "or more in orange, injuries, what is wrong with a lineup, and the Pool cell (Cash blue, GPP purple, "
-        "Both black, as on the page). Grey text means no data yet (ownership shows "
+        "as on the page). Grey text means no data yet (ownership shows "
         "blank until "
         "it is published). A bold player name means at least one flag; bold name = at least one flag.",
     ),
@@ -466,10 +466,10 @@ _TAB_ROWS: list[tuple[str, str]] = [
     ),
     (
         "Player Pool",
-        "Everyone you added, grouped by position, tagged by Cash, GPP or Both and sorted by salary within a "
+        "Everyone you added, grouped by position, tagged Cash or GPP and sorted by salary within a "
         f"tag ({_tag_order_text()}). Rows per position: {_pool_caps_text()}; a full position drops its tag "
         "dividers before it hides anyone, and a warning at the top of the block says how many are hidden if"
-        " you add more players than it has rows. Pick a name in the top row (with Cash, GPP or Both beside "
+        " you add more players than it has rows. Pick a name in the top row (with Cash or GPP beside "
         "it) to add one directly; clear a player's Pool cell to take him out. The rest is computed. Only "
         f"the columns you build from show ({', '.join(POOL_VISIBLE)}); every other column is folded into a "
         "group: click the + above the column letters to open one, each zone from the + on its label. Spare "

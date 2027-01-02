@@ -16,9 +16,6 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import joblib
-import sklearn
-
 from dfs.model.distribution import ARTIFACT_DIR
 from dfs.model.features import feature_columns
 from dfs.model.history import POSITIONS
@@ -50,6 +47,8 @@ def save_artifacts(
 ) -> None:
     """Write metadata and one joblib per shipped GBM; remove joblibs left over from a position that has
     since fallen back to the blend. Refuses to leave the directory over `MAX_ARTIFACT_BYTES`."""
+    import joblib
+
     directory.mkdir(parents=True, exist_ok=True)
     for position in POSITIONS:
         path = model_path(position, directory)
@@ -78,6 +77,8 @@ def check_compatible(metadata: dict) -> None:
             f"artifacts are version {metadata.get('artifact_version')}, this code reads {ARTIFACT_VERSION} "
             "-- run `dfs model train`"
         )
+    import sklearn  # here, not at the top: it is slow and large to load, and most commands never read a model
+
     built = metadata.get("sklearn_version")
     if built != sklearn.__version__:
         raise ArtifactError(
@@ -105,6 +106,8 @@ def load_artifacts(directory: Path = ARTIFACT_DIR) -> Artifacts:
         if not path.exists():
             raise ArtifactError(f"{path} not found -- run `dfs model train`")
         try:
+            import joblib
+
             models[position] = joblib.load(path)
         except Exception as e:  # noqa: BLE001 - joblib/pickle raise whatever the file's version dictates
             raise ArtifactError(f"{path.name} could not be loaded ({e}) -- run `dfs model train`") from e

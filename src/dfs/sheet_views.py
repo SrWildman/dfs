@@ -508,8 +508,8 @@ def build_board(
     - **Pool check** (live formulas): pooled players whose numbers went bad (listed OUT / D / Q, `Bust%` in
       the top quartile of his position, `CalPts` at least 2.0 below `ProjPts`, a `FADE↓` chip), each with
       its reason and a `Pool` cell (clear it to remove).
-    - **Pool summary** (live formulas, no sync needed): per position how many are pooled for Cash and for GPP
-      (Both counts for each), what is missing to fill a lineup, the portfolio line (written by the sync from
+    - **Pool summary** (live formulas, no sync needed): per position how many are pooled for Cash and for GPP,
+      what is missing to fill a lineup, the portfolio line (written by the sync from
       the Lineups simulator), each pooled QB's stack, and the salary spread and cheapest play.
     - **Chalk map** (formulas, once ownership has published): the players most owned in double-ups per
       position (`BOARD_CHALK_POSITION_ROWS`) with salary, `CashOwn` (30%+ is chalk, as everywhere), `CalPts`
@@ -728,8 +728,8 @@ def build_board(
         return [
             position,
             f"=SUMPRODUCT(({pooled})*1)",
-            f'=COUNTIF({pp_tag},"Cash")+COUNTIF({pp_tag},"Both")',
-            f'=COUNTIF({pp_tag},"GPP")+COUNTIF({pp_tag},"Both")',
+            f'=COUNTIF({pp_tag},"Cash")',
+            f'=COUNTIF({pp_tag},"GPP")',
             f'=IFERROR(MIN(IFERROR(FILTER({pp_salary},{pooled}),"")),"")',
             f'=IFERROR(MAX(IFERROR(FILTER({pp_salary},{pooled}),"")),"")',
             f'=IFERROR(AVERAGE(IFERROR(FILTER({pp_salary},{pooled}),"")),"")',

@@ -47,37 +47,30 @@ log = get_logger("sources.edge")
 # when turning an EDGE_COLUMNS index into a real EdgeRaw column letter.
 POOL_COLUMN = column_letter(0)
 POOL_HEADER = "Pool"
-# Fix 2.11: a dropdown, not a checkbox -- blank/Cash/GPP/Both instead of
-# FALSE/TRUE, so ticking a player also says which contest type(s) they're
-# in the pool for. Any non-blank value means "in the pool" for Player
+# Fix 2.11: a dropdown, not a checkbox -- blank/Cash/GPP instead of
+# FALSE/TRUE, so ticking a player also says which contest type they're
+# in the pool for (`Both` was a third choice until Jan 1 2027, `pool_mark`).
+# Any non-blank value means "in the pool" for Player
 # Pool's own formulas (sheet_pool_formulas.py); a blank cell still means
 # "not pooled", same as an unticked checkbox did. Blank is listed first
 # so it's the dropdown's own "clear this" option, not just an absence.
-POOL_TYPE_OPTIONS = ["", "Cash", "GPP", "Both"]
+POOL_TYPE_OPTIONS = ["", "Cash", "GPP"]
 
 
 def pool_mark(value: object) -> str:
     """What a Pool cell means: Cash, GPP or "" (Sam, 2027-01-01: "its either cash or gpp"; a GPP build uses
-    anyone in the pool, so a third mark said nothing). `Both` is no longer written by any code and reads as
-    Cash everywhere. The sheet's dropdowns still offer it until the bound script that checks their exact list
-    is replaced; a sync rewrites a `Both` left on EdgeRaw as Cash (`EdgeSource.pre_upload`)."""
+    anyone in the pool, so a third mark said nothing). No dropdown offers `Both` and no code writes it; one on
+    an older sheet or in an older record reads as Cash everywhere, and a sync rewrites it on EdgeRaw
+    (`EdgeSource.pre_upload`)."""
     text = str(value or "").strip()
     return "Cash" if text == "Both" else text
 
 
-# Part 7.10 (2026-09-18), Sam: "The pool should order players by position
-# by salary high to low, but grouped by Both, Cash, GPP." Deliberately a
-# SEPARATE constant from POOL_TYPE_OPTIONS above, not a re-sort of it --
-# that one is the dropdown's own order, this is Player Pool's own display/
-# grouping order (a `Both` player is usable in either lineup type, so he's
-# core and sits first within his position). `"Both" < "Cash" < "GPP"` is
-# alphabetically true too, by coincidence -- do not rely on that; rename a
-# tag or add a fourth and alphabetical order silently stops matching this
-# one with nothing to indicate it broke. Consumed by
-# `sheet_pool_formulas.py`, which builds a Sheets MATCH() rank against
-# this list's own order -- never hand-write the array into a formula
-# string, so this one list is still the only place the order is decided.
-POOL_TYPE_SORT_ORDER = ["Both", "Cash", "GPP"]
+# Part 7.10 (2026-09-18): Player Pool orders players by position, then grouped by tag, then by salary high to
+# low. A SEPARATE constant from POOL_TYPE_OPTIONS above: that one is the dropdown's own order, this is the
+# grouping order. `sheet_pool_formulas.py` builds a Sheets MATCH() rank from this list, so it is the only
+# place the order is decided; never hand-write the array into a formula string.
+POOL_TYPE_SORT_ORDER = ["Cash", "GPP"]
 _ID_COLUMN = edge_sheet_letter("Id")
 # Matches write_tab's default worksheet sizing (see cli.py's
 # _EDGE_FORMAT_LAST_ROW) -- the range every EdgeRaw column operation uses.

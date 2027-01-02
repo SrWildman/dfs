@@ -38,7 +38,7 @@ class EdgePlayer:
     name: str
     position: str
     salary: str
-    # Fix 2.11: Pool is a blank/Cash/GPP/Both dropdown now, not a TRUE/
+    # Fix 2.11: Pool is a blank/Cash/GPP dropdown now, not a TRUE/
     # FALSE checkbox. `pooled` stays a plain bool property so every
     # existing "is this player in the pool at all" call site (CLI list/
     # clear commands) needs no change.
