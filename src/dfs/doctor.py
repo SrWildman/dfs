@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from dfs import sheet_bankroll_other as bankroll_other
 from dfs import sheet_dk_upload as dk_upload
-from dfs import sheet_edge_header
+from dfs import sheet_edge_header, sheet_scales
 from dfs.config import Config
 from dfs.derived import ALL_PCT_COLUMNS, EDGE_SHEET_ORDER, edge_sheet_letter
 from dfs.edge_finder_tab import EDGE_FINDER_TAB
@@ -38,9 +38,17 @@ from dfs.sheet_links import LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
 from dfs.sheet_names import ALIAS_TAB
 from dfs.sheet_pool_cells import POOL_OPTIONS
 from dfs.sheet_pool_control import control_cells
+from dfs.sheet_scales import SCALES_TAB
 from dfs.sheet_season_view import OTHER_NET_HEADER, OTHER_RISKED_HEADER, other_columns_state
 from dfs.sheet_stakes import STAKES_FIRST_COLUMN, STAKES_TITLE
-from dfs.sheet_style import EDGE_HIDDEN_HELPERS, INPUT_BG, edge_group_spans
+from dfs.sheet_style import (
+    EDGE_HIDDEN_HELPERS,
+    EDGE_ROWS,
+    INPUT_BG,
+    POOL_RAW_ROWS,
+    edge_group_spans,
+    stored_anchor_rows,
+)
 from dfs.sheet_suggested import FIRST_BUILD_ROW as SUGGESTED_FIRST_ROW
 from dfs.sheet_suggested import LOCK_INDEX as SUGGESTED_LOCK_INDEX
 from dfs.sheet_suggested import NAME_INDEX as SUGGESTED_NAME_INDEX
@@ -946,6 +954,31 @@ def _check_pct_helpers(
     return issues
 
 
+def _check_scales(
+    client: DoctorClient, cfg: Config, tab_titles: set[str], headers_by_tab: dict[str, list[str]]
+) -> list[DoctorIssue]:
+    """The colour rules on EdgeRaw and PlayerPoolRaw read their ends and middles from the hidden `Scales` tab
+    (`sheet_scales`). A cell there that isn't the formula the columns call for now (a column moved, a tab
+    copied without it) means wrong colours or none. A warning: no number depends on it."""
+    fix = "Run `dfs setup polish`."
+    lasts = {cfg.google_sheets.tab_mappings.get("edge"): EDGE_ROWS, PLAYER_POOL_RAW_TAB: POOL_RAW_ROWS}
+    tabs = [t for t in lasts if t in tab_titles and headers_by_tab.get(t)]
+    if not tabs:
+        return []
+    if SCALES_TAB not in tab_titles:
+        why = "the colours work themselves out cell by cell, so a sync takes about a minute longer"
+        return [DoctorIssue("scales", f"No {SCALES_TAB!r} tab: {why}. {fix}", "warn")]
+    issues = []
+    for tab in tabs:
+        want = stored_anchor_rows(tab, headers_by_tab[tab], lasts[tab])
+        wrong = sheet_scales.drift(client, tab, want) if want else None
+        if wrong:
+            issues.append(
+                DoctorIssue("scales", f"{SCALES_TAB!r} {wrong}, so colours there can be off. {fix}", "warn")
+            )
+    return issues
+
+
 def _letters(spans: list[tuple[int, int]]) -> list[str]:
     return [f"{column_letter(a)}:{column_letter(b)}" for a, b in spans]
 
@@ -1230,6 +1263,7 @@ def run_doctor(
     issues += _check_pool_blocks(client, cfg, tab_titles, headers_by_tab)
     issues += _check_empty_guards(client, cfg, tab_titles)
     issues += _check_pct_helpers(client, cfg, tab_titles, headers_by_tab)
+    issues += _check_scales(client, cfg, tab_titles, headers_by_tab)
     issues += _check_pool_cells_hold_the_formula(client, cfg, tab_titles, headers_by_tab)
     issues += _check_native_lookups_current(client, cfg, tab_titles)
     issues += _check_lookup_targets(client, cfg, tab_titles, headers_by_tab)

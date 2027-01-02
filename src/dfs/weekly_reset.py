@@ -513,6 +513,8 @@ NOT_WEEK_SPECIFIC: dict[str, str] = {
     "Contests (all but the decisions block)": "a season view, rebuilt whole by the close, "
     "`dfs contests update` and `dfs week new`; nothing typed",
     "PlayerPoolRaw, DkSalClean, oddsFinal, SoSComb": "formula tabs off the synced raw tabs",
+    "Scales": "where each colour scale starts, turns and ends (`sheet_scales`): formulas off EdgeRaw and "
+    "PlayerPoolRaw",
     "NameAlias": "the name alias table, season-long; the same on the template and every week",
 }
 

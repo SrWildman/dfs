@@ -1201,6 +1201,10 @@ weekly wins/losses/pushes/expected-wins columns).
   to the DK spelling.
 - **`NameAlias`** (hidden tab) -- DST spellings ("Broncos", "Denver D/ST") ->
   the DK name, built by `dfs setup build-views` (`sheet_names.build_name_alias_tab`).
+- **`Scales`** (hidden tab) -- where each colour scale on EdgeRaw and PlayerPoolRaw starts, turns and ends:
+  one pair of columns a tab (label, formula), written by `dfs setup polish` (`sheet_scales.store_anchors`).
+  The colour rules read these cells instead of working the same percentile out for every cell, which is what
+  kept a sync waiting. Nothing else reads it; delete it only with a `dfs setup polish` after.
 - **`Player Key`** -- Lineups' last column, hidden: DK's canonical name for
   whatever is typed in column A of that row (`sheet_names.resolve_name_expr`),
   or the typed text when nothing matches. The DUPLICATE flag, `Min Unique`,

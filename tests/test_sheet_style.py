@@ -399,6 +399,10 @@ class FakeEdgeClient:
     def get_grouped_column_indices(self, tab_name: str) -> set[int]:
         return self._grouped_column_indices
 
+    def update_range(self, tab_name: str, a1_range: str, rows: list[list]) -> None:
+        assert tab_name == "Scales"
+        self.scales = [row[1] for row in rows]  # row 1 is the tab's name, so cell n is scales[n - 1]
+
     def read_range(self, tab_name: str, a1_range: str):
         return self._position_rows
 
@@ -1688,6 +1692,9 @@ class FakeBuilderTabClient:
 
     def get_grouped_column_indices(self, tab_name: str) -> set[int]:
         return self._grouped_column_indices
+
+    def update_range(self, tab_name: str, a1_range: str, rows: list[list]) -> None:
+        assert tab_name == "Scales"
 
     def read_range(self, tab_name: str, a1_range: str):
         return [self._header]

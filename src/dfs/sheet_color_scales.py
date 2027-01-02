@@ -531,6 +531,7 @@ def column_rule_specs(
     *,
     header: list | None = None,
     pct_letter: str | None = None,
+    anchors_on: str = "",
 ) -> tuple[list[dict], list[dict]]:
     """`(gradient_specs, boolean_specs)` for one `FIELD_COLOR_SCALES` column over
     `letter{first_row}:letter{last_row}` -- the single dispatch every call site uses.
@@ -538,7 +539,8 @@ def column_rule_specs(
     A step kind gives no gradient and its sixteen shaded steps plus the grey zero chip (added
     LAST, so it wins any exact-zero cell); every other kind gives one smooth gradient and its
     chip. `pct_letter` overrides the helper column found by name in `header` (Board's hidden
-    lookup column)."""
+    lookup column). `anchors_on` names the tab in the gradient's own formulas, for anchors that are worked
+    out on another tab (`sheet_scales`)."""
     kind = FIELD_COLOR_SCALES[name]
     a1 = f"{letter}{first_row}:{letter}{last_row}"
     if kind in STEP_KINDS:
@@ -548,7 +550,8 @@ def column_rule_specs(
         if name in ZERO_EXCLUDED_COLUMNS:
             booleans.append(_zero_chip(a1))
         return [], booleans
-    gradient_spec, boolean_spec = _scale_rule_specs(a1, kind, name, zero_exclude_range=a1)
+    source = f"{anchors_on}!{a1}" if anchors_on else a1
+    gradient_spec, boolean_spec = _scale_rule_specs(a1, kind, name, zero_exclude_range=source)
     return [gradient_spec], ([boolean_spec] if boolean_spec is not None else [])
 
 

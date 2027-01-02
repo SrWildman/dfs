@@ -10,7 +10,7 @@ from dfs import sheet_dk_upload as dku
 from dfs import sheet_literal_lookups as sll
 from dfs.config import Config
 from dfs.derived import ALL_PCT_COLUMNS, EDGE_COLUMNS, EDGE_SHEET_ORDER
-from dfs.doctor import run_doctor
+from dfs.doctor import _check_scales, run_doctor
 from dfs.lineups import DK_UPLOAD_HEADER, DK_UPLOAD_SHEET_HEADER
 from dfs.sheet_columns import (
     INTERNAL,
@@ -24,7 +24,14 @@ from dfs.sheet_lineup_sim import labels, sim_slots, stale_slots
 from dfs.sheet_links import BUILD_LINKED_EDGE_COLUMNS, LINKED_EDGE_COLUMNS, PLAYER_POOL_RAW_TAB
 from dfs.sheet_season_view import HEADER as SEASON_HEADER
 from dfs.sheet_stakes import STAKES_FIRST_COLUMN, STAKES_TITLE
-from dfs.sheet_style import EDGE_HIDDEN_HELPERS, INPUT_BG, edge_group_spans
+from dfs.sheet_style import (
+    EDGE_HIDDEN_HELPERS,
+    EDGE_ROWS,
+    INPUT_BG,
+    POOL_RAW_ROWS,
+    edge_group_spans,
+    stored_anchor_rows,
+)
 from dfs.sheet_views import EXPOSURE_TAB, LINEUP_COUNT_CELL, lineups_built_formula
 from dfs.sheets import column_letter
 from dfs.sources.edge import POOL_HEADER
@@ -94,9 +101,15 @@ class FakeDoctorClient:
         return [(a, b, True) for a, b in edge_group_spans()] if tab_name == "EdgeRaw" else []
 
     def list_tabs(self):
-        return [_FakeTab(title=title, header=header) for title, header in self._tabs.items()]
+        tabs = [_FakeTab(title=title, header=header) for title, header in self._tabs.items()]
+        return [*tabs, _FakeTab(title="Scales", header=self.scaled_tabs)] if self.scaled_tabs else tabs
+
+    # A healthy `Scales` tab unless a test empties it.
+    scaled_tabs = ["EdgeRaw", "Value", "PlayerPoolRaw", "Value"]
 
     def read_range(self, tab_name: str, a1_range: str) -> list[list[str]]:
+        if tab_name == "Scales":
+            return [self.scaled_tabs]
         if (tab_name, a1_range) not in self._rows and (tab_name, a1_range) == ("Player Pool", "A1:1"):
             return [
                 ["Cash", "Add a player: type a name"]
@@ -125,6 +138,9 @@ class FakeDoctorClient:
         no formula-range findings; a test that wants a gap passes its own grid."""
         if (tab_name, a1_range) in self._formulas:
             return self._formulas[(tab_name, a1_range)]
+        if tab_name == "Scales":
+            tab, last = ("EdgeRaw", EDGE_ROWS) if a1_range[0] == "A" else ("PlayerPoolRaw", POOL_RAW_ROWS)
+            return stored_anchor_rows(tab, self._tabs[tab], last)
         m = re.fullmatch(r"([A-Z]+)(\d+):([A-Z]+)(\d+)", a1_range)
         first, last = int(m.group(2)), int(m.group(4))
         width = column_index(m.group(3)) + 1
@@ -1225,3 +1241,18 @@ def test_doctor_on_the_real_headers_before_and_after_the_build_columns(sheet):
     # any other missing link still fails
     short = {**after, "Player Pool": [h for h in after["Player Pool"] if h != "Edge"]}
     assert doctor.failures(check(short))
+
+
+def test_doctor_warns_when_the_colour_anchors_are_missing_or_stale():
+    """A warning, never a failure: only colours and the sync's speed depend on the `Scales` tab."""
+    cfg = _base_config()
+    header = ["Name", "O/U"]
+    client = FakeDoctorClient({"EdgeRaw": header})
+    titles = {"EdgeRaw", "Scales"}
+    assert _check_scales(client, cfg, titles, {"EdgeRaw": header}) == []
+    (moved,) = _check_scales(client, cfg, titles, {"EdgeRaw": ["Name", "Pool", "O/U"]})
+    (gone,) = _check_scales(client, cfg, {"EdgeRaw"}, {"EdgeRaw": header})
+    assert moved.severity == gone.severity == "warn"
+    assert "O/U low end" in moved.detail and "dfs setup polish" in moved.detail
+    assert "No 'Scales' tab" in gone.detail and "dfs setup polish" in gone.detail
+    assert _check_scales(client, cfg, {"Board"}, {"Board": ["x"]}) == []

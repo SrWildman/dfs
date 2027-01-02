@@ -221,6 +221,9 @@ Typed commands also ask for a missing required argument at a terminal (`prompt_m
 - **What keeps a sync quick** (Dec 30 2026):
   - `http_cache.get` -- every nflverse / ffverse download: the kept copy (`data/http_cache/`) only when the server confirms
     it (ETag), and a crawling or cut-off connection dropped and resumed. Tests: `tests/test_http_cache.py`.
+  - `sheet_scales.py` -- the hidden `Scales` tab: EdgeRaw's and PlayerPoolRaw's colour-scale ends and middles worked out
+    once, read by the rules through `INDIRECT` (without it the first read after an EdgeRaw write waits about a minute).
+    `doctor._check_scales` warns when it is missing or stale. Tests: `tests/test_sheet_scales.py`.
   - `Source.lane` (`sources/base.py`, `sync._Fetches`) -- a slow source that reads no other source's output is fetched from
     the start on its site's own thread (TFFB, FantasyPros); guard, save and upload stay in order. Tests: `tests/test_sync.py`.
   - `EdgeSource.upload` + `SheetsClient.replace_tab` -- EdgeRaw in one value write with the Pool values in it, the filter and
