@@ -961,6 +961,12 @@ def _named_for_find(served):
         ("compare bijan gibbs", ["Bijan Robinson and Jahmyr Gibbs"]),
         ("is gibbs better than bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
         ("gibbs, bijan for flex", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs vs bijan vs mahomes", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs projected more than bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("stack gibbs with bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("which rb is better, gibbs or bijan", ["Jahmyr Gibbs and Bijan Robinson"]),
+        ("gibbs with a knee injury", ["Jahmyr Gibbs"]),
+        ("gibbs, jahmyr", ["Jahmyr Gibbs"]),
         ("gibbs vs mahomes", ["Jahmyr Gibbs", "Ask Claude"]),  # and the list says who is not here
         ("patrick mahomes", ["Ask Claude"]),  # Tim Patrick is not who he asked for
         ("most owned rbs", ["Running backs, most owned first"]),

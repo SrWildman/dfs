@@ -300,9 +300,9 @@ function found() {
   const said = $('q').value.trim(), two = versus(said);
   if (two) {
     const side = (z) => ({ title: z.map((p) => p.name).join(z.length > 2 ? ', ' : ' and '), what: 'Side by side: value, points, ownership, matchup and news', go: () => open({ kind: 'compare', id: z.map((p) => p.id).join('-'), ids: z.map((p) => p.id) }) });
-    const bare = two.l.filter((p) => !BY['p' + p.id]), ready = !two.gone && !bare.length;
-    l.splice(0, l.length, ...(ready ? [side(two.l), ...two.also.filter(([, p]) => BY['p' + p.id]).slice(0, 2).map(([i, p]) => side(two.l.map((z, j) => (j === i ? p : z))))] : []), ...two.l, ...(two.gone ? [] : l.filter((p) => !two.l.includes(p) && !p.go)));
-    l.note = two.gone ? `\u201c${two.gone}\u201d is not on this slate, so there is no one to compare.` : bare.length ? `${bare.map((p) => p.name).join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no projection, so there is nothing to compare.` : two.past ? 'Three players at a time: the rest were left out.' : '';
+    const bare = two.l.filter((p) => !BY['p' + p.id]), ready = two.l.length > 1 && !bare.length;
+    l.splice(0, l.length, ...(ready ? [side(two.l), ...two.also.filter(([, p]) => BY['p' + p.id]).slice(0, 2).map(([i, p]) => side(two.l.map((z, j) => (j === i ? p : z))))] : []), ...two.l, ...(two.l.length < 2 ? [] : l.filter((p) => !two.l.includes(p) && !p.go)));
+    l.note = two.gone ? `\u201c${two.gone}\u201d is not on this slate${two.l.length > 1 ? ': left out.' : ', so there is no one to compare.'}` : bare.length ? `${bare.map((p) => p.name).join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no projection, so there is nothing to compare.` : two.past ? 'Three players at a time: the rest were left out.' : '';
   }
   l.more = Math.max(0, who.length - room);
   l.none = !l.length;

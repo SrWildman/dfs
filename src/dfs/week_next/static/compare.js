@@ -39,7 +39,7 @@ PANELS.compare = (at) => {
 };
 
 // what he wrote as sides: "a vs b", "a or b", "a, b", "a better than b", and "compare a b" with nothing between them
-const CONTEXT = new Set('compare comparison difference start sit play pick take choose better best than more worth cash gpp gpps flex tournament lineup week today sunday'.split(' '));
+const CONTEXT = new Set('compare comparison difference start sit play pick take choose better best than more worth cash gpp gpps flex tournament lineup week today sunday which scores score scoring scored projected projection projections project points point pts value upside floor ceiling safe safer higher lower less least stack stacks stacked stacking game games'.split(' '));
 const DEFENSE = new Set('dst dsts defense defenses defence def d'.split(' '));
 const teamsOf = (z) => { // the teams a side names, whole or in part: two for "new york"
   const t = z.filter((w) => !DEFENSE.has(w)), l = t.length ? Object.keys(S.week.cities).filter((c) => (t.length === 1 && c.toLowerCase() === t[0]) || t.every((w) => plain(S.week.cities[c]).split(' ').includes(w))) : [];
@@ -53,33 +53,38 @@ function meant(z) {
   return own.length ? [...own, ...l.filter((p) => !own.includes(p))].slice(0, own.length) : l.slice(0, 1);
 }
 
-// {l: the players to compare, also: who else a shared last name could mean, gone: a name nobody here has}; null unless
+// {l: the players to compare, also: who else a shared last name could mean, gone: a name nobody here has, past: how many names too many}; null unless
 // he asked for a comparison
 function versus(text) {
   const said = plain(text.replace(/[,/&+]/g, ' vs ')), asks = /\b(compare|comparison|difference|start|pick|better)\b/.test(said);
-  const sides = said.split(/\b(?:vs|versus|v|or|and|against|over|than|with)\b/).map((z) => z.split(' ').filter((w) => w && !FILLER.has(w) && !CONTEXT.has(w))).filter((z) => z.length);
+  const all = said.split(/\b(?:vs|versus|v|or|and|against|over|than|with)\b/).map((z) => z.split(' ').filter((w) => w && !/^\d/.test(w.replace(/^49ers$/, '')) && !FILLER.has(w) && !CONTEXT.has(w)));
+  const open1 = / (vs|versus|v|or) /.test(said); // only then is a name nobody has worth a word: "gibbs with a knee injury" is not
+  const sides = all.filter((z) => z.length && !z.every((w) => posOf(w))); // "which rb is better" and "rb vs wr" name no one
   if (sides.length === 1) { // "compare rattler winston", or just "bijan gibbs": a name each
     const each = sides[0].map((w) => S.week.players.filter((p) => p.pos !== 'DST' && plain(p.name).split(' ').includes(w))), pair = each.length === 2 && each.every((z) => z.length === 1) ? each.flat() : [];
     const two = sides[0].map((w) => teamsOf([w])); // "49ers bears", who do not play each other
-    if (two.length === 2 && two.every((z) => z.length === 1) && two[0][0] !== two[1][0] && !matchups(sides[0]).length) return { l: two.map(([t]) => S.week.players.find((p) => p.pos === 'DST' && p.team === t)).filter(Boolean), also: [], gone: '', past: 0 };
+    if (two.length === 2 && two.every((z) => z.length === 1) && two[0][0] !== two[1][0] && !matchups(sides[0]).length) {
+      const d = two.map(([t]) => S.week.players.find((p) => p.pos === 'DST' && p.team === t)).filter(Boolean);
+      return d.length === 2 ? { l: d, also: [], gone: '', past: 0 } : null;
+    }
     const l = pair.length && pair[0] !== pair[1] ? pair : asks ? inside(sides[0]) : [];
     return l.length === 2 || l.length === 3 ? { l, also: [], gone: '', past: 0 } : null;
   }
   if (sides.length < 2) return null;
   const named = sides.map(teamsOf), teams = named.map((z) => (z.length === 1 ? z[0] : '')), dst = sides.some((z) => z.some((w) => DEFENSE.has(w)));
   const game = (a, b) => GK.some((k) => [G[k].a, G[k].h].includes(a) && [G[k].a, G[k].h].includes(b));
-  if (sides.some((z, i) => named[i].length > 1 || z.every((w) => posOf(w)))) return null; // "new york" is two teams; "rb vs wr" is no one
+  if (named.some((t) => t.length > 1)) return null; // "new york" is two teams
   if (!dst && teams.every(Boolean) && (teams.length > 2 || game(...teams))) return null; // "dal vs phi" is a game
   const l = [], also = [];
   let gone = '';
   for (const [i, z] of sides.slice(0, 3).entries()) {
     const own = teams[i] && !dst && !teams.every(Boolean) && z.length === 1 ? S.week.players.filter((p) => lastOf(p) === z[0]) : []; // "washington vs odunze" is the man
     const of = own.length ? own : teams[i] ? S.week.players.filter((p) => p.pos === 'DST' && p.team === teams[i]) : meant(z), one1 = of.find((p) => !l.includes(p));
-    if (!one1) { gone = gone || z.join(' '); continue; }
+    if (!one1) { if (!of.length) gone = gone || z.join(' '); continue; }
     l.push(one1);
     also.push(...of.filter((p) => p !== one1).slice(0, 2).map((p) => [l.length - 1, p]));
   }
-  if (gone) return l.length && !places(gist(gone)).length && !MEANS[gone] ? { l, also: [], gone, past: 0 } : null;
+  if (l.length < 2) return l.length && gone && open1 && !places(gist(gone)).length && !gone.split(' ').some((w) => MEANS[w]) ? { l, also: [], gone, past: 0 } : null;
   if (!dst && teams.some(Boolean) && l.some((p, i) => p.pos !== 'DST' && l.some((q, j) => j !== i && q.pos === 'DST' && game(p.team, q.team)))) return null; // his own game
-  return { l, also: also.filter(([, p]) => !l.includes(p)), gone: '', past: Math.max(0, sides.length - 3) };
+  return { l, also: also.filter(([, p]) => !l.includes(p)), gone, past: Math.max(0, sides.length - 3) };
 }
