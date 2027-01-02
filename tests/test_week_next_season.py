@@ -350,3 +350,31 @@ def test_his_plan_is_only_settled_by_a_tab_read_now(tmp_path, read, live):
     assert got["live"] is live and got["entered"] is True and got["lineups"][0]["t"] == "L1"
     assert got["moved"][0]["d"] == -1.5 and got["moved"][0]["what"] == "10.0 to 8.5"
     assert got["moved"][0]["in"] == ["L1"]  # by the name the page shows
+
+
+def test_what_wins_and_how_his_pool_did_are_read_from_the_close(data_dir):
+    here = data_dir / "contests"
+    (here / "winners.csv").write_text(
+        "measure,kind,top1,field,diff,n_top1,n_field,contests\n"
+        "Stack + a bring-back,share,0.55,0.44,0.11,170,16800,39\n"
+        "Salary left ($),mean,113.951,129.581,-15.6,170,16800,39\n"
+    )
+    (here / "h2h_bands.csv").write_text(
+        "band,n,wins,losses,ties,win_rate\n<100,58,6,52,0,0.1034\n100-120,175,63,112,0,0.36\n"
+    )
+    (here / "pool_hits.csv").write_text(
+        "season,week,pooled,pooled_hits,likes,likes_hits\n2026,8,56,28,13,3\n2026,7,0,0,0,0\n"
+    )
+    got = season.payload(data_dir, 2026, 9)
+    assert got["wins"]["contests"] == 39
+    assert got["wins"]["rows"] == [
+        ["A stack and someone from the other team", 0.55, 0.44, "share"],
+        ["Salary left over", 113.951, 129.581, "money"],
+    ]
+    assert got["wins"]["bands"] == [["Under 100", 58, 0.103], ["100 to 120", 175, 0.36]]
+    assert got["weeks"]["8"]["pool"] == [56, 28, 13, 3]
+    assert got["weeks"]["7"]["pool"] is None  # closed after the pool was cleared: nothing to say
+
+
+def test_with_no_contest_files_there_is_nothing_to_show_and_no_error(data_dir):
+    assert season.payload(data_dir, 2026, 9)["wins"] == {"contests": 0, "rows": [], "bands": []}

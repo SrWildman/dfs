@@ -3,7 +3,7 @@ people in my pool." One control in the header (All players | My pool | Cash pool
 chart and player list follows, live, remembered per browser and in the URL.
 
 Each mode is set in a real browser (Chromium and Firefox) and every chart's points and every list's rows are
-compared with exactly the pooled ids that match: a Both player is in the Cash pool and in the GPP pool, the
+compared with exactly the pooled ids that match: a player is in one pool, Cash or GPP, never both, the
 labelled dots and each "top N" are the best of the filtered set, a chart with nobody left says so, and a
 player's pool tag toggled on the page moves him in or out with no reload.
 
@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.slow]
 
 pytest.importorskip("playwright.sync_api")
 
-TAGS = {"all": None, "mine": {"Cash", "GPP", "Both"}, "cash": {"Cash", "Both"}, "gpp": {"GPP", "Both"}}
+TAGS = {"all": None, "mine": {"Cash", "GPP"}, "cash": {"Cash"}, "gpp": {"GPP"}}
 WORD = {"mine": "your pool", "cash": "your cash pool", "gpp": "your GPP pool"}
 
 # ids of the nodes matching `sel` that are on screen (a hidden ancestor, a closed fold or `pf-off` count out)
@@ -52,7 +52,7 @@ def ensure(condition, message: str = ""):
 
 @pytest.fixture
 def pooled(tmp_path):
-    """A slate where every fourth player is Cash, GPP, Both or nothing (QB, RB, WR, TE and DST alike)."""
+    """A slate where every fourth player is Cash, GPP, an old Both (Cash) or nothing, at every position."""
     s = Served(tmp_path, extra_players=48)
     _usage_files(s, tmp_path)
     # the sources disagree with CalPts, higher for some and lower for others, by more than any top five holds
@@ -66,7 +66,7 @@ def pooled(tmp_path):
         tag = ("Cash", "GPP", "Both", "")[i % 4]
         if tag:
             s.sheet.put(EDGE, s.row_of(r["Name"]), 0, tag)
-            s.tags[r["Id"]] = tag
+            s.tags[r["Id"]] = "GPP" if tag == "GPP" else "Cash"
     yield s
     s.close()
 
@@ -224,9 +224,7 @@ def check_usage(pg, s, mode):
 @pytest.mark.parametrize("mode", ["mine", "cash", "gpp", "all"])
 def test_every_chart_and_list_shows_exactly_the_pooled_players_the_filter_names(browser, pooled, mode):
     ctx, pg, errors = open_page(browser, pooled)
-    # a Both player is in the Cash pool and the GPP pool, a Cash one only in the Cash pool
-    both = next(i for i, t in pooled.tags.items() if t == "Both")
-    assert both in want(pooled, "cash") and both in want(pooled, "gpp")
+    assert not want(pooled, "cash") & want(pooled, "gpp")  # one pool or the other, never both
     if mode != "all":
         choose(pg, "gpp" if mode == "mine" else "mine")  # the filter follows every change, not only the first
         choose(pg, mode)
@@ -274,7 +272,7 @@ def test_a_pool_click_moves_a_player_in_or_out_without_a_reload(browser, pooled)
     until(pg, IDLE)
     pg.wait_for_timeout(300)
     assert x not in pg.evaluate(VISIBLE, "#board tr[data-id]")  # the sheet's read-back agrees
-    # a player not in the pool at all comes in when he is made GPP, and a Both player is in the cash pool too
+    # a player not in the pool at all comes in when he is made GPP, and changes pools when he is made Cash
     other = next(i for i in sorted(board) if i not in pooled.tags)
     pg.evaluate("(id) => window.dfsPool.request([{id, value: 'GPP'}], 'test')", other)
     eventually(lambda: ensure(other in pg.evaluate(VISIBLE, "#board tr[data-id]"), "not in"))
@@ -284,13 +282,11 @@ def test_a_pool_click_moves_a_player_in_or_out_without_a_reload(browser, pooled)
     eventually(
         lambda: ensure(other not in pg.evaluate(VISIBLE, "#board tr[data-id]"), "still in the cash pool")
     )
-    pg.evaluate("(id) => window.dfsPool.request([{id, value: 'Both'}], 'test')", other)
-    eventually(
-        lambda: ensure(other in pg.evaluate(VISIBLE, "#board tr[data-id]"), "Both is in the cash pool")
-    )
+    pg.evaluate("(id) => window.dfsPool.request([{id, value: 'Cash'}], 'test')", other)
+    eventually(lambda: ensure(other in pg.evaluate(VISIBLE, "#board tr[data-id]"), "not in the cash pool"))
     until(pg, IDLE)
     assert pg.evaluate("window.__same_page") == 1  # no reload happened
-    assert pooled.pool(next(r["Name"] for r in pooled.rows if r["Id"] == other)) == "Both"
+    assert pooled.pool(next(r["Name"] for r in pooled.rows if r["Id"] == other)) == "Cash"
     ctx.close()
     assert errors == []
 
@@ -346,9 +342,9 @@ def test_best_plays_show_more_is_kept_and_the_filter_shows_every_pooled_player(b
     eventually(lambda: ensure(pg.evaluate(VISIBLE, "#plays .bp") == three))
     new = next(i for i in three if i not in s.tags)
     pg.click(f'#plays .pchip[data-id="{new}"]')
-    pg.click('#pool-pop button[data-v="Both"]')
+    pg.click('#pool-pop button[data-v="Cash"]')
     until(pg, IDLE)
     row = next(r for r in s.rows if r["Id"] == new)
-    assert s.sheet.get(EDGE, s.row_of(row["Name"]), 0) == "Both"
+    assert s.sheet.get(EDGE, s.row_of(row["Name"]), 0) == "Cash"
     ctx.close()
     assert errors == []

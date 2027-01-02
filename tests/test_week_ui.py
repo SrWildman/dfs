@@ -217,7 +217,7 @@ def test_board_rows_have_a_tick_box_and_the_explorer_draws_one(tmp_path):
     assert "window.dfsSel.box(id)" in week_explorer.JS
     js = week_ui.JS
     assert "e.shiftKey && lastTick" in js  # shift-click ticks the range
-    assert "[['Cash', 'Cash'], ['GPP', 'GPP'], ['Both', 'Both'], ['', 'none']]" in js
+    assert "[['Cash', 'Cash'], ['GPP', 'GPP'], ['', 'none']]" in js and "'Both'" not in js
 
 
 def test_pool_writes_queue_instead_of_being_refused(tmp_path):
@@ -542,6 +542,6 @@ def test_the_header_carries_one_pool_filter_the_script_reads():
     for label in ("All players", "My pool", "Cash pool", "GPP pool"):
         assert label in html
     assert html.count('aria-pressed="true"') == 1  # All players, until the script says otherwise
-    # the script's rule: Both is in the Cash pool and in the GPP pool, any tag is in My pool
-    assert "(v === 'Cash' || v === 'Both')" in week_ui.JS and "(v === 'GPP' || v === 'Both')" in week_ui.JS
+    # the script's rule: he is in one pool or the other, and any mark is in My pool
+    assert "mode === 'cash' ? v === 'Cash' : v === 'GPP'" in week_ui.JS
     assert "localStorage" in week_ui.JS and "searchParams.set('pool'" in week_ui.JS

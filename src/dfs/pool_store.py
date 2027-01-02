@@ -2,7 +2,7 @@
 from what he actually picked instead of a constructed pool (`sim/retro.pool_tags`).
 
 One file per week, `data/pools/<season>-wk<NN>.json` (under `data/`, so never in git): a list of snapshots,
-each `{"at": ISO UTC, "source": "sync" | "suggest", "sheet": title, "pool": {name: "Cash" | "GPP" | "Both"},
+each `{"at": ISO UTC, "source": "sync" | "suggest", "sheet": title, "pool": {name: "Cash" | "GPP"},
 "rules": {label: text}}`. A snapshot identical to the latest one (pool and rules) is not stored again, so
 the file grows only when he changes something. `pool_at(season, week, before)` is the snapshot a backtest
 uses: the last one saved at or before the lock. Saving never fails the command that calls it.
@@ -15,6 +15,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+
+from dfs.sources.edge import pool_mark
 
 POOL_DIR = Path("data/pools")
 MAX_SNAPSHOTS = 200  # a week of syncs and builds is a few dozen; this only stops a runaway file
@@ -42,7 +44,7 @@ class PoolSnapshot:
         return cls(
             at=datetime.fromisoformat(str(rec["at"])),
             source=str(rec.get("source", "")),
-            pool={str(k): str(v) for k, v in dict(rec.get("pool", {})).items()},
+            pool={str(k): pool_mark(v) for k, v in dict(rec.get("pool", {})).items()},
             rules={str(k): str(v) for k, v in dict(rec.get("rules", {})).items()},
             sheet=str(rec.get("sheet", "")),
         )
@@ -84,7 +86,9 @@ def save(
     """Append a snapshot of the pool (`{name: tag}`, only the pooled players) unless it is the latest one
     again. Returns the file written, or None when nothing was stored (an empty pool, a repeat, or a write
     error)."""
-    pool = {str(k): str(v) for k, v in pool.items() if str(v).strip()}
+    pool = {
+        str(k): pool_mark(v) for k, v in pool.items() if pool_mark(v)
+    }  # `Both` is Cash, as `load` reads it
     if not pool:
         return None
     try:

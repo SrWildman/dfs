@@ -4,8 +4,8 @@
 sheet. Sam's own lineups are never overwritten: he copies a build into an empty Lineups block himself
 (Lineup Tools > Copy builds to Lineups).
 
-**Candidates.** The players in his pool (`Cash` and `Both` for cash builds, `GPP` and `Both` for GPP
-builds) plus EVERY defense on the slate, pooled or not (Sam, 2026-10-17: the DST is the cheapest slot to
+**Candidates.** The players in his pool (those marked `Cash` for cash builds, anyone for GPP builds)
+plus EVERY defense on the slate, pooled or not (Sam, 2026-10-17: the DST is the cheapest slot to
 get wrong and the least worth hand-picking), nobody listed OUT or IR, nobody whose game has started
 (`late_swap_search.swap_pool`), ranked by the projection (`CalPts`, `ProjPts` where CalPts is blank). The
 rules are late swap's: the salary cap, the roster slots (FLEX takes an RB, WR or TE), no DST against his own
@@ -110,10 +110,9 @@ FILL_PLAN = tuple((shape, max(4, per_qb // 2), weight) for shape, per_qb, weight
 FILL_SECONDS = 120.0
 FILL_SEARCH_SECONDS = 10.0  # one of them that visits more than this is cut short (it keeps what it found)
 
+# `Both` is a mark the sheet's dropdown still offers; it means Cash (`sources.edge.pool_mark`)
 CASH_TAGS = frozenset({"Cash", "Both"})
 GPP_TAGS = frozenset({"Cash", "GPP", "Both"})  # a GPP build may use anyone in the pool, whatever the mark
-GPP_MARKS = frozenset({"GPP", "Both"})  # the pool marks that count as "GPP" for the rule below
-GPP_MIN_NOT_CASH_ONLY = 1  # ...but not a lineup of nothing but Cash-marked players (small-field contests)
 
 
 @dataclass(frozen=True)
@@ -209,17 +208,6 @@ def pool_for(
     return swap_pool(edge, now=now, metric=metric, pool_names=names)
 
 
-def not_all_cash(tags: dict[str, str]):
-    """The GPP test on a finished lineup: at least `GPP_MIN_NOT_CASH_ONLY` of its players are marked GPP or
-    Both, so a GPP build is never nine Cash-marked players. A defense nobody pooled is not marked GPP either:
-    it does not count toward the minimum."""
-
-    def ok(players: Sequence[SwapPlayer]) -> bool:
-        return sum(1 for p in players if tags.get(p.name) in GPP_MARKS) >= GPP_MIN_NOT_CASH_ONLY
-
-    return described(ok, LeafRules(need_one_of=frozenset(n for n, t in tags.items() if t in GPP_MARKS)))
-
-
 def most_from_one_game(players: Sequence[SwapPlayer]) -> int:
     """The most players of a lineup that share a game (a player with no game on file counts for none)."""
     return max(Counter(p.game for p in players if p.game).values(), default=0)
@@ -228,21 +216,18 @@ def most_from_one_game(players: Sequence[SwapPlayer]) -> int:
 def whole_lineup_test(
     rules: st.Rules, tags: dict[str, str], kind: str
 ) -> Callable[[Sequence[SwapPlayer]], bool] | None:
-    """The whole-lineup test a finished candidate must pass under the rules box: the stack rules, `max from
-    one game N`, and (GPP) never nine players the pool marks Cash only."""
+    """The whole-lineup test a finished candidate must pass under the rules box: the stack rules and `max from
+    one game N`. A GPP lineup may be all Cash players (Sam, 2027-01-01)."""
     tests: list[Callable[[Sequence[SwapPlayer]], bool]] = []
     if rules.stacks:
         tests.append(rules.stacks.ok)
     if rules.max_per_game is not None:
         tests.append(lambda players: most_from_one_game(players) <= rules.max_per_game)
-    if kind == "gpp":
-        tests.append(not_all_cash(tags))
     if not tests:
         return None
     return described(
         lambda players: all(test(players) for test in tests),
         LeafRules(
-            need_one_of=frozenset(n for n, t in tags.items() if t in GPP_MARKS) if kind == "gpp" else None,
             max_per_game=rules.max_per_game,
             stacks=rules.stacks or None,
         ),

@@ -31,9 +31,9 @@
               <div class="dv" style="display: grid; grid-template-columns: 54px minmax(0, 1fr) 56px; gap: 10px; padding: 9px 0; line-height: 20px">
                 <b style="font-weight: 600">{{z.t}}</b>
                 <span>
-                  <span style="color: var(--dim)">{{z.v}}</span>
+                  <span style="color: var(--dim)"><sc-said of="{{z.v}}" team="*"></sc-said></span>
                   <br>
-                  {{z.n}}
+                  <sc-said of="{{z.n}}" team="*"></sc-said>
                 </span>
                 <b style="text-align: right; font-size: 18px; font-weight: 650">{{z.p}}</b>
               </div>
@@ -122,7 +122,7 @@
             </button>
           </sc-for>
           <sc-if value="{{mz.fg.has}}"><p style="margin: 8px 0 0; color: var(--dim)">
-            {{mz.fg.p}} in your GPP pool. It is the most-owned nine that fit the cap.{{sp}}
+            {{mz.fg.p}} in your pool. It is the most-owned nine that fit the cap.{{sp}}
             <button type="button" class="hv" data-click="{{mz.toBuild}}" style="font-weight: 600; text-decoration: underline; text-decoration-color: #5a6270; text-underline-offset: 4px">Change your pool</button>
           </p></sc-if><sc-if value="{{mz.fg.none}}"><p style="margin: 0; line-height: 20px; color: var(--dim)">Shows up here once ownership is out, usually Wednesday night. Sync again then.</p></sc-if>
         </section>
@@ -204,6 +204,17 @@
         </sc-for>
         <p style="margin: 10px 0 0; line-height: 20px; color: var(--dim)">The thin line is how far luck alone could move it. A red bar means the loss is probably not just luck.</p>
       </section>
+      <sc-if value="{{mz.hasWn}}"><section class="card" style="padding: 14px 16px 16px; ">
+        <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">How the winning lineups are built <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">the best 1% in {{mz.wnT}}, against everyone</span></h2>
+        <sc-for list="{{mz.wn}}" as="z">
+          <div style="display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) 190px; gap: 16px; align-items: center; min-height: 40px">
+            <span>{{z.t}}</span>
+            <span><sc-if value="{{z.bar}}"><span style="display: grid; gap: 4px"><span style="display: block; height: 9px; border-radius: 3px; background: rgba(255,255,255,.06)"><span class="bar" style="display: block; height: 9px; width: {{z.aw}}%; border-radius: 3px; background: #e6eaf1"></span></span><span style="display: block; height: 9px; border-radius: 3px; background: rgba(255,255,255,.06)"><span class="bar" style="display: block; height: 9px; width: {{z.bw}}%; border-radius: 3px; background: #6d7583"></span></span></span></sc-if></span>
+            <span style="text-align: right; white-space: nowrap"><b style="font-weight: 650">{{z.a}}</b> <span style="color: var(--dim)">against {{z.b}}</span></span>
+          </div>
+        </sc-for>
+        <p style="margin: 10px 0 0; line-height: 20px; color: var(--dim)">White is the winners, grey is the whole field. It says what they have in common, not that it makes you win.</p>
+      </section></sc-if>
       <sc-if value="{{mz.hasDuel}}"><section class="card" style="padding: 14px 16px 16px; ">
         <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
           Head-to-head this season
@@ -216,6 +227,16 @@
           <b style="font-weight: 650">{{mz.ho}}</b>
           .
         </p>
+        <sc-if value="{{mz.hasHb}}"><h3 style="margin: 4px 0 2px; font-family: var(--head); font-size: 15px; font-weight: 600">How often your score wins one, all seasons</h3>
+        <sc-for list="{{mz.hb}}" as="z">
+          <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 46px 90px; gap: 14px; align-items: center; height: 28px">
+            <span>{{z.t}}</span>
+            <span style="height: 9px; border-radius: 3px; background: rgba(255,255,255,.06)"><span class="bar" style="display: block; height: 9px; width: {{z.w}}%; border-radius: 3px; background: {{z.c}}"></span></span>
+            <b style="text-align: right; font-weight: 600">{{z.v}}</b>
+            <span style="text-align: right; font-size: 13px; color: var(--dim)">{{z.n}} played</span>
+          </div>
+        </sc-for>
+        <div style="height: 12px"></div></sc-if>
         <button type="button" class="cg" data-click="{{mz.avoid}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; ">Show who to avoid</button>
       </section></sc-if>
     </div>
@@ -337,20 +358,20 @@
           <sc-for list="{{z.al}}" as="q">
             <div style="display: grid; grid-template-columns: 8px 1fr; gap: 10px; padding: 3px 0; line-height: 20px">
               <span style="width: 8px; height: 8px; margin-top: 6px; border-radius: 4px; background: {{q.c}}"></span>
-              <span>{{q.t}}</span>
+              <span><sc-said of="{{q.t}}"></sc-said></span>
             </div>
           </sc-for>
             <sc-if value="{{z.fine}}"><p style="margin: 0; color: var(--dim)">Nobody in your lineup needs a change.</p></sc-if>
           <div style="display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; margin-top: 10px; line-height: 20px">
             <span style="color: var(--dim)">Pickup</span>
             <span>
-              {{z.pu}}.{{sp}}
-              <span style="color: var(--dim)">{{z.pv}}</span>
+              <sc-said of="{{z.pu}}"></sc-said>.{{sp}}
+              <span style="color: var(--dim)"><sc-said of="{{z.pv}}"></sc-said></span>
             </span>
             <span style="color: var(--dim)">Trade</span>
             <span>
-              {{z.tr}}.{{sp}}
-              <span style="color: var(--mb)">{{z.bad}}</span>
+              <sc-said of="{{z.tr}}"></sc-said>.{{sp}}
+              <span style="color: var(--mb)"><sc-said of="{{z.bad}}"></sc-said></span>
             </span>
           </div>
         </section>
@@ -407,7 +428,7 @@
           <span style="width: 8px; height: 8px; border-radius: 4px; background: {{z.c}}"></span>
           <b style="font-weight: 600">{{z.t}}</b>
           <span style="color: var(--nm)">{{z.s}}</span>
-          <span style="color: var(--dim)">{{z.v}}</span>
+          <span style="color: var(--dim)"><sc-said of="{{z.v}}"></sc-said></span>
           <sc-if value="{{z.b}}">
             <button type="button" class="cg" data-click="{{z.go}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap; justify-self: end">{{z.b}}</button>
           </sc-if>
@@ -416,8 +437,24 @@
     </section>
   </sc-if>
   <sc-if value="{{mz.Glossary}}">
+    <section class="card" style="padding: 14px 16px 16px; margin-bottom: 16px">
+      <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">Where everything is <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">or press / and type it</span></h2>
+      <div style="columns: 3 300px; column-gap: 28px">
+        <sc-for list="{{mz.where}}" as="z">
+          <div style="break-inside: avoid; padding-bottom: 14px">
+            <h3 class="h">{{z.t}}</h3>
+            <sc-for list="{{z.l}}" as="q">
+              <button type="button" class="hv" data-click="{{q.go}}" style="display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; border-radius: 8px; text-align: left; line-height: 19px">
+                <b style="font-weight: 600">{{q.n}}</b>
+                <span style="display: block; font-size: 13px; line-height: 17px; color: var(--dim)">{{q.v}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </section>
     <div style="display: grid; grid-template-columns: {{g2}}; gap: 16px; align-items: start">
-      <section class="card" style="padding: 14px 16px 16px; ">
+      <section id="number-words" class="card land" style="padding: 14px 16px 16px; ">
         <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
           What each number means
         </h2>

@@ -136,7 +136,7 @@
               <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">{{h.sub}}</span>
             </h2>
             <sc-for list="{{h.news}}" as="k">
-              <span style="position: absolute; left: 0; top: {{k.y}}px; font-size: 14px; line-height: 20px; white-space: nowrap; color: {{k.c}}">{{k.t}}</span>
+              <span style="position: absolute; left: 0; top: {{k.y}}px; font-size: 14px; line-height: 20px; white-space: nowrap; color: {{k.c}}"><sc-said of="{{k.t}}" team="{{k.tm}}"></sc-said></span>
             </sc-for>
             <span class="mk" style="position: absolute; left: {{h.lx}}px; top: 8px; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">{{h.lt}}</span>
             <sc-if value="{{h.wk}}">
@@ -255,6 +255,65 @@
         <button type="button" class="chip" data-click="{{clr}}">Show everyone</button>
       </div>
     </sc-if>
+  <sc-if value="{{isM1}}">
+    <div class="w" style="display: flex; align-items: center; gap: 18px; width: {{LW}}px; margin: -8px 0 18px">
+      <div class="seg" role="group" aria-label="Lists for">
+        <span class="th1" style="left: {{mdi.l}}px; width: {{mdi.w}}px"></span>
+        <sc-for list="{{mdb}}" as="v">
+          <button type="button" class="hv" data-click="{{v.go}}" aria-pressed="{{v.on}}" style="position: relative; width: {{v.w}}px; height: 32px; font-family: var(--head); font-size: 14.5px; font-weight: 600; color: {{v.fg}}">{{v.t}}</button>
+        </sc-for>
+      </div>
+      <sc-if value="{{isSig}}"><span style="color: var(--dim)">Reasons to look closer. None of them is proven, and none changes the points you see.{{noDrop}} <button type="button" class="hv" style="color: var(--nm); text-decoration: underline; text-underline-offset: 3px" data-click="{{toGl}}">How each has done</button></span></sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{noMd}}">
+    <div class="card empty">
+      <b>Nobody at this position is on a list.</b>
+      <span>Choose All to see every list, or sync if this week is new.</span>
+      <button type="button" class="chip" data-click="{{clr}}">Show everyone</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{isMd}}">
+    <div class="w fd" style="display: grid; grid-template-columns: {{mdG}}; gap: 28px; align-items: start; margin: 0 -16px; width: calc({{LW}}px + 32px)">
+      <sc-for list="{{md1}}" as="g">
+        <div style="display: flex; flex-direction: column; gap: 20px; min-width: 0">
+          <sc-for list="{{g.l}}" as="z">
+              <div class="card" style="padding: 12px 16px 14px">
+                <div style="display: grid; grid-template-columns: minmax(0, 1fr) 54px 50px 50px 64px; gap: 8px; align-items: baseline; font-size: 13px; line-height: 16px; color: var(--dim); text-align: right; white-space: nowrap">
+                  <h3 style="margin: 0; font-family: var(--head); font-size: 17px; line-height: 26px; font-weight: 600; color: var(--ink); text-align: left">{{z.t}} <span style="font-weight: 450; color: var(--dim)">{{z.n}}</span></h3>
+                  <span>Salary</span>
+                  <span>Points</span>
+                  <span>Value</span>
+                  <span>{{z.own}}</span>
+                </div>
+                <sc-if value="{{z.s}}"><p style="margin: 0 0 6px; font-size: 13.5px; line-height: 19px; color: var(--dim)">{{z.s}}</p></sc-if>
+                <sc-for list="{{z.rows}}" as="r">
+                  <div class="tp st" style="--tw: {{r.tw}}; position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr) 54px 50px 50px 64px; gap: 8px; align-items: center; min-height: 44px; padding: 5px 0; border-radius: 8px; background: {{r.on}}">
+                    <button type="button" aria-label="{{r.al}}" data-click="{{r.go}}" style="position: absolute; inset: 0; width: 100%"></button>
+                    <span style="position: relative; display: inline-flex; gap: 4px">
+                      <button type="button" class="cg mini" aria-pressed="{{r.con}}" aria-label="{{r.cal}}" data-click="{{r.cgo}}">C</button>
+                      <button type="button" class="cg mini" aria-pressed="{{r.gon}}" aria-label="{{r.gal}}" data-click="{{r.ggo}}">G</button>
+                    </span>
+                    <span style="min-width: 0; line-height: 18px; pointer-events: none">
+                      <b style="font-family: var(--head); font-size: 15.5px; font-weight: 600; color: {{r.nc}}">{{r.n}}</b>
+                      {{sp}}
+                      <span style="font-size: 13px; color: var(--dim)">{{r.sub}}</span>
+                      <sc-if value="{{r.hasW}}"><span style="display: block; font-size: 13px; color: var(--dim)"><sc-said of="{{r.w}}" team="{{r.t}}" self="{{r.pid}}"></sc-said></span></sc-if>
+                    </span>
+                    <span style="text-align: right; color: var(--dim)">{{r.s}}</span>
+                    <span style="text-align: right">{{r.c}}</span>
+                    <b style="text-align: right; font-weight: 650">{{r.v}}</b>
+                    <span style="text-align: right; font-weight: 600; color: {{r.hc}}">{{r.o}}</span>
+                  </div>
+                </sc-for>
+                <sc-if value="{{z.nine}}"><button type="button" class="chip" data-click="{{toNine}}" style="margin: 8px 8px 0 0">See the lineup it makes</button></sc-if>
+                <sc-if value="{{z.hasMore}}"><button type="button" class="chip" data-click="{{z.more}}" style="margin-top: 8px">{{z.mt}}</button></sc-if>
+              </div>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
   <sc-if value="{{noStk}}">
     <div class="card empty">
       <b>No stacks worked out yet.</b>
@@ -274,20 +333,20 @@
           <span></span>
         </div>
         <sc-for list="{{stk}}" as="z">
-          <div class="tp st" style="--tw: {{z.tw}}; position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 62px 74px 60px 122px; gap: 10px; align-items: center; height: 66px">
+          <div class="tp st" style="--tw: {{z.tw}}; position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 62px 74px 60px 122px; gap: 10px; align-items: center; min-height: 66px">
             <button type="button" aria-label="{{z.al}}" data-click="{{z.go}}" style="position: absolute; inset: 0; width: 100%"></button>
-            <span style="line-height: 18px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis">
+            <span style="line-height: 18px; min-width: 0">
               <span style="font-family: var(--head); font-size: 17px; font-weight: 600">{{z.q}}</span>
               {{sp}}
               <span style="font-size: 13px; color: var(--dim)">{{z.g}}</span>
               <br>
-              <span style="color: var(--nm)">{{z.m}}</span>
+              <span style="color: var(--nm)"><sc-said of="{{z.m}}"></sc-said></span>
               <br>
-              <span style="font-size: 13px; color: var(--dim)">{{z.br}}</span>
+              <span style="font-size: 13px; color: var(--dim)"><sc-said of="{{z.br}}" team="{{z.opp}}"></sc-said></span>
             </span>
-            <span style="position: relative; height: 66px; pointer-events: none">
+            <span style="position: relative; align-self: stretch; min-height: 66px; pointer-events: none">
               <span class="pl" style="position: absolute; left: {{z.z}}%; top: 0; bottom: 0; width: 2px; margin-left: -1px"></span>
-              <span style="position: absolute; left: {{z.l}}%; width: {{z.w}}%; top: 26px; height: 14px; border-radius: 0 3px 3px 0; background: {{z.c}}; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 5px 14px -5px {{z.c}}"></span>
+              <span style="position: absolute; left: {{z.l}}%; width: {{z.w}}%; top: calc(50% - 7px); height: 14px; border-radius: 0 3px 3px 0; background: {{z.c}}; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 5px 14px -5px {{z.c}}"></span>
             </span>
             <b style="text-align: right; font-size: {{z.big}}px; font-weight: 650">{{z.v}}</b>
             <span style="text-align: right; color: var(--dim)">{{z.e}}</span>
@@ -300,16 +359,17 @@
       <section class="card" style="padding: 12px 16px 16px">
         <h2 style="margin: 0 0 4px; font-family: var(--head); font-size: 18px; line-height: 30px; font-weight: 600">Who each quarterback wins with</h2>
         <sc-for list="{{pairs}}" as="z">
-          <button type="button" class="pick" data-click="{{z.go}}" style="display: grid; grid-template-columns: 1fr 44px; gap: 10px; width: 100%; padding: 6px 0; text-align: left; line-height: 18px">
+          <div class="pick" style="position: relative; display: grid; grid-template-columns: 1fr 44px; gap: 10px; padding: 6px 0; line-height: 18px">
+            <button type="button" data-click="{{z.go}}" aria-label="Open {{z.n}}" style="position: absolute; inset: 0; width: 100%"></button>
             <span>
               <span style="font-family: var(--head); font-size: 16px; font-weight: 600">{{z.n}}</span>
               {{sp}}
               <span style="font-size: 13px; color: var(--dim)">{{z.t}}</span>
               <br>
-              <span style="color: var(--nm)">{{z.p}}</span>
+              <span style="color: var(--nm)"><sc-said of="{{z.p}}"></sc-said></span>
             </span>
             <b style="text-align: right; font-weight: 650">{{z.o}}</b>
-          </button>
+          </div>
         </sc-for>
         <p style="margin: 8px 0 0; font-size: 13px; line-height: 19px; color: var(--dim)">Right: how many of the best 1% of lineups have him. Names: who is in those lineups with him.</p>
       </section>
@@ -335,19 +395,25 @@
     </section>
     <sc-if value="{{hasChalk}}">
       <section class="card" style="padding: 14px 18px">
-      <h2 class="t">{{chT}}</h2>
+      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><h2 class="t">{{chT}}</h2><b style="font-weight: 600; white-space: nowrap">{{chN}}</b></div>
       <sc-for list="{{chalk}}" as="z">
-        <button type="button" class="pick" data-click="{{z.go}}" style="display: grid; grid-template-columns: 118px 1fr 40px; gap: 8px; align-items: center; width: 100%; height: 30px; text-align: left">
-          <span style="font-family: var(--head); font-size: 15px; font-weight: 600; color: var(--nm); white-space: nowrap">
+        <div class="pick" style="position: relative; display: grid; grid-template-columns: 62px 126px 1fr 40px; gap: 8px; align-items: center; height: 30px">
+          <button type="button" aria-label="{{z.al}}" data-click="{{z.go}}" style="position: absolute; inset: 0; width: 100%"></button>
+          <span style="position: relative; display: inline-flex; gap: 4px">
+            <button type="button" class="cg mini" aria-pressed="{{z.con}}" aria-label="{{z.cal}}" data-click="{{z.cgo}}">C</button>
+            <button type="button" class="cg mini" aria-pressed="{{z.gon}}" aria-label="{{z.gal}}" data-click="{{z.ggo}}">G</button>
+          </span>
+          <span style="font-family: var(--head); font-size: 15px; font-weight: 600; color: {{z.nc}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none">
             {{z.sn}}{{sp}}
             <span style="font-size: 13px; font-weight: 450; color: var(--dim)">{{z.p}}</span>
           </span>
-          <span style="height: 10px">
-            <span style="display: block; height: 10px; width: {{z.w}}%; border-radius: 0 3px 3px 0; background: {{z.c}}"></span>
+          <span style="height: 10px; pointer-events: none">
+            <span style="display: block; height: 10px; width: {{z.w}}%; border-radius: 0 3px 3px 0; background: {{z.c}}; box-shadow: {{z.ed}}"></span>
           </span>
-          <span style="text-align: right">{{z.w}}%</span>
-        </button>
+          <span style="text-align: right; pointer-events: none">{{z.w}}%</span>
+        </div>
       </sc-for>
+      <p style="margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--dim)">{{chK}}</p>
     </section>
     </sc-if>
   </div>

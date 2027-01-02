@@ -54,6 +54,17 @@ POOL_HEADER = "Pool"
 # "not pooled", same as an unticked checkbox did. Blank is listed first
 # so it's the dropdown's own "clear this" option, not just an absence.
 POOL_TYPE_OPTIONS = ["", "Cash", "GPP", "Both"]
+
+
+def pool_mark(value: object) -> str:
+    """What a Pool cell means: Cash, GPP or "" (Sam, 2027-01-01: "its either cash or gpp"; a GPP build uses
+    anyone in the pool, so a third mark said nothing). `Both` is no longer written by any code and reads as
+    Cash everywhere. The sheet's dropdowns still offer it until the bound script that checks their exact list
+    is replaced; a sync rewrites a `Both` left on EdgeRaw as Cash (`EdgeSource.pre_upload`)."""
+    text = str(value or "").strip()
+    return "Cash" if text == "Both" else text
+
+
 # Part 7.10 (2026-09-18), Sam: "The pool should order players by position
 # by salary high to low, but grouped by Both, Cash, GPP." Deliberately a
 # SEPARATE constant from POOL_TYPE_OPTIONS above, not a re-sort of it --
@@ -291,8 +302,8 @@ class EdgeSource(Source):
 
         Migrates a still-live TRUE/FALSE checkbox value from before Fix
         2.11 (found on a sheet copied from a template last rebuilt before
-        this shipped): TRUE -> "Both", the closest equivalent to the old
-        checked state; FALSE is dropped, not preserved -- an unticked box
+        this shipped): TRUE -> "Cash" (a GPP build uses anyone in the pool);
+        "Both" -> "Cash" too (`pool_mark`); FALSE is dropped, not preserved -- an unticked box
         meant "not pooled", not a real dropdown selection, and preserving
         the literal string "FALSE" forever would silently perpetuate a
         value that was never one of POOL_TYPE_OPTIONS. Confirmed live:
@@ -359,9 +370,9 @@ class EdgeSource(Source):
             if value.upper() == "FALSE":
                 continue
             if value.upper() == "TRUE":
-                value = "Both"
+                value = "Cash"
             if value:
-                preserved[player_id] = value
+                preserved[player_id] = pool_mark(value)
         return preserved
 
     def upload(self, client: SheetsClient, tab: str, df: pd.DataFrame) -> None:

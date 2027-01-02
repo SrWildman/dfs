@@ -132,7 +132,7 @@ def test_pre_upload_keys_pooled_rows_by_id_and_ignores_blank():
         id_column=["111", "222", "333"],
         pool_column=["Cash", "", "Both"],
     )
-    assert source.pre_upload(client, "EdgeRaw") == {"111": "Cash", "333": "Both"}
+    assert source.pre_upload(client, "EdgeRaw") == {"111": "Cash", "333": "Cash"}  # Both is Cash now
 
 
 def test_pre_upload_ignores_blank_id_rows():
@@ -165,14 +165,14 @@ def test_pre_upload_returns_empty_when_id_is_not_in_the_header_at_all():
     assert source.pre_upload(client, "EdgeRaw") == {}
 
 
-def test_pre_upload_migrates_a_leftover_true_checkbox_value_to_both():
+def test_pre_upload_migrates_a_leftover_true_checkbox_value_to_cash():
     # A sheet copied from a template last rebuilt before Fix 2.11 can
     # still carry the old TRUE/FALSE checkbox values on EdgeRaw's Pool
     # column -- confirmed live on the actual template. TRUE (checked)
-    # migrates to "Both", the closest equivalent.
+    # migrates to "Cash", which a GPP build uses too.
     source = EdgeSource()
     client = SpySheetsClient(id_column=["111"], pool_column=["TRUE"])
-    assert source.pre_upload(client, "EdgeRaw") == {"111": "Both"}
+    assert source.pre_upload(client, "EdgeRaw") == {"111": "Cash"}
 
 
 def test_pre_upload_drops_a_leftover_false_checkbox_value_instead_of_preserving_it():
@@ -200,7 +200,7 @@ def test_upload_writes_each_pool_value_with_its_player_in_one_write_after_the_fi
     client = SpySheetsClient(id_column=[ids[2], "999", ids[0]], pool_column=["Both", "Cash", "GPP"])
     EdgeSource().upload(client, "EdgeRaw", df)
 
-    assert _pool_by_id(client) == {ids[0]: "GPP", ids[1]: "", ids[2]: "Both"}  # 999 left the slate
+    assert _pool_by_id(client) == {ids[0]: "GPP", ids[1]: "", ids[2]: "Cash"}  # 999 left; Both is Cash
     assert client.basic_filter_calls == [("EdgeRaw", _FILTER_RANGE)]
     assert client.dropdown_calls == [("EdgeRaw", f"{POOL_COLUMN}2:{POOL_COLUMN}4", POOL_TYPE_OPTIONS)]
     # The filter reset must land BEFORE the dropdown validation: found live, a setDataValidation call

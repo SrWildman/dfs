@@ -4,7 +4,7 @@ page (`dfs week page`) and the served one (`dfs week serve`), where the served p
 
 - **The pool store** (`window.dfsPool`, item 6): one client-side copy of every player's Pool value, from the
   Explorer's data and the page's Pool controls. Every place that shows a pool value (the board's and the
-  drawer's Cash / GPP / Both / none controls, the Explorer's Pool column, the decisions' pivot buttons, the
+  drawer's Cash / GPP / none controls, the Explorer's Pool column, the decisions' pivot buttons, the
   consensus table's Pool cells, the game view) paints from it, and a write's read-back updates it, so nothing
   needs a manual refresh.
 - **The write queue** (item 7): a pool change never waits for the last one and is never refused for being
@@ -13,7 +13,7 @@ page (`dfs week page`) and the served one (`dfs week serve`), where the served p
   own row in the issues list, with the sheet's value and Try again, until Sam clears it: never dropped. The
   served page's other writes (decisions, the starting pool) go through the same queue (`dfsQueue`).
 - **Multi-select** (item 7): a tick box on every board and Explorer row (shift-click ticks the range), one
-  selection across the page and the chart viewer, and the bulk bar: Cash / GPP / Both / none for all of them,
+  selection across the page and the chart viewer, and the bulk bar: Cash / GPP / none for all of them,
   one batched write (`/api/pool` with `each`: the conflict check per cell, `week_writes.set_pool_each`).
 - **Page state** (item 5): which sections and folds are open, which positions' Show more is expanded and the
   scroll position, kept per browser (localStorage, every access in try/catch) and put back after every refresh
@@ -280,7 +280,7 @@ function requestPool(changes, label) {
   changes = changes.filter((c) => c.id);
   if (!changes.length) return;
   // A change may carry `add` (a kind) instead of a value: "+ Cash" on a player whose earlier write is still
-  // in flight is resolved when its own batch is sent, against that write's read-back (GPP + Cash = Both),
+  // in flight is resolved when its own batch is sent, against that write's read-back (Cash wins),
   // never against what the page showed at the click.
   const shown = (id) => (id in P.saving ? P.saving[id] : P.val[id] || '');
   for (const c of changes) {
@@ -289,7 +289,7 @@ function requestPool(changes, label) {
     let next;
     if (!c.add) next = {value: c.value};
     else if (!prev) next = {add: c.add};
-    else if (prev.add) next = prev.add === c.add ? prev : {value: 'Both'};   // + Cash, + GPP: Both whatever he was
+    else if (prev.add) next = prev.add === c.add ? prev : {value: 'Cash'};   // + Cash, + GPP: Cash, which a GPP build uses too
     else next = {value: pool.addKind(prev.value, c.add)};
     NEXT.set(c.id, next);
   }
@@ -329,23 +329,23 @@ async function sendBatch() {
   toast((label ? label + ': ' : '') + (r.message || 'written'), Object.keys(r.results || {}).some((k) => r.results[k].status !== 'ok'));
 }
 pool.request = requestPool;
-/* the Cash / GPP / Both / none control, for any place that draws a player from script (the game view, the
+/* the Cash / GPP / none control, for any place that draws a player from script (the game view, the
    overview, the compare tray): the same markup the server draws, so the same click handler writes it */
 pool.seg = function (id, name) {
   const v = pool.get(id); const s = el('span', 'seg'); s.dataset.id = id; s.dataset.name = name || pool.name(id); s.dataset.was = v;
-  for (const [val, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['Both', 'Both'], ['', 'none']]) {
+  for (const [val, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['', 'none']]) {
     const b = el('button', v === val ? 'on' : '', lab); b.type = 'button'; b.dataset.v = val;
     if (!LIVE || READONLY) { b.disabled = true; b.title = READONLY && LIVE ? 'This week is closed' : NOT_SERVED; }
     s.append(b);
   }
   return s;
 };
-/* the value a decision-style "add" gives: GPP + Cash is Both (week_writes.add_kind) */
-pool.addKind = (cur, kind) => (cur === 'Both' || cur === kind) ? cur : (cur ? 'Both' : kind);
+/* the value a decision-style "add" gives: Cash wins (week_writes.add_kind) */
+pool.addKind = (cur, kind) => (cur === 'Cash' || kind === 'Cash' ? 'Cash' : kind);
 
 /* ---------- a pool chip on every name (Plan O item 2) ----------
    Every `a.pl` on the page opens the drawer and carries a small chip with his pool value; the chip opens the
-   same Cash / GPP / Both / none control. A name drawn from a section that holds only the name (`pn` in
+   same Cash / GPP / none control. A name drawn from a section that holds only the name (`pn` in
    week_page) is resolved here to his id from the Explorer's data: by name, then by team where two share one;
    a name that stays ambiguous or unknown is left as plain text, never guessed. A row that already has the
    control (the board, the Explorer, the game view) gets no second one. */
@@ -357,7 +357,7 @@ function resolveName(a) {
   a.dataset.id = ids[0]; return ids[0];
 }
 /* the design pass: one 22 px square LEFT of the name (before his position label), empty until hover, the
-   letter C / G / B when he is pooled; a name inside a sentence (prose) gets none: the drawer has it */
+   letter C / G when he is pooled; a name inside a sentence (prose) gets none: the drawer has it */
 const LETTER = {Cash: 'C', GPP: 'G', Both: 'B'};
 function chipPaint(c, v, saving) {
   c.textContent = saving ? '\u2026' : (LETTER[v] || '+'); c.classList.toggle('in', !!v); c.dataset.pool = v || '';
@@ -426,7 +426,7 @@ document.addEventListener('click', (e) => {
   const first = o.querySelector('button.on') || o.querySelector('button'); if (first) first.focus({preventScroll: true});
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#pool-pop')) { popClose(); e.stopPropagation(); } }, true);
-/* "missing from your pool": one click adds him (merged: GPP + Cash = Both) */
+/* "missing from your pool": one click adds him (merged: GPP + Cash = Cash) */
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button.addpool[data-id]'); if (!b) return;
   e.preventDefault();
@@ -451,7 +451,7 @@ function drawIssues() {
   box.append(ul);
 }
 
-/* single clicks on any Cash / GPP / Both / none control go through the queue too */
+/* single clicks on any Cash / GPP / none control go through the queue too */
 document.addEventListener('click', (e) => {
   const sb = e.target.closest('.seg[data-id] button[data-v]'); if (!sb || sb.disabled) return;
   const seg = sb.closest('.seg'); const id = seg.dataset.id;
@@ -502,7 +502,7 @@ function drawBulk() {
   }
   const ids = selection.ids(); bar.hidden = !ids.length; bar.replaceChildren(); if (!ids.length) return;
   bar.append(el('b', null, ids.length + ' selected'), el('span', 'names', ids.map((i) => pool.name(i)).join(', ')));
-  for (const [v, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['Both', 'Both'], ['', 'none']]) {
+  for (const [v, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['', 'none']]) {
     const b = el('button', 'v', lab); b.type = 'button'; b.dataset.bulk = v;
     if (!LIVE || READONLY) { b.disabled = true; b.title = READONLY && LIVE ? 'This week is closed' : NOT_SERVED; }
     b.onclick = () => bulk(v); bar.append(b);
@@ -785,7 +785,7 @@ function viewerOpen(key) {
     }
     aside.append(ul);
     const bk = el('div', 'bulk');
-    for (const [v, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['Both', 'Both'], ['', 'none']]) {
+    for (const [v, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['', 'none']]) {
       const b = el('button', 'v', lab); b.type = 'button'; b.dataset.bulk = v; b.disabled = !ids.length || !LIVE || READONLY;
       if (!LIVE) b.title = NOT_SERVED; b.onclick = () => bulk(v); bk.append(b);
     }
@@ -875,7 +875,7 @@ function gameOpen(game, team) {
     const add = el('button', 'v', 'Add the ticked as GPP'); add.type = 'button'; add.dataset.act = 'gpp';
     add.disabled = !ps.length || !LIVE || READONLY; if (!LIVE) add.title = NOT_SERVED;
     add.onclick = () => requestPool(ps.map((c) => ({id: c.dataset.id, value: pool.addKind(pool.get(c.dataset.id), 'GPP')})), 'Added as GPP');
-    act.append(add, el('span', 'dim', 'Each row\'s Pool control sets him on its own: Cash, GPP, Both or none.'));
+    act.append(add, el('span', 'dim', 'Each row\'s Pool control sets him on its own: Cash, GPP or none.'));
   }
   actions(); pool.paintAll();
 }
@@ -894,8 +894,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- the pool filter (Sam, 2026-12-12: "filter all my visualizations and compare only the people in my pool") ----------
-   One control in the header: All players | My pool | Cash pool | GPP pool (Cash pool = Cash or Both; GPP pool = GPP
-   or Both; My pool = any tag). It is remembered per browser (localStorage) and in the URL (`?pool=gpp`), defaults to
+   One control in the header: All players | My pool | Cash pool | GPP pool (My pool = either
+   mark). It is remembered per browser (localStorage) and in the URL (`?pool=gpp`), defaults to
    All players, and everything that lists or draws players follows it, live: the Explorer (its table and lens chart),
    the board, the value and leverage maps and the chart viewer, the games (the cards and the game view), Usage and
    Model vs sources. Labels and "top N" are recomputed inside the filtered set. Left alone, on purpose: the lists that
@@ -907,7 +907,7 @@ const PFTABLES = '#board table, #model-card table, #gameview table';
 const PFLABELS = {value: 8, leverage: 6, usage: 8};
 const PF = {mode: 'all', dirty: false, raf: 0, last: {}};
 const shownVal = (id) => (id in P.saving ? P.saving[id] : (P.val[id] || ''));
-PF.matches = (v, mode) => { mode = mode || PF.mode; return mode === 'all' ? true : mode === 'mine' ? !!v : mode === 'cash' ? (v === 'Cash' || v === 'Both') : (v === 'GPP' || v === 'Both'); };
+PF.matches = (v, mode) => { mode = mode || PF.mode; return mode === 'all' ? true : mode === 'mine' ? !!v : mode === 'cash' ? v === 'Cash' : v === 'GPP'; };
 PF.allows = (id) => PF.mode === 'all' || PF.matches(shownVal(id));
 PF.on = () => PF.mode !== 'all';
 PF.word = () => PFWORD[PF.mode] || 'all players';

@@ -22,9 +22,7 @@ construction, so the bound is tight and nothing dies at a leaf:
   `lineup_shapes.feasible_for` already makes the moment a fourth is placed. Under a `QB+RB+WR only` stack rule
   every allowed set of teammates is a case instead, held fixed with the rest of them out;
 - the bring-back: `naked` has the other team's offense out of the pool; `stack` needs one and `game` two, and
-  those cases are "the first bring-back(s) in pool order are these, the ones before them are out";
-- "never nine Cash-marked players" only matters when few players are marked GPP: then the cases are "the
-  first marked player is this one".
+  those cases are "the first bring-back(s) in pool order are these, the ones before them are out".
 
 Each case is the old search on what is left (`late_swap_search._Search`), told the score the best `k` so far
 already reach, so a case that cannot beat them ends at once. The whole-lineup test (`leaf_filter`) and the
@@ -73,9 +71,6 @@ DEFAULT_SOLVER = SEARCH  # the flag is off: today's budgeted search
 # One search may visit this much before it is reported as cut short (budget seconds, `search_clock`: about
 # twenty million nodes). The old search run to its end needed 92-315 budget seconds for a WHOLE week.
 SAFETY_SECONDS = 600.0
-# "At least one of these players" is split into cases only when this few of them are in the pool; with more,
-# almost every lineup holds one and the whole-lineup test is enough.
-SCARCE = 12
 TIE = 1e-9  # scores closer than this are a tie (the smallest real step is the cheaper-lineup nudge, 1e-7)
 
 _solver = DEFAULT_SOLVER
@@ -117,7 +112,6 @@ class LeafRules:
     finished. It must never be stricter than the test itself: the test still runs on every lineup, so a
     description that leaves something out only costs time."""
 
-    need_one_of: frozenset[str] | None = None  # at least one of these names (None: no such rule)
     max_per_game: int | None = None  # at most this many players from one game
     stacks: Any = None  # `suggest_state.StackRules` (no_stack / no_bring_back / only), or None
     # at most one RB/WR/TE under this salary from one team (`cash_pairs`, the cash Default's "no cheap
@@ -281,27 +275,6 @@ def stack_cases(
             yield (*chosen, *taken), [*others, *free_mates, *free]
 
 
-def marked_cases(
-    new: tuple[SwapPlayer, ...],
-    pool: list[SwapPlayer],
-    held: list[SwapPlayer],
-    rules: LeafRules | None,
-) -> Iterator[tuple[tuple[SwapPlayer, ...], list[SwapPlayer]]]:
-    """`(new, pool)` split by "at least one of `rules.need_one_of`" when few of them are left to choose from
-    (`SCARCE`): one case per marked player, him fixed and the marked players before him out."""
-    marked = rules.need_one_of if rules is not None else None
-    if marked is None or any(p.name in marked for p in (*held, *new)):
-        yield new, pool
-        return
-    left = [p for p in pool if p.name in marked]
-    if len(left) > SCARCE:
-        yield new, pool
-        return
-    for j, p in enumerate(left):
-        gone = {q.name for q in left[: j + 1]}
-        yield (*new, p), [q for q in pool if q.name not in gone]
-
-
 class _FlooredSearch(_Search):
     """`_Search` that starts with a score to beat: a lineup at or under `floor` is not kept, and the bound
     prunes against it from the first node (the plain search only learns its floor once it holds `k`)."""
@@ -361,36 +334,35 @@ def exact_top_lineups(
     deadline = None if safety is None else clock.now() + safety
     best: list[tuple[float, tuple[str, ...], list[SwapPlayer]]] = []  # (score, names, players), best first
     complete = True
-    for stacked, stack_pool in stack_cases(held, candidates, qb, shape, rules):
-        for new, pool in marked_cases(stacked, stack_pool, held, rules):
-            fixed = [*held, *new]
-            if any(conflicts(p, [o for o in fixed if o is not p]) for p in new):
-                continue
-            seated = sh.seat(fixed)
-            if seated is None or sum(p.salary for p in fixed) > state.cap:
-                continue
-            sub = LineupState(
-                cap=state.cap,
-                fixed=seated,
-                open=[OpenSlot(i, slot, None) for i, slot in enumerate(ROSTER_SLOTS) if i not in seated],
+    for new, pool in stack_cases(held, candidates, qb, shape, rules):
+        fixed = [*held, *new]
+        if any(conflicts(p, [o for o in fixed if o is not p]) for p in new):
+            continue
+        seated = sh.seat(fixed)
+        if seated is None or sum(p.salary for p in fixed) > state.cap:
+            continue
+        sub = LineupState(
+            cap=state.cap,
+            fixed=seated,
+            open=[OpenSlot(i, slot, None) for i, slot in enumerate(ROSTER_SLOTS) if i not in seated],
+        )
+        if feasible is not None and not feasible(fixed, [s.slot for s in sub.open]):
+            continue
+        if not sub.open:  # the case fixed all nine
+            found = [[]] if leaf_filter is None or leaf_filter(fixed) else []
+        else:
+            left = None if deadline is None else max(0.0, deadline - clock.now())
+            # nothing at or under the k-th best so far matters to this case
+            floor = best[k - 1][0] - score(new) - TIE if len(best) >= k else float("-inf")
+            search = _FlooredSearch(
+                sub, pool, left, k=k, leaf_filter=leaf_filter, feasible=feasible, floor=floor
             )
-            if feasible is not None and not feasible(fixed, [s.slot for s in sub.open]):
-                continue
-            if not sub.open:  # the case fixed all nine
-                found = [[]] if leaf_filter is None or leaf_filter(fixed) else []
-            else:
-                left = None if deadline is None else max(0.0, deadline - clock.now())
-                # nothing at or under the k-th best so far matters to this case
-                floor = best[k - 1][0] - score(new) - TIE if len(best) >= k else float("-inf")
-                search = _FlooredSearch(
-                    sub, pool, left, k=k, leaf_filter=leaf_filter, feasible=feasible, floor=floor
-                )
-                search.run()
-                complete = complete and not search.timed_out
-                found = [players for _, players in search.top()]
-            for players in found:
-                chosen = [*new, *players]
-                best.append((round(score(chosen), 9), tuple(sorted(p.name for p in chosen)), chosen))
-            best.sort(key=lambda entry: (-entry[0], entry[1]))
-            del best[k:]
+            search.run()
+            complete = complete and not search.timed_out
+            found = [players for _, players in search.top()]
+        for players in found:
+            chosen = [*new, *players]
+            best.append((round(score(chosen), 9), tuple(sorted(p.name for p in chosen)), chosen))
+        best.sort(key=lambda entry: (-entry[0], entry[1]))
+        del best[k:]
     return [_assign_to_slots(state, players) for _, _, players in best], complete

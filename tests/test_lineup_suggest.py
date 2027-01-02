@@ -4,7 +4,6 @@ the time budget, on a synthetic slate (no sheet, no network)."""
 import time
 from datetime import UTC, datetime
 from itertools import combinations
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -404,12 +403,9 @@ def test_asking_for_no_cash_or_no_gpp_builds_skips_that_search(edge):
     assert [b.kind for b in only_cash.builds] == ["cash", "cash"]
 
 
-def test_a_gpp_build_is_never_a_lineup_of_nothing_but_cash_marked_players():
-    ok = ls.not_all_cash({"a": "Cash", "b": "Cash", "c": "GPP", "d": "Both"})
-
-    def players(*names):
-        return [SimpleNamespace(name=n) for n in names]
-
-    assert not ok(players("a", "b"))  # all Cash-marked
-    assert ok(players("a", "c")) and ok(players("a", "d"))  # one GPP or Both player is enough
-    assert not ok(players("a", "b", "an-unpooled-dst"))  # a defense nobody pooled is not marked GPP
+def test_a_gpp_build_can_be_made_of_cash_marked_players_alone(edge):
+    """Sam (2027-01-01): a player is cash or GPP, and a cash player is fine in a GPP. Nobody has to be GPP."""
+    dst = edge["Position"] == "DST"
+    tags = {name: "Cash" for name in edge.loc[~dst, "Name"]}
+    result = run(edge, tags=tags, cash_builds=0, gpp_builds=2)
+    assert [b.kind for b in result.builds] == ["gpp", "gpp"]

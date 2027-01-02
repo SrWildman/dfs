@@ -57,7 +57,7 @@ def run(args: tuple[int, str, str]) -> str:
         for kind, tags in (("cash", ls.CASH_TAGS), ("gpp", ls.GPP_TAGS))
     }
     shares = ls.ownership_shares(ctx.specs, ctx.edge, ctx.lines.field, "top")
-    leaf = ls.not_all_cash(ctx.tags)
+    leaf = None  # no whole-lineup rule: a GPP may be all Cash players (Sam, 2027-01-01)
     result = {
         "week": week,
         "solver": solver,

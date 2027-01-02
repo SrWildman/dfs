@@ -96,8 +96,9 @@ const spot = (x, j) => (SLOT[j] === 'FLEX' ? FX.includes(x.p) : SLOT[j] === x.p)
 const spent = (l) => l.k.reduce((n, k) => n + at(k).s, 0);
 const holding = (k) => mine().filter((l) => l.k.includes(k));
 const listed = (ls) => (ls.length > 4 ? ls.length + ' of your lineups' : ls.map((l) => l.t).join(', '));
-const inKind = (x, l) => { const m = markOf(x); return !!x.id && (m === 'B' || m === (l.cash ? 'C' : 'G')); };
+const inKind = (x, l) => { const m = markOf(x); return !!x.id && (l.cash ? m === 'C' : !!m); }; // a GPP lineup uses anyone in his pool
 const ownOf = (x, l) => (l.cash ? x.own : x.g);
+const exactOwn = (x, l) => ((x.ow || [])[l.cash ? 0 : 1]) ?? (ownOf(x, l) || 0); // a sum of rounded shares can be points off
 const canPlay = (x) => !x.q && x.c > 0 && !begun(x) && !x.gone;
 // did not practice in the newest report, and no game status to say so
 const sat = (x) => !x.q && !!(byId(x.id) || {}).missed;
@@ -130,7 +131,8 @@ const putAt = (l, j, to) => () => act(() => change([l], () => [[j, to]]));
 const takeOut = (ls, k) => () => { act(() => { change(ls, inFor(k, OPEN)); delete swaps.look[k]; delete swaps.keep[k]; }); toCard(Object.keys(swaps.was).find((id) => id.startsWith(ls[0].label + '|') && swaps.was[id] === k)); };
 const lookAt = (k) => () => { act(() => { swaps.look[k] = 1; delete swaps.keep[k]; }); toCard(k); };
 const leaveIn = (k) => () => act(() => { swaps.keep[k] = 1; delete swaps.look[k]; });
-const unpool = (x, l) => () => { const m = markOf(x); setPool([[x, m === 'B' ? (l.cash ? 'G' : 'C') : '']]); };
+const hisPool = (x) => (markOf(x) === 'C' ? 'cash' : 'GPP'); // which one he is in
+const unpool = (x) => () => setPool([[x, '']]);
 
 // the players who fit one spot in every one of these lineups, best projected first
 function whoFits(x, ls, j = null) {
@@ -243,13 +245,13 @@ function lockValues() {
   const L = ofLock(), all = mine(), LW = lane(), base = { LW, sp: ' ', isLock: true };
   const [big, bigS] = countdown(L), entered = L.entered ? 'What you entered on DraftKings, from the entries you recorded.' : `From your Lineups tab, ${L.readAt}.`;
   if (!all.length) {
-    const n = (m) => ALL.filter((x) => inKind(x, { cash: m === 'C' })).length;
+    const n = (m) => ALL.filter((x) => markOf(x) === m).length;
     return { ...base, lk: { none: true, some: false, big, bigS, sum: 'No lineups yet', exT: 'Build some, or type your own on the Lineups tab.',
-      pools: n('C') + n('G') ? `Your cash pool has ${n('C')} ${n('C') === 1 ? 'player' : 'players'} and your GPP pool has ${n('G')}. The tool builds from those players only.` : 'Your pool is empty. Pick players on Build first: the tool builds from your pool only.',
+      pools: n('C') + n('G') ? `Your cash pool has ${n('C')} ${n('C') === 1 ? 'player' : 'players'} and your GPP pool has ${n('G')}. Cash lineups use your cash pool, and GPP lineups can use both.` : 'Your pool is empty. Pick players on Build first: the tool builds from your pool only.',
       gB: () => open({ kind: 'run', command: 'dfs lineups suggest' }), gP: () => show('build'), gS: toSheet } };
   }
   const ids = [...new Set(all.flatMap((l) => l.k))].filter((k) => k !== OPEN), sel = board.state.sel;
-  const points = (l) => l.k.reduce((n, k) => n + at(k).c, 0), owned = (l) => l.k.reduce((n, k) => n + (ownOf(at(k), l) || 0), 0);
+  const points = (l) => l.k.reduce((n, k) => n + at(k).c, 0), owned = (l) => l.k.reduce((n, k) => n + exactOwn(at(k), l), 0);
   const noOwn = (l) => !l.k.some((k) => k !== OPEN && has(ownOf(at(k), l)));
 
   // each lineup against the field, on one scale for its kind
@@ -278,7 +280,7 @@ function lockValues() {
 
   // one card per player who needs him, with who fits instead; an open spot gets one too
   const option = (z, l, go, from) => ({ n: short(z), s: money(z.s), p: z.c.toFixed(1), d: from ? sg(z.c - from.c) : z.c.toFixed(1), ow: has(ownOf(z, l)) ? ownOf(z, l) + '% owned' : 'Ownership not out',
-    c: ownHue(ownOf(z, l)), m: [inKind(z, l) ? `In your ${poolName(l)} pool` : '', sat(z) ? 'missed practice' : ''].filter(Boolean).join(', ').replace(/^m/, 'M'), al: (from ? 'Swap in ' : 'Put in ') + z.n, go });
+    c: ownHue(ownOf(z, l)), m: [inKind(z, l) ? `In your ${hisPool(z)} pool` : '', sat(z) ? 'missed practice' : ''].filter(Boolean).join(', ').replace(/^m/, 'M'), al: (from ? 'Swap in ' : 'Put in ') + z.n, go });
   const live = ids.filter((k) => !begun(at(k))), need = live.filter((k) => BAD[at(k).q] && !swaps.keep[k]), asked = live.filter((k) => need.includes(k) || swaps.look[k]), fix = [];
   for (const l of all) l.k.forEach((k, j) => {
     if (k !== OPEN) return;
@@ -286,8 +288,8 @@ function lockValues() {
     if (!x && l.k.some((z, i) => i < j && z === OPEN && SLOT[i] === SLOT[j])) return; // the same spot twice is one choice, then the next
     if (!x && fix.length > 3) return; // a half-typed tab: the to-do list still names every one
     fix.push({ id: 'fix-' + l.label + '|' + j, n: `${l.t} needs ${SLOT[j] === 'RB' ? 'an' : 'a'} ${SLOT[j]}`, go: () => toCard(l.label + '|' + j), tw: 'rgba(120,134,160,.3)',
-      w: (x ? `${x.n} is out of this lineup${pooled ? '' : ` and your ${poolName(l)} pool`}. ` : '') + `You have ${money(fit.room) === 'no salary' ? '$0' : money(Math.max(0, fit.room))}${gaps > 1 ? ` to cover ${gaps === 2 ? 'both' : 'all ' + gaps} open spots.` : ' for the spot.'}`,
-      b1: pooled ? `Drop him from ${poolName(l)} pool` : '', g1: pooled ? unpool(x, l) : () => {}, b2: x ? 'Put him back' : '', g2: x ? putAt(l, j, was) : () => {},
+      w: (x ? `${x.n} is out of this lineup${pooled ? '' : ` and your ${l.cash ? 'cash ' : ''}pool`}. ` : '') + `You have ${money(fit.room) === 'no salary' ? '$0' : money(Math.max(0, fit.room))}${gaps > 1 ? ` to cover ${gaps === 2 ? 'both' : 'all ' + gaps} open spots.` : ' for the spot.'}`,
+      b1: pooled ? `Drop him from ${hisPool(x)} pool` : '', g1: pooled ? unpool(x) : () => {}, b2: x ? 'Put him back' : '', g2: x ? putAt(l, j, was) : () => {},
       note: fit.top.length ? 'Press a player below to fill it' : '', none: fit.top.length ? '' : 'Nobody healthy fits that salary. Free some by swapping another player in this lineup.',
       o: fit.top.map((z) => option(z, l, putAt(l, j, key(z)))) });
   });
@@ -296,7 +298,7 @@ function lockValues() {
     for (const group of groups) {
       const fit = whoFits(x, group), l = group[0], out = group.some((z) => !inKind(x, z));
       fix.push({ id: group === groups[0] ? 'fix-' + k : '', n: x.n + (groups.length > 1 ? `, ${SLOT[l.k.indexOf(k)]}` : ''), go: () => board.openPlayer(x), tw: tint(x.t, 0.36),
-        w: [BAD[x.q] ? STATUS[x.q] + '.' : x.q === 'Q' ? 'Questionable. ' + wordBy(x) : sat(x) ? 'Missed practice, no game status yet. ' + wordBy(x) : '', `In ${listed(group)}, ${x.c.toFixed(1)} points now.`, out ? `He is not in your ${poolName(l)} pool.` : '',
+        w: [BAD[x.q] ? STATUS[x.q] + '.' : x.q === 'Q' ? 'Questionable. ' + wordBy(x) : sat(x) ? 'Missed practice, no game status yet. ' + wordBy(x) : '', `In ${listed(group)}, ${x.c.toFixed(1)} points now.`, out ? `He is not in your ${l.cash ? 'cash ' : ''}pool.` : '',
           `You have ${money(Math.max(0, fit.room))} for his spot${group.length > 1 ? ', and a swap changes ' + (group.length === 2 ? 'both' : 'all ' + group.length) : ''}.`].filter(Boolean).join(' '),
         b1: 'Take him out', g1: takeOut(group, k), b2: groups.length > 1 ? `Leave him in ${groups.length > 2 ? 'all ' + groups.length : 'both'}` : 'Leave him in', g2: leaveIn(k), note: fit.top.length ? 'Or press a player below to swap' : '',
         none: fit.top.length ? '' : 'Nobody healthy fits that salary. Take him out, then free some by swapping another player.', o: fit.top.map((z) => option(z, l, putIn(group, k, key(z)), x)) });
@@ -382,7 +384,7 @@ function lockValues() {
     plT: !dueAny ? 'Their games have started. Choose your new entries file: the page checks off the ones you made.' : L.entered || underway ? 'These swaps are a plan on this page. Make them on DraftKings, then choose your new entries file: the page checks them off.' : 'These swaps are a plan on this page. Put them on your sheet, then come back: the page checks them off.',
     plB: byFile ? 'Choose file' : 'Check the sheet', gS: toSheet, chk: byFile ? () => pickFiles() : checkSheet,
     fix, t: tiles, todo, left: left ? left + ' to do' : 'all done', clear: !left, nxt: next, fine: fine.length ? 'Already fine: ' + fine.join(', ') + '.' : '',
-    note: 'The color beside a name is how owned he is: blue is nobody, red is half the field. ' + (Object.keys(L.field).length ? `Grey band: the middle half of the field, with a mark at its middle${Object.values(L.field).some((f) => f.rough) ? ', a rough guess until ownership settles' : ''}. White dot: this lineup. ` : 'The middle of the field shows here after a build, or two days before kickoff. ') + (live.some((k) => later(at(k))) ? 'A time beside a player means he plays after the first games. ' : '') + 'Press a player to light him up everywhere.',
+    note: 'The color beside a name is how owned he is: green is nobody, yellow is about 12%, red is half the field. ' + (Object.keys(L.field).length ? `Grey band: the middle half of the field, with a mark at its middle${Object.values(L.field).some((f) => f.rough) ? ', a rough guess until ownership settles' : ''}. White dot: this lineup. ` : 'The middle of the field shows here after a build, or two days before kickoff. ') + (live.some((k) => later(at(k))) ? 'A time beside a player means he plays after the first games. ' : '') + 'Press a player to light him up everywhere.',
     chH: cash && all.filter((l) => l.cash).length > 1 ? `Chalk ${cash.t} lacks` : 'Chalk your cash lineup lacks',
     ch: chalk.slice(0, 8).map((x) => { const w = wayIn(x, cash); return { n: short(x), p: x.p, v: x.own + '%', c: ownHue(x.own), go: () => board.openPlayer(x), s: (x.q === 'Q' ? 'Questionable. ' : '') + w.t, can: !!w.go, sw: w.go || (() => {}) }; }),
     noCh: !chalk.length, noChT: !cash ? 'You have no cash lineup. Mark one Cash on your Lineups tab to compare it with the chalk.' : !D.owned ? 'Ownership is not out yet. It usually comes Wednesday evening.' : lacks.length ? `Too late to add any. You went without ${lacks.slice(0, 4).map((x) => `${short(x)} (${x.own}%)`).join(', ')}${lacks.length > 4 ? ` and ${lacks.length - 4} more` : ''}.` : 'You have all of it.',

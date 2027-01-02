@@ -1,5 +1,5 @@
 // -- the template renderer: the files in static/view are HTML with {{name}} in text and attributes, <sc-if value> and
-// <sc-for list as>. Nothing else is supported on purpose. Every value is set as text or as an attribute, never as
+// <sc-for list as>, and <sc-said of team self week> for text that names players. Nothing else is supported on purpose. Every value is set as text or as an attribute, never as
 // HTML, and a loop keeps item i's elements from one render to the next, so a moving row stays the same element.
 const reader = (path) => {
   const keys = path.trim().split('.');
@@ -65,6 +65,24 @@ function plan(node) {
         });
       };
       up.drop = () => { items.forEach((i) => i.drop()); mark.remove(); };
+      return up;
+    };
+  }
+  // text that names players: each name in it opens him (`linked`, slate.js). `team` lets it know a surname alone
+  if (tag === 'sc-said') {
+    const said = (n) => { const v = node.getAttribute(n) || ''; return pattern(v) || (() => v); };
+    const text = reader(node.getAttribute('of').slice(2, -2)), team = said('team'), self = said('self'), week = said('week');
+    return (parent, before) => {
+      const mark = document.createComment('');
+      parent.insertBefore(mark, before);
+      let was = null, nodes = [];
+      const up = (scope) => {
+        const args = [String(text(scope) ?? ''), team(scope) || '', String(self(scope) ?? ''), Number(week(scope)) || 0], now = args.join('|') + boardNo;
+        if (now === was) return;
+        was = now; nodes.forEach((n) => n.remove());
+        nodes = linked(...args); nodes.forEach((n) => parent.insertBefore(n, mark));
+      };
+      up.drop = () => { nodes.forEach((n) => n.remove()); mark.remove(); };
       return up;
     };
   }

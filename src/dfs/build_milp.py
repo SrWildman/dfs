@@ -26,12 +26,11 @@ and `tests/test_build_exact.py` are what it is for.
   teammates, `rb_dst` a RB with his own DST (one helper variable per DST: "this DST and a RB of his team"),
   and with `own` / `max_stack_own` (the contrarian cut) the summed ownership of the QB, his teammates and the
   bring-backs within the cut;
-- the whole-lineup rules (`build_exact.LeafRules`): at least one of a set of names (never nine Cash-marked
-  players), at most N from one game, and the rules box's stack rules. Those say "IF the lineup is a stack of
-  team T" (its QB and one to three teammates), so each affected QB gets two helper variables, "no teammates"
-  and "four or more", and the rule binds only when he is in and neither is on: `no stacks` forbids that,
-  `no bring-back` then allows none of the other team's offense, and `stacks must be QB+RB+WR or ...` picks
-  one of the allowed make-ups by a helper variable each.
+- the whole-lineup rules (`build_exact.LeafRules`): at most N from one game, and the rules box's stack
+  rules. Those say "IF the lineup is a stack of team T" (its QB and one to three teammates), so each
+  affected QB gets two helper variables, "no teammates" and "four or more", and the rule binds only when he
+  is in and neither is on: `no stacks` forbids that, `no bring-back` then allows none of the other team's
+  offense, and `stacks must be QB+RB+WR or ...` picks one of the allowed make-ups by a helper variable each.
 
 Exposure caps and "differs from the other builds by N players" are not here: they were never the search's
 rules. `lineup_suggest.choose` applies them when it picks builds from the simulated candidates, whichever
@@ -324,9 +323,6 @@ def _rule_rows(m: Model, held: list[SwapPlayer], rules: LeafRules) -> None:
         for team in {p.team for p in m.players if cheap(p)} | set(fixed):
             group = [i for i in range(m.n) if m.players[i].team == team and cheap(m.players[i])]
             m.row(m.count(group, fixed[team]), hi=1)
-    if rules.need_one_of is not None:
-        marked = [i for i in range(m.n) if m.players[i].name in rules.need_one_of]
-        m.row(m.count(marked, sum(1 for p in held if p.name in rules.need_one_of)), lo=1)
     if rules.max_per_game is not None:
         fixed = Counter(p.game for p in held if p.game)
         for game in {p.game for p in m.players if p.game} | set(fixed):

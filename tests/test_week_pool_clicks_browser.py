@@ -81,12 +81,12 @@ def test_quick_pool_clicks_all_land_without_freezing_the_page(browser, big):
     clicks = [
         (ids[0], "GPP"),
         (ids[1], "Cash"),
-        (ids[2], "Both"),
-        (ids[0], "Both"),
+        (ids[2], "Cash"),
+        (ids[0], "Cash"),
         (ids[3], "GPP"),
         (ids[4], "Cash"),
         (ids[1], "GPP"),
-        (ids[5], "Both"),
+        (ids[5], "Cash"),
         (ids[3], "Cash"),
         (ids[0], "Cash"),
     ]

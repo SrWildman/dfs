@@ -69,10 +69,13 @@ def test_everything_opens_in_the_same_panel_and_the_page_never_scrolls(next_page
     assert pg.evaluate("document.body.classList.contains('open')") is False
 
 
-def test_a_name_that_matches_nobody_says_so(next_page):
+def test_what_find_cannot_place_goes_to_claude_never_a_dead_end(next_page):
     pg, _ = next_page
     pg.fill("#q", "zzzz")
-    assert "by that name or team" in pg.locator("#hits").inner_text()
+    assert pg.locator("#hits .hit").count() == 1
+    assert pg.locator("#hits .hit").inner_text().split() == ["Ask", "Claude", "\u201czzzz\u201d"]
+    pg.fill("#q", "zzz")  # too short to be a question
+    assert "No player, team or page" in pg.locator("#hits").inner_text()
 
 
 def test_every_view_has_somewhere_to_go_and_is_kept_in_the_address(next_page):
@@ -129,6 +132,7 @@ def test_the_panel_shows_his_own_numbers_and_a_name_is_only_ever_text(next_page)
 def _no_value(rows):
     rows[0].update({"Name": "No Value", "CalPts": "25", "vs Price": ""})
     rows[1].update({"Name": "Amon-Ra Test", "CalPts": "24"})
+    rows[2].update({"Name": "Jalen Hurts", "CalPts": "23"})
 
 
 @pytest.mark.parametrize("next_page", [edit_rows(_no_value)], indirect=True)
@@ -139,7 +143,10 @@ def test_a_missing_value_is_not_called_a_missing_projection_and_hyphens_do_not_m
     said = pg.locator("#panel").inner_text()
     assert "This sync has no value for him" in said and "No projection" not in said
     pg.fill("#q", "amon ra")
-    assert pg.locator("#hits .hit").count() == 1
+    assert pg.locator("#hits .hit:not(:has(.to))").count() == 1
+    pg.fill("#q", "hurts")  # a player's own name comes before the list it could also mean
+    assert pg.locator("#hits .hit b").first.inner_text() == "Jalen Hurts"
+    assert "Who is out" in pg.locator("#hits").inner_text()
 
 
 def test_a_pool_change_made_in_the_sheet_shows_when_he_comes_back(next_page):
@@ -723,7 +730,7 @@ def test_presses_still_on_their_way_survive_a_reload(next_page):
 
 @valued
 @pytest.mark.parametrize("wait", [0, 1000], ids=["before it lands", "after it lands"])
-@pytest.mark.parametrize("then, ends", [("cash", ""), ("GPP", "Both")])
+@pytest.mark.parametrize("then, ends", [("cash", ""), ("GPP", "GPP")])
 def test_a_second_press_on_one_player_survives_a_reload(next_page, then, ends, wait):
     pg, served = next_page
     slow_writes(served)
@@ -778,7 +785,7 @@ def test_two_reloads_in_a_row_end_on_what_he_pressed(next_page):
         deadline = time.monotonic() + 10
         while not served.pool(name) and time.monotonic() < deadline:
             time.sleep(0.02)  # the second one reads what the first press left on the sheet
-    settled(pg, [who], "Both")
+    settled(pg, [who], "GPP")
 
 
 @valued
@@ -876,3 +883,154 @@ def test_a_filter_nobody_fits_takes_the_map_away_and_leaves_a_way_back(next_page
     assert "has started" not in pg.locator("#build").inner_text()
     pg.locator('#build button:text-is("Show everyone")').click(timeout=4000)  # nothing is lying over it
     until(pg, "document.querySelectorAll('.rw.dot[id^=r-]').length > 10")
+
+
+@valued
+def test_cash_and_gpp_are_one_choice_so_a_press_on_the_other_one_switches_him(next_page):
+    pg, served = next_page
+    button = c_button(pg)
+    pid = his_id(button)
+    row = next(i for i, r in enumerate(served.rows, start=2) if r["Id"] == pid)
+    gpp = button.locator("xpath=following-sibling::button[1]")
+    mark = f"window.dfsNext.week.players.find((p) => p.id === '{pid}').pool"
+    for pressed, other, held in ((button, gpp, "Cash"), (gpp, button, "GPP"), (button, gpp, "Cash")):
+        pressed.click()
+        assert (pressed.get_attribute("aria-pressed"), other.get_attribute("aria-pressed")) == (
+            "true",
+            "false",
+        )
+        until(pg, f"{mark} === '{held}'")
+        assert served.sheet.get("EdgeRaw", row, 0) == held
+    button.click()
+    until(pg, f"{mark} === ''")
+    assert served.sheet.get("EdgeRaw", row, 0) == ""
+
+
+@valued
+def test_find_goes_to_a_page_as_well_as_a_player(next_page):
+    pg, _ = next_page
+    pg.fill("#q", "cash core")
+    pg.keyboard.press("Enter")
+    until(pg, "location.hash === '#build/Models'")
+    assert pg.locator("#panel").evaluate("(e) => e.inert") is True  # it went there, it opened nobody
+    assert pg.locator("#build h3").filter(has_text="Cash core").count() == 1
+    for typed, place in (("glossary", "#more/Glossary"), ("stacks", "#build/Stacks"), ("lock", "#lock")):
+        pg.fill("#q", typed)
+        pg.locator("#hits .hit:has(.to)").first.click()
+        until(pg, f"location.hash === '{place}'")
+
+
+@valued
+def test_a_list_asked_for_in_words_shows_exactly_those_players(next_page):
+    pg, _ = next_page
+    pg.fill("#q", "receivers under 6k")
+    pg.keyboard.press("Enter")
+    until(pg, "document.body.innerText.includes('under $6,000')")
+    fits = "window.dfsNext.week.board.players.filter((p) => p.p === 'WR' && p.s < 6000 && p.c >= 1)"
+    rows = "[...document.querySelectorAll('.rw[id^=r-]')].filter((r) => r.offsetHeight)"
+    shown = f"{rows}.map((r) => r.id.slice(3))"
+    for _ in range(pg.locator("#build button", has_text="Show all").count()):
+        pg.locator("#build button", has_text="Show all").first.click()
+    until(pg, f"{fits}.length > 0 && {shown}.sort().join() === {fits}.map((p) => p.id).sort().join()")
+
+
+@valued
+def test_a_page_asked_for_by_name_drops_the_filters_of_the_last_question(next_page):
+    pg, _ = next_page
+    pg.fill("#q", "receivers under 6k")
+    pg.keyboard.press("Enter")
+    until(pg, "document.body.innerText.includes('under $6,000')")
+    pg.fill("#q", "every number table")
+    pg.keyboard.press("Enter")
+    until(pg, "location.hash === '#build/Table' && !document.body.innerText.includes('under $6,000')")
+
+
+def _named_for_find(served):
+    rows = served.rows
+    for row, name in zip(rows, ("Jahmyr Gibbs", "Bijan Robinson", "Tim Patrick"), strict=False):
+        row.update({"Name": name, "CalPts": "20", "CashOwn": "0.2", "GppOwn": "0.1"})
+    write_csv(served.tmp_path / "data" / "current" / "edge.csv", rows)
+
+
+@pytest.mark.parametrize("next_page", [_named_for_find], indirect=True)
+@pytest.mark.parametrize(
+    ("said", "first"),
+    [
+        ("is gibbs playing", ["Jahmyr Gibbs"]),
+        ("bijan vs gibbs", ["Bijan Robinson", "Jahmyr Gibbs"]),
+        ("patrick mahomes", ["Ask Claude"]),  # Tim Patrick is not who he asked for
+        ("most owned rbs", ["Running backs, most owned first"]),
+        ("my lineups", ["Lock and your lineups"]),
+        ("whos injured", ["Who is out"]),
+        ("week 3", ["Week 3"]),
+    ],
+)
+def test_the_first_answer_is_the_one_he_meant(next_page, said, first):
+    pg, _ = next_page
+    pg.fill("#q", said)
+    assert pg.locator("#hits .hit b").all_inner_texts()[: len(first)] == first
+
+
+@valued
+def test_what_a_number_means_lands_on_the_meanings(next_page):
+    pg, _ = next_page
+    pg.fill("#q", "what does wopr mean")
+    assert "lead receiver" in pg.locator("#hits .hit").first.inner_text()  # answered where he typed it
+    pg.keyboard.press("Enter")
+    top = "document.getElementById('number-words').getBoundingClientRect().top"
+    until(pg, f"{top} > 0 && {top} < 300")
+
+
+@valued
+def test_every_place_named_in_where_everything_is_opens(next_page):
+    pg, _ = next_page
+    pg.evaluate("location.hash = '#more/Glossary'")
+    box = pg.locator("section", has_text="Where everything is").last.locator("button")
+    until(pg, "document.body.innerText.includes('Where everything is')")
+    for i in range(box.count()):
+        name = box.nth(i).locator("b").inner_text()
+        box.nth(i).click()
+        moved = "!location.hash.startsWith('#more/Glossary') || document.body.classList.contains('open')"
+        if name != "What each number means":
+            until(pg, moved)
+        pg.keyboard.press("Escape")
+        pg.evaluate("location.hash = '#more/Glossary'")
+        until(pg, "document.body.innerText.includes('Where everything is')")
+
+
+@valued
+def test_the_scale_runs_green_to_red_and_green_is_the_good_end_of_every_choice(next_page):
+    """The sheet's own idea (Sam, 2027-01-01): green good, yellow middle, red bad. For ownership green is
+    hardly owned; more boom is good, so its high end is the green one."""
+    pg, _ = next_page
+
+    def ends():
+        line = pg.locator("#build [style*=linear-gradient]").first.evaluate(
+            "(e) => e.style.background || e.style.backgroundImage"
+        )
+        return re.search(r"([\d.]+)deg", line)[1]
+
+    assert ends() == "90"
+    pg.get_by_role("button", name="ownership", exact=True).click()
+    pg.get_by_text("boom", exact=True).first.click()
+    until(pg, "document.body.innerText.includes('Rarely booms')")
+    assert ends() == "270"
+
+
+def _crowd(rows):
+    for i, r in enumerate(rows):
+        r.update({"CalPts": str(3 + i % 3), "vs Price": "0.5", "Salary": "4000"})
+    rows[0].update({"CalPts": "20", "vs Price": "4"})
+
+
+@pytest.mark.parametrize("next_page", [edit_rows(_crowd)], indirect=True)
+def test_show_all_lists_everyone_projected_a_point_or_more(next_page):
+    pg, _ = next_page
+    shown = pg.locator(".rw[id^=r-]").count()
+    more = pg.locator("#build button", has_text="Show all")
+    assert more.count() > 0
+    for _ in range(more.count()):
+        more.first.click()
+    many = pg.evaluate("window.dfsNext.week.board.players.filter((p) => p.c >= 1).length")
+    assert shown < many
+    until(pg, f"document.querySelectorAll('.rw[id^=r-]').length === {many}")

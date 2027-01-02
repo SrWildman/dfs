@@ -21,6 +21,7 @@ FONTS = (
 SCRIPTS = (
     "render.js",
     "slate.js",
+    "find.js",
     "page.js",
     "chat.js",
     "run.js",
@@ -28,6 +29,7 @@ SCRIPTS = (
     "plan.js",
     "lock.js",
     "season.js",
+    "places.js",
     "extras.js",
     "boot.js",
 )
@@ -83,9 +85,9 @@ def render(*, week: int, token: str, nonce: str, read_only: bool) -> str:
 <button type="button" id="health" class="quiet" aria-controls="panel" aria-expanded="false"><i></i><span>Loading</span></button>
 <button type="button" id="out" class="quiet" aria-controls="panel" aria-expanded="false">Who is out</button>
 <button type="button" id="run-open" class="quiet" aria-controls="panel">Run</button>
-<div id="find"><input type="text" id="q" placeholder="Find a player" aria-label="Find a player" autocomplete="off"
+<div id="find"><input type="text" id="q" placeholder="Find anything" aria-label="Find a player or a page" autocomplete="off"
  role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd>
-<div id="hits" role="listbox" aria-label="Players" hidden></div></div>
+<div id="hits" role="listbox" aria-label="Players and pages" hidden></div></div>
 <button type="button" id="ask-open" class="quiet" aria-controls="panel">Ask Claude</button>
 <a id="old" class="quiet" href="#">Old page</a>
 </header>

@@ -55,13 +55,15 @@ const wide = (s, font = '500 13px') => { inkOf.font = font + ' ' + getComputedSt
 const suggested = () => (D && !S.week.sheet.closed ? D.start.filter((z) => BY['p' + z.id] && !markOf(z) && !started(BY['p' + z.id])) : []);
 // his game is on, so he is locked wherever he is
 const started = (x) => !!shell.week.lock && begun(x);
-const FOR = { C: 'For cash', G: 'For GPPs', B: 'For both' };
+const FOR = { C: 'For cash', G: 'For GPPs' };
 // who Add all put there and nothing has changed since
 function addedAll() {
-  const same = (k) => BY[k] && markOf(BY[k]) === pool.all[k];
+  const all = added.read(), same = (k) => BY[k] && markOf(BY[k]) === all[k][0];
   // without the sheet the pool is the last sync's, which says nothing about what he has changed
-  if (S.week.sheet.read) for (const k of Object.keys(pool.all)) if (!same(k)) delete pool.all[k];
-  return Object.keys(pool.all).filter(same).map((k) => BY[k]);
+  // a tab that last read the sheet before Add all, in another tab, does not know of it yet
+  const gone = S.week.sheet.read ? Object.keys(all).filter((k) => !same(k) && readAt > all[k][1]) : [];
+  if (gone.length) added.edit((now) => { for (const k of gone) delete now[k]; });
+  return Object.keys(all).filter(same).map((k) => BY[k]);
 }
 // who the panel lists: the suggestions as they stand, and anyone he has pressed here, until he is ruled out
 function offered(at) {
@@ -73,14 +75,13 @@ function offered(at) {
   return at.list;
 }
 function pressMark(at, z, k) {
-  const m = markOf(z), on = m === k || m === 'B';
   at.pressed = { ...at.pressed, [z.id]: 1 };
-  setPool([[z, on ? (m === 'B' ? (k === 'C' ? 'G' : 'C') : '') : m ? 'B' : k]]);
+  setPool([[z, markOf(z) === k ? '' : k]]);
 }
 PANELS.start = (at) => {
   const list = offered(at), whole = pool.sending ? [] : addedAll(), left = list.filter((z) => !markOf(z)), shut1 = S.week.sheet.closed;
   const two = (z, x) => h('span', { cls: 'two' }, ['C', 'G'].map((k) => {
-    const on = markOf(z) === k || markOf(z) === 'B', t = k === 'C' ? 'cash' : 'GPP';
+    const on = markOf(z) === k, t = k === 'C' ? 'cash' : 'GPP';
     return h('button', { type: 'button', cls: 'cg mini', 'aria-pressed': String(on), 'aria-label': `${x.n}${on ? ', take out of ' : ', add to '}${t} pool`, on: { click: () => pressMark(at, z, k) } }, k);
   }));
   return h('div', { cls: 'sheet start' },
@@ -88,7 +89,7 @@ PANELS.start = (at) => {
     !list.length ? h('p', null, 'Everyone suggested is already in your pool.')
       : shut1 ? h('p', null, S.week.sheet.says)
       : h('div', { cls: 'acts' }, left.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => { $('panel').focus({ preventScroll: true }); at.pressed = { ...at.pressed, ...Object.fromEntries(left.map((z) => [z.id, 1])) }; setPool(left.map((z) => [z, z.m]), true); } } }, left.length === 1 ? 'Add the one left' : `Add all ${left.length}`) : h('p', null, 'All of them are in your pool.'),
-        pool.sending ? h('p', { role: 'status' }, 'Saving') : whole.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => { $('panel').focus({ preventScroll: true }); setPool(whole.map((x) => [x, '']), true); } } }, whole.length === 1 ? 'Take him back out' : `Take those ${whole.length} back out`) : null),
+        pool.sending ? h('button', { type: 'button', cls: 'chip', disabled: true }, h('span', { role: 'status' }, 'Saving')) : whole.length ? h('button', { type: 'button', cls: 'chip', on: { click: () => { $('panel').focus({ preventScroll: true }); setPool(whole.map((x) => [x, '']), true); } } }, whole.length === 1 ? 'Take him back out' : `Take those ${whole.length} back out`) : null),
     PS.map((p) => {
       const l = list.filter((z) => BY['p' + z.id].p === p);
       return l.length ? h('section', null, h('h3', null, NAME[p]), l.map((z) => {

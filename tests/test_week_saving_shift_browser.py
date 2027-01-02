@@ -1,4 +1,4 @@
-"""A save must not move anything a person can click (Sam's note: "saving…" pushed the Cash / GPP / Both / none
+"""A save must not move anything a person can click (Sam's note: "saving…" pushed the Cash / GPP / none
 buttons left while his mouse stayed put, so the next click in a run of rows hit the wrong button).
 
 On the served page and a fake sheet that answers slowly (a write takes about a second, as Google's do), each
@@ -134,7 +134,7 @@ def test_three_rows_clicked_in_a_row_each_get_the_value_clicked(browser, slow):
         "[...new Set([...document.querySelectorAll('#board .seg[data-id]')].map(s => s.dataset.id))]"
     )[:3]
     assert len(ids) == 3
-    want = {ids[0]: "Cash", ids[1]: "GPP", ids[2]: "Both"}
+    want = {ids[0]: "Cash", ids[1]: "GPP", ids[2]: "Cash"}
     for pid, v in want.items():
         # aim at the button where the row stood before any click: if a save moved it, this lands elsewhere
         pg.locator(f'#board .seg[data-id="{pid}"] button[data-v={v}]').first.click()

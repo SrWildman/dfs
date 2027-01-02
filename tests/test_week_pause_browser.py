@@ -62,10 +62,10 @@ def test_pool_clicks_draw_the_page_again_only_once_you_pause(browser, tmp_path):
         assert ids
         before = pg.evaluate("document.querySelector('table.likes').innerHTML.length")
         for pid in ids:
-            pg.evaluate(f"window.dfsPool.request([{{id: {pid!r}, value: 'Both'}}])")
-            until(pg, f"window.dfsPool.get({pid!r}) === 'Both' && !window.dfsQueue.busy()")
+            pg.evaluate(f"window.dfsPool.request([{{id: {pid!r}, value: 'Cash'}}])")
+            until(pg, f"window.dfsPool.get({pid!r}) === 'Cash' && !window.dfsQueue.busy()")
         name = next(r["Name"] for r in s.rows if r["Id"] == ids[0])
-        assert s.pool(name) == "Both"  # written at once
+        assert s.pool(name) == "Cash"  # written at once
         pg.wait_for_timeout(400)
         assert draws == [] and before and pg.evaluate("window.dfsLive.pausing()")
         row = f"document.querySelector('table.likes tr[data-id=\"{ids[0]}\"]')"

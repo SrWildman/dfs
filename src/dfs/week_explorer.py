@@ -13,7 +13,7 @@ out) draws the table:
   (localStorage, every access wrapped in try/catch: a convenience, never state).
 - **Trust labels on every column header** (`COLUMN_TRUST`: Proven, Not proven, or none for a fact), so the
   depth never looks more trusted than it is.
-- **The Pool column** on every row (the same Cash / GPP / Both / none control the board has; the served page
+- **The Pool column** on every row (the same Cash / GPP / none control the board has; the served page
   writes the sheet's Pool cell, `week_writes`).
 - **The player drawer**: a click on any name anywhere on the page opens everything about him (projections by
   source, ownership, his last five games game by game with target share and red-zone / inside-the-5 looks,
@@ -688,7 +688,7 @@ function chip(t) { if (!t) return ''; const s = el('a', 'tchip ' + (t === 'Prove
 function poolSeg(id, name, value) {
   if (window.dfsPool && !window.dfsPool.saving(id)) value = window.dfsPool.get(id) || value || '';
   const s = el('span', 'seg'); s.dataset.id = id; s.dataset.name = name; s.dataset.was = value || '';
-  for (const [val, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['Both', 'Both'], ['', 'none']]) {
+  for (const [val, lab] of [['Cash', 'Cash'], ['GPP', 'GPP'], ['', 'none']]) {
     const b = el('button', (value || '') === val ? 'on' : '', lab); b.type = 'button'; b.dataset.v = val;
     if (!LIVE) { b.disabled = true; b.title = 'Read only here: the served page (dfs week serve) writes the sheet\'s Pool cell'; }
     s.append(b);

@@ -103,7 +103,7 @@
               <b style="font-size: 30px; line-height: 36px; font-weight: 700">{{z.p}}</b>
               <span style="font-size: 13px; color: var(--nm)">{{z.d}}</span>
             </div>
-            <sc-if value="{{z.stk}}"><p style="margin: 0 0 6px; font-size: 13px; line-height: 18px; color: var(--nm)">{{z.stk}}</p></sc-if>
+            <sc-if value="{{z.stk}}"><p style="margin: 0 0 6px; font-size: 13px; line-height: 18px; color: var(--nm)"><sc-said of="{{z.stk}}" team="*"></sc-said></p></sc-if>
             <sc-if value="{{z.hp}}">
               <div style="display: grid; grid-template-columns: 62px minmax(0, 1fr) 46px; gap: 8px; align-items: center; height: 24px; font-size: 13px">
                 <span style="color: var(--dim)">Points</span>
@@ -156,9 +156,9 @@
             <div class="dv" style="display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; line-height: 19px">
               <span style="align-self: start; width: 8px; height: 8px; margin-top: 6px; border-radius: 4px; background: {{z.c}}"></span>
               <span>
-                <b style="font-weight: 600">{{z.t}}</b>
+                <b style="font-weight: 600"><sc-said of="{{z.t}}" team="*"></sc-said></b>
                 <br>
-                <span style="color: var(--dim)">{{z.v}}</span>
+                <span style="color: var(--dim)"><sc-said of="{{z.v}}" team="*"></sc-said></span>
               </span>
               <button type="button" class="cg" data-click="{{z.go}}" style="height: 32px; padding: 0 12px; border-radius: 9px; background: var(--chip); font-size: 14px; font-weight: 600; white-space: nowrap">{{z.b}}</button>
             </div>

@@ -134,7 +134,7 @@
       </div>
     </section>
   </sc-if>
-  <section class="card" style="padding: 14px 16px 16px; margin-bottom: 18px">
+  <section id="color-wars" class="card land" style="padding: 14px 16px 16px; margin-bottom: 18px">
     <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">
       Color Wars
       <span style="font-family: Archivo, sans-serif; font-size: 14px; font-weight: 450; color: var(--dim); margin-left: 8px">for fun, and never counted in the results above</span>
@@ -151,7 +151,7 @@
             <span style="display: block; height: 10px; margin: 6px 0 8px; border-radius: 3px; background: rgba(255,255,255,.07)">
               <span class="bar" style="display: block; height: 10px; width: {{z.wd}}%; border-radius: 3px; background: {{z.c}}; transition: width .5s cubic-bezier(.22,.8,.2,1)"></span>
             </span>
-            <div style="color: var(--nm); line-height: 20px">{{z.top}}</div>
+            <div style="color: var(--nm); line-height: 20px"><sc-said of="{{z.top}}" week="{{cz.wk}}"></sc-said></div>
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0 12px; min-height: 32px; color: var(--dim)">
               <span>{{z.fin}}</span>
               <sc-if value="{{z.has}}">
@@ -160,7 +160,7 @@
             </div>
             <sc-for list="{{z.l}}" as="q">
               <div style="display: grid; grid-template-columns: minmax(0, 1fr) 36px 40px; gap: 4px; line-height: 24px">
-                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis" title="{{q.n}}">{{q.n}}</span>
+                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis" title="{{q.n}}"><sc-said of="{{q.n}}" week="{{cz.wk}}"></sc-said></span>
                 <span style="color: var(--dim)">{{q.t}}</span>
                 <b style="text-align: right; font-weight: 600">{{q.p}}</b>
               </div>
@@ -276,12 +276,18 @@
           <sc-for list="{{cz.sw}}" as="q">
             <div style="display: grid; grid-template-columns: 1fr auto; gap: 10px; padding-top: 8px; margin-top: 6px; box-shadow: 0 -1px 0 var(--ln)">
               <span>
-                {{q.t}}{{sp}}
+                <sc-said of="{{q.t}}" week="{{cz.wk}}"></sc-said>{{sp}}
                 <span style="color: var(--dim)">{{q.n}}</span>
               </span>
               <b style="font-weight: 600; color: var(--dn)">{{q.d}}</b>
             </div>
           </sc-for>
+        </section>
+      </sc-if>
+      <sc-if value="{{cz.hasPl}}">
+        <section class="card" style="padding: 14px 16px; margin-bottom: 16px; break-inside: avoid">
+          <h2 style="margin: 0 0 8px; font-family: var(--head); font-size: 18px; line-height: 26px; font-weight: 600">How your pool did</h2>
+          <p style="margin: 0; line-height: 21px">{{cz.pl}}</p>
         </section>
       </sc-if>
       <sc-if value="{{cz.hasO}}">
@@ -301,16 +307,16 @@
                 <b style="text-align: right; font-weight: 600; color: {{z.dc}}">{{z.d}}</b>
                 <span style="text-align: right; font-size: 13px; color: var(--dim)">{{z.s}}</span>
               </span>
+            </button>
               <sc-if value="{{z.op}}">
                 <span style="display: block; padding: 4px 0 6px; line-height: 20px; color: var(--nm)">
                   <span style="color: var(--dim)">You played</span>
-                  {{sp}}{{z.i}}
+                  {{sp}}<sc-said of="{{z.i}}" week="{{cz.wk}}"></sc-said>
                   <br>
                   <span style="color: var(--dim)">The tool had</span>
-                  {{sp}}{{z.o}}
+                  {{sp}}<sc-said of="{{z.o}}" week="{{cz.wk}}"></sc-said>
                 </span>
               </sc-if>
-            </button>
           </sc-for>
           <p style="margin: 10px 0 0; line-height: 20px; color: var(--dim)">{{cz.ovS}} Press a lineup to see the changes.</p>
         </section>
@@ -342,7 +348,7 @@
                 {{z.sh}}.{{sp}}
                 <button type="button" class="hv" data-click="{{z.go}}" style="font-weight: 600; text-decoration: underline; text-decoration-color: #5a6270; text-underline-offset: 4px">{{z.b}}</button>
               </div>
-              <div style="line-height: 20px">{{z.nm}}</div>
+              <div style="line-height: 20px"><sc-said of="{{z.nm}}" week="{{cz.wk}}"></sc-said></div>
             </div>
           </sc-for>
         </section>
@@ -372,7 +378,7 @@
           </h2>
           <sc-for list="{{cz.ex}}" as="z">
             <div style="display: grid; grid-template-columns: 172px 1fr 40px; gap: 8px; align-items: center; height: 30px">
-              <span style="font-family: var(--head); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{z.n}}</span>
+              <span style="font-family: var(--head); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><sc-said of="{{z.n}}" week="{{cz.wk}}"></sc-said></span>
               <span style="position: relative; height: 10px">
                 <span style="display: block; height: 10px; width: {{z.m}}%; border-radius: 0 3px 3px 0; background: #8a93a1"></span>
                 <span style="position: absolute; left: {{z.f}}%; top: -4px; width: 2px; height: 18px; background: var(--ink)"></span>

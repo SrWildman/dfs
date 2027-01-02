@@ -68,10 +68,11 @@ def test_the_why_line_says_what_the_columns_do_not():
 def test_pool_panel_counts_gaps_and_questionable(tmp_path):
     inp = inputs(tmp_path, slate_rows())
     b = week_board.board(inp)
-    pool = {"Qb Alpha": "Both", "Wr Star": "Cash", "Wr Value": "GPP"}
+    pool = {"Qb Alpha": "Both", "Wr Star": "Cash", "Wr Value": "GPP"}  # an old Both is Cash
     panel = week_board.pool_panel(inp, b, pool)
     assert panel.total == 3
-    assert panel.counts["Cash"]["QB"] == 1 and panel.counts["GPP"]["QB"] == 1
+    assert panel.counts["Cash"]["QB"] == 1 and panel.counts["GPP"]["QB"] == 0
+    assert not any(g.startswith("GPP: no QB") for g in panel.gaps)  # a GPP lineup uses the Cash one
     assert panel.counts["Cash"]["WR"] == 1 and panel.counts["GPP"]["WR"] == 1
     assert any("TE" in g for g in panel.gaps)
     assert [r["Name"] for r in panel.questionable] == ["Wr Star"]
@@ -82,7 +83,7 @@ def test_starting_pool_never_touches_a_pooled_questionable_or_out_player(tmp_pat
     b = week_board.board(inp)
     start = dict((r["Name"], v) for r, v in week_board.starting_pool(b, {"Qb Alpha": "GPP"}))
     assert "Qb Alpha" not in start and "Wr Star" not in start and "Wr Out" not in start
-    assert set(start.values()) <= {"Cash", "GPP", "Both"} and start
+    assert set(start.values()) <= {"Cash", "GPP"} and start
 
 
 # -- the decisions -------------------------------------------------------------------------------------------
@@ -163,14 +164,14 @@ def test_progress_has_exactly_one_next_step_the_first_one_not_done(tmp_path):
     steps = week_board.progress(inp, {})
     assert states(steps) == ["next", "todo", "todo", "todo", "todo", "todo"]
     assert steps[0].status == "0 players"
-    steps = week_board.progress(inp, {"Qb Alpha": "Both"})
+    steps = week_board.progress(inp, {"Qb Alpha": "Cash"})
     assert states(steps)[:2] == ["done", "next"] and steps[0].status == "1 player"
     planned = replace(inp, contest_plan={"saved_at": (WED - timedelta(hours=2)).astimezone(UTC).isoformat()})
     built = replace(
         planned,
         suggest={"round": 2, "at": WED.astimezone(UTC).isoformat(), "builds": [{"kind": "cash"}]},
     )
-    steps = week_board.progress(built, {"Qb Alpha": "Both"})
+    steps = week_board.progress(built, {"Qb Alpha": "Cash"})
     assert states(steps) == ["done", "done", "done", "next", "todo", "todo"]
     assert steps[2].status.startswith("round 2")
     assert week_board.next_step(steps).name == "Entries recorded"
