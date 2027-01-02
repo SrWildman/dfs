@@ -99,7 +99,7 @@ function versus(text) {
   const game = (a, b) => GK.some((k) => [G[k].a, G[k].h].includes(a) && [G[k].a, G[k].h].includes(b));
   if (named.some((t) => t.length > 1)) return null; // "new york" is two teams
   if (!dst && teams.every(Boolean) && (teams.length > 2 || game(...teams))) return null; // "dal vs phi" is a game
-  const l = [], also = [];
+  const l = [], also = [], every = [];
   let gone = '';
   for (const [i, z] of sides.slice(0, 3).entries()) {
     const own = teams[i] && !dst && !teams.every(Boolean) && z.length === 1 ? S.week.players.filter((p) => lastOf(p) === z[0]) : []; // "washington vs odunze" is the man
@@ -111,9 +111,10 @@ function versus(text) {
       continue;
     }
     l.push(one1);
+    every.push(...of.filter((p) => p !== one1).map((p) => [l.length - 1, p]));
     also.push(...of.filter((p) => p !== one1).slice(0, 2).map((p) => [l.length - 1, p]));
   }
-  if (l.length < 2) return l.length && gone ? { l, also: [], gone, past: 0 } : null;
+  if (l.length < 2) return l.length && gone ? { l, also: every, gone, past: 0 } : null; // no one to compare him with: everyone by that name
   if (!dst && teams.some(Boolean) && l.some((p, i) => p.pos !== 'DST' && l.some((q, j) => j !== i && q.pos === 'DST' && game(p.team, q.team)))) return null; // his own game
   return { l, also: also.filter(([, p]) => !l.includes(p)), gone, past: Math.max(0, sides.length - 3) };
 }
