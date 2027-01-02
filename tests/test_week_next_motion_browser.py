@@ -103,3 +103,28 @@ def test_what_is_not_two_players_is_never_compared(next_page, said):  # noqa: F8
         " and " not in t or "Side by side" not in t for t in pg.locator("#hits .hit").all_inner_texts()
     )
     assert "Side by side" not in pg.locator("#hits").inner_text()
+
+
+@valued
+def test_closing_the_panel_while_it_is_still_opening_carries_on_from_where_things_are(next_page):  # noqa: F811
+    """An interrupted move used to start again from the old resting place: a jump, then a slide back."""
+    pg, _ = next_page
+    still(pg)
+    jumps = pg.evaluate("""async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), x = (e) => e.getBoundingClientRect().left;
+      const row = [...document.querySelectorAll('.rw[id^=r-]')].find((r) => x(r) > innerWidth / 3) ||
+        document.querySelector('.rw[id^=r-]');
+      const ask = document.getElementById('ask-open'), nums = row.querySelector('[data-mv=nums] span');
+      const bar = row.querySelector('[data-mv=bar]'), off = () => [x(ask), x(nums) - x(row), x(bar) - x(row)];
+      const out = [];
+      document.querySelector('.rw button[aria-expanded]').click(); await wait(90);
+      for (let i = 0; i < 3; i++) {
+        const a = off();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        const b = off(); out.push(a.map((v, j) => Math.abs(v - b[j]))); await wait(60);
+        document.querySelector('.rw button[aria-expanded]').click(); await wait(60);
+      }
+      return out;
+    }""")
+    assert max(max(j) for j in jumps) < 12, jumps
+    still(pg)

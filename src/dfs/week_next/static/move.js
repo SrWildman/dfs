@@ -3,25 +3,26 @@
 // The templates always hold where things END UP. `travel` runs after a draw and plays each piece from where it was.
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), EASE = 'cubic-bezier(.22,.8,.2,1)';
 const at0 = (el) => { const m = new DOMMatrixReadOnly(getComputedStyle(el).transform); return [m.e, m.a]; };
-const playing = new Map(); // element -> [its animation, the left and width it is on its way to]
+const playing = new Map(); // element -> [its animation, how far it is from its place and how stretched]
 
-// from [left, width] to [left, width], stretching from its left end
+// from [left, width] to [left, width], stretching from its left end. `from` is where it RESTED before, measured from the
+// same place as `to`; one still on its way starts from as far off that as it had got
 function stretch(el, from, to, ms = 280, more = {}) {
   const was = playing.get(el);
   let [l, w] = from;
-  if (was) { const [dx, sx] = was[2]; l = was[1][0] + dx; w = was[1][1] * sx; was[0].cancel(); playing.delete(el); } // it was still on its way
+  if (was) { const [dx, sx] = was[1]; l += dx; w *= sx; was[0].cancel(); playing.delete(el); }
   const dx = l - to[0], sx = to[1] > 0 ? w / to[1] : 1;
   if (Math.abs(dx) < 0.5 && Math.abs(sx - 1) < 0.01) return;
   const mid = more.mid || '', o = { transformOrigin: 'left center' };
   const a = el.animate([{ ...o, transform: `translateX(${dx}px) ${mid} scaleX(${sx})` }, { ...o, transform: `translateX(0px) ${mid} scaleX(1)` }], { duration: ms, easing: EASE });
-  playing.set(el, [a, to, [dx, sx]]);
-  a.onfinish = () => playing.delete(el);
+  playing.set(el, [a, [dx, sx]]);
+  a.onfinish = () => { if (playing.get(el)?.[0] === a) playing.delete(el); };
 }
 const slide = (el, dx, ms) => stretch(el, [dx, 1], [0, 1], ms);
 const appear = (el, ms = 180) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' });
 
 // where anything still moving has got to, read before the draw changes what it is moving to
-function pause() { for (const [el, p] of playing) { if (el.isConnected) p[2] = at0(el); else playing.delete(el); } }
+function pause() { for (const [el, p] of playing) { if (el.isConnected) p[1] = at0(el); else playing.delete(el); } }
 
 const parts = new WeakMap(); // a row's or a heading's own pieces
 function piecesOf(el) {
@@ -63,6 +64,7 @@ function travel(v) {
 // run `change`, then let these elements glide sideways from where they were to where it put them. One that was hidden
 // has no place to come from, so it fades in; the highlights behind the tabs change size with their tabs, at once
 function glide(list, change) {
+  pause();
   const els = [...document.querySelectorAll(list)], from = els.map((e) => (e.offsetWidth ? e.getBoundingClientRect().left : null)), top = $('top');
   top.classList.add('still'); change(); void top.offsetWidth; top.classList.remove('still');
   if (calm.matches) return;

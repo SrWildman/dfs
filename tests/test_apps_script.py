@@ -316,7 +316,8 @@ def test_picking_a_value_writes_edgeraw_by_id_and_puts_the_pool_formula_back(tmp
 
 @needs_node
 def test_a_dropdown_from_before_version_8_still_works_and_its_both_means_cash(tmp_path):
-    """The script and the sheet's dropdowns are replaced one after the other, in either order."""
+    """The script is pasted first and the sheet's dropdowns are rewritten after it, so for a while it meets
+    the old list (version 7 ignores the new one: that is why this order)."""
     edits = [
         {"sheet": "Edge Finder", "row": r, "col": 1, "values": [v]} for r, v in ((4, "Both"), (5, "GPP"))
     ]
