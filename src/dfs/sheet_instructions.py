@@ -581,8 +581,8 @@ _TAB_ROWS: list[tuple[str, str]] = [
     (
         "Hidden tabs",
         "The raw feeds the sync fills (projections, DraftKings salaries, odds, games, weather, pace) and the "
-        "team-level tables behind them, and Scales, which the colors read. They are hidden on purpose; you never "
-        "need to open them.",
+        "team-level tables behind them, and Scales, which the colors read. They are hidden on purpose; you "
+        "never need to open them.",
     ),
 ]
 

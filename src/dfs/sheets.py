@@ -1855,7 +1855,7 @@ class SheetsClient:
         return False
 
     def gradient_anchors(self, tab_name: str) -> list[list[str]]:
-        """Each colour-scale rule of the tab as its end and middle values (formula text included)."""
+        """Each colour-scale rule of the tab as its low, middle and high values, formula text too."""
         sheet, ws = self._ws(tab_name)
         points = ("minpoint", "midpoint", "maxpoint")
         return [
