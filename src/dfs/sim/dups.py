@@ -44,7 +44,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import minimize
 
 DEFAULT_GPP_ENTRIES = 1000  # Sam's typical single-entry GPP: about 800-1,500 entries
 DEFAULT_DOUBLE_UP_ENTRIES = 3000  # his double-ups ran 2,758-4,597 entries (Weeks 4 and 5)
@@ -190,5 +189,7 @@ def fit_dup_model(
         return float(np.sum(np.exp(log_mu) - y * log_mu))
 
     start = np.array([0.0, 0.7])
+    from scipy.optimize import minimize  # slow to load: only a refit needs it
+
     res = minimize(nll, start, method="Nelder-Mead", options={"xatol": 1e-6, "fatol": 1e-9, "maxiter": 4000})
     return float(math.exp(res.x[0])), float(res.x[1])

@@ -168,7 +168,7 @@ actually matches.
 
 | Column | Meaning |
 |---|---|
-| `Pool` | A dropdown, column A -- blank / `Cash` / `GPP` / `Both` (Fix 2.11; was a plain checkbox). Any non-blank value puts this player into `Player Pool`'s matching position block, see "Player Pool / Lineups" below -- picking `Cash` or `GPP` specifically is a per-week note to yourself about which contest type(s) you want them in for, not enforced: a GPP build uses anyone in the pool. Since 2027-01-01 a player is one or the other: `Both` is still in the dropdown, reads as Cash everywhere and is rewritten as Cash by the next sync. Survives every `dfs sync` (kept by Id, not row position -- this tab is sorted by `ValAdj`, so row order shifts every sync). Deliberately **not** part of the column list below -- `derived.EDGE_COLUMNS` -- since every VLOOKUP linked into `Player Pool`/`Lineups`/`PlayerPoolRaw` hardcodes column-index integers against that exact list; `Pool` sits ahead of it instead (`derived.EDGE_DATA_OFFSET` is what every column-position calculation elsewhere adds to account for this). |
+| `Pool` | A dropdown, column A -- blank / `Cash` / `GPP` (Fix 2.11; was a plain checkbox). Any non-blank value puts this player into `Player Pool`'s matching position block, see "Player Pool / Lineups" below -- picking `Cash` or `GPP` specifically is a per-week note to yourself about which contest type(s) you want them in for, not enforced: a GPP build uses anyone in the pool. A player is one or the other: `Both` was a third choice until 2027-01-01, and one left on an older sheet reads as Cash. Survives every `dfs sync` (kept by Id, not row position -- this tab is sorted by `ValAdj`, so row order shifts every sync). Deliberately **not** part of the column list below -- `derived.EDGE_COLUMNS` -- since every VLOOKUP linked into `Player Pool`/`Lineups`/`PlayerPoolRaw` hardcodes column-index integers against that exact list; `Pool` sits ahead of it instead (`derived.EDGE_DATA_OFFSET` is what every column-position calculation elsewhere adds to account for this). |
 | `Id` | DraftKings player ID, column B. Hidden by `dfs setup polish` -- never a useful thing to look at, and hiding it (rather than grouping) puts `Pool` and `Name` visually side by side. |
 | `Flag` | Hidden (Phase 6, Part 7.9) -- just the single highest-priority matching condition (see `Flags` below for the full list). Kept, not deleted, since other formatting/filtering logic keys off it as a boolean/categorical value; nobody reads this one directly. |
 | `Name` | Player name, DK-nickname convention for DST. |
@@ -437,7 +437,7 @@ more `INDIRECT`, no more hazard class to guard against here).
 `weekly_reset.LINEUPS_TOTALS_ROWS` names the totals row for each block;
 the Remaining/average-remaining row is always the one directly below it.
 
-`Player Pool` (A3) has a one-row control strip pinned at the top (rewritten in the actions round): `A1` is a **type dropdown** (`Cash` / `GPP` / `Both`, default `Both`; it resets
+`Player Pool` (A3) has a one-row control strip pinned at the top (rewritten in the actions round): `A1` is a **type dropdown** (`Cash` / `GPP`, default `Cash`; it resets
 every week), `B1` (the Name column) the box itself, a live type-ahead search (`ONE_OF_RANGE` validation, non-strict) against `EdgeRaw`'s own `Name` column that reads "Add a player: type a name" while empty (Week 6 fixes: it used to be a label in `B1` with the box in `C1`), and a hidden helper in the
 `Id` column of that row holds what the typed text resolves to ("kenneth walker" becomes "Kenneth Walker III"; the sheet's own name resolver). Picking a name sets that player's EdgeRaw
 `Pool` to the type and puts the hint back: the bound Apps Script does it the moment the cell is edited (`docs/APPS_SCRIPT.md`), and `dfs sync` does the same for a name left in the box
@@ -454,7 +454,7 @@ player's row on `EdgeRaw`. A `Source` column used to sit here too -- removed ent
 **`Added` (retired, actions round 2026-10-09).** The hidden 50-row list that used to accumulate every name typed into the box (Week 3 feedback, A6) is gone: the box sets EdgeRaw's `Pool` directly, so
 nothing needs accumulating. It was empty on the template and on Week 5 when it was removed.
 
-`Pool` (column A) is the control: a Cash / GPP / Both dropdown over a formula that reads that player's `EdgeRaw` `Pool` value by the `Id` in its own row (so it stays right when the Name spill reflows;
+`Pool` (column A) is the control: a Cash / GPP dropdown over a formula that reads that player's `EdgeRaw` `Pool` value by the `Id` in its own row (so it stays right when the Name spill reflows;
 the bound Apps Script puts the formula back after an edit). `Used`/`In` (Phase 5B,
 appended past `Pool`) answer the one thing a second browser window can't
 on its own: `Used` is a plain `COUNTIF` of how many of THIS WEEK's
@@ -465,10 +465,8 @@ pick); `In` lists WHICH ones (`L1, L3, L7`), one `TEXTJOIN`'d term per
 (`sheet_pool_usage.py`) rather than hand-typed. `Used` is colour-scaled
 like every other count on the tab (zero unstyled -- an unrostered pool
 player is normal, not a low value on a scale). The block fills in sorted by **Pool tag group, then Salary descending**
-within each group (Part 7.10, Sam: "The pool should order players by
-position by salary high to low, but grouped by Both, Cash, GPP") --
-`Both` first (usable in either contest type, so core), then `Cash`, then
-`GPP`, per `sources.edge.POOL_TYPE_SORT_ORDER` -- not alphabetically, and
+within each group (Part 7.10) --
+`Cash`, then `GPP`, per `sources.edge.POOL_TYPE_SORT_ORDER` -- not alphabetically, and
 not the dropdown's own `POOL_TYPE_OPTIONS` order; the control cell's half
 looks its own Salary, Position AND Pool tag up against `EdgeRaw` by name,
 since it carries none of its own, and a typed name with no matching
@@ -476,8 +474,8 @@ EdgeRaw tag sorts after every real tag rather than into an arbitrary
 position. See `docs/CALCULATIONS.md` for the formula mechanics. Capped at
 the block's rows (`weekly_reset.PLAYER_POOL_NAME_BLOCKS`: QB 17, RB 22,
 WR 27, TE 17, DST 20; DST grew from 12 on 2026-12-06 into the blank rows
-under it, no row inserted). When the players plus the Both/Cash/GPP
-separators they need would run past the block's rows, the separators are
+under it, no row inserted). When the players plus the separator
+row between Cash and GPP would run past the block's rows, the separator is
 dropped (one list in the same order) rather than cut a player (Sheet
 repairs Part 2: the separators used to push the last players out). The
 `Overflow` column (near the end, before `Used`) holds one warning per
@@ -489,8 +487,8 @@ fails a block whose two caps differ, an Overflow cell left at any other
 row, or a block row without its Pos. label or Pool formula.
 `dfs setup pool-blocks` (dry run unless `--write`) puts all of that
 right on an existing sheet. EdgeRaw always has every pooled player.
-`Player Pool`'s own `Pool` column gets a light per-tag tint, the page's colours (Cash blue, GPP purple, Both black)
-(`sheet_style.POOL_TAG_TINTS`) so the three sort groups read as bands at
+`Player Pool`'s own `Pool` column gets a light per-tag tint, the page's colours (Cash blue, GPP purple)
+(`sheet_style.POOL_TAG_TINTS`) so the two sort groups read as bands at
 a glance, not just by scrolling and reading the text. Every other column
 still VLOOKUPs off `Name` the same as before. `Player Pool` is protected
 everywhere except the Pool column and the add-a-player box
@@ -652,7 +650,7 @@ Landing tab, built/rebuilt by `dfs setup build-views` (`sheet_views.build_board`
 games, the stacks and where your pool stands; the Edge Finder = the players** (usability round, slice 4, 2026-10-08: the per-position
 leaders, punt finder and "This week's edges" text panel were removed; the Edge Finder's cash/GPP sections and Punt plays cover
 them; the Chalk map was kept and rebuilt on real ownership). **Column A is the Pool gutter** (actions round, 2026-10-09): on a player row of the Queue, Pool check or Chalk map it is the live `Pool` cell and its
-Cash / GPP / Both dropdown (about 70 px, pale yellow); on every other row (Slate shape, Pool summary, Your stacks, Stack candidates, headers) it is blank, no fill and no
+Cash / GPP dropdown (about 70 px, pale yellow); on every other row (Slate shape, Pool summary, Your stacks, Stack candidates, headers) it is blank, no fill and no
 dropdown. Every table starts in column B. Banner (rows 2-3): row 2 is ONE live line in B (`Games 11 · Highest total DET / ARI 54.5 · Max wind 17.1 mph · Injuries 13 out / 68 IR / 52 Q`, plain bold: a formula cell cannot hold rich text, and four label / value pairs ran off a laptop screen), then the ownership note. Six
 collapsible row sections, all open by default, in this order (Sam's call):
 
@@ -666,13 +664,13 @@ collapsible row sections, all open by default, in this order (Sam's call):
 4. **Model likes, not in your pool** (`BOARD_LIKES_*`; **the Week page's "data likes" list since the usability audit's fix 3, 2026-12**): the players the board's roles
    and the best `vs Price` at QB / RB / TE / DST like that you have not pooled (`week_likes.data_likes`: healthy, not a FADE↓, at most 3 a position, so at most 15), each with a live `Pool`
    dropdown and a soft-yellow name. Each sync writes the page's list into the Edge Finder's hidden favourites columns (`edge_finder_tab._likes_ids`, from the same edge.csv and
-   cash core the page reads), Cash (Cash and Both) in `Q` and GPP-only in `R`; the Board is a formula over them that drops whoever is pooled, so a pick removes the row at once.
+   cash core the page reads), Cash in `Q` and GPP-only in `R`; the Board is a formula over them that drops whoever is pooled, so a pick removes the row at once.
    One spill (Plan N): Cash first, then GPP, filled from the top with no blank rows, 18 rows of room; the hidden helper column beside the Id says which list. A Cash row's Why reads
    "Cash  ·  CalPts, vs Price"; a GPP row's "GPP  ·  N% to reach 4x salary". The row under the last player says "Fewer than 18 qualify: N Cash and M GPP; everyone else the data likes is in
    your pool." Empty state (first row): "Your pool already has every model favourite." Not proven better than your own pool (his pooled players beat CalPts 42%, the left-out favourites 41%).
 5. **Pool summary** (live formulas, updating the moment you change the pool, no sync): a gap line ("Cash: need 1 more TE · GPP: enough to fill a
    lineup"), the **portfolio line** (lineups built, expected cashes, P(at least one cash), P(at least one Top 1%); written by the sync from the
-   Lineups simulator), a per-position table (Pooled, Cash, GPP, with Both counting for each; Min / Max / Avg Sal; the cheapest play), and **Your
+   Lineups simulator), a per-position table (Pooled, Cash, GPP; Min / Max / Avg Sal; the cheapest play), and **Your
    stacks** (each pooled QB: how many of his team's WR and TE are pooled, and whether anyone from the opponent is, a bring-back). There are no
    per-position targets (Sam: a week may want 2 QBs or 5); the gap line says only what is missing to fill ONE DraftKings lineup (`sheet_views.ROSTER_MIN`).
 6. **Chalk map** (`BOARD_CHALK_*`): the highest-owned players per position (`BOARD_CHALK_POSITION_ROWS`: QB 4, RB 8, WR 8, TE 4, DST 4 (Sam's choice)), sorted by `CashOwn` (2026-12-10: chalk is `CashOwn` of 30%+, `derived.CHALK_CASH_OWN`), nobody listed OUT/IR, with `Sal`, `CashOwn`, `CalPts`, `Hit3x%`, a live `Pool` dropdown and a hidden `Id`. One spill per position block; until ownership has published (EdgeRaw `OwnStatus` is not `real`) the first row says so and the rest stay blank.
@@ -711,7 +709,7 @@ from the tables `edge_finder.enrich` saves under `data/current/edge_finder/` plu
 `sheet_edge_finder.write_tab`). Nothing is typed except the `Pool` dropdown. A template carries only the empty state
 (`dfs setup build-views` creates it once and never overwrites a synced one).
 
-**Columns (fixed across sections), actions round 2026-10-09.** `A` **Pool** (the player's pool state and its Cash / GPP / Both dropdown: a formula, EdgeRaw's own tick found by his Id, that the bound
+**Columns (fixed across sections), actions round 2026-10-09.** `A` **Pool** (the player's pool state and its Cash / GPP dropdown: a formula, EdgeRaw's own tick found by his Id, that the bound
 Apps Script `apps_script/Code.gs` puts back after an edit; clear it to remove him, see `docs/APPS_SCRIPT.md`), `B`-`E` Name, Pos, Team, Salary, `F` **Own%** (blank until
 ownership publishes; a 0-1 fraction shown as a percent), `G`-`L` section-specific (named by each section's header row; a section's `Edge` chips always sit in `L`, with any
 unused slots blank before it), `M` **Do** (a verb), `N` **Why** (last visible, about 60 characters, a reason the row does not already show: `TFFB bias on QBs $4.5-6k`, `Sleeper and FantasyPros both higher`, `targets up 2.2+/game (usually fades back)`, blank rather than repeat CalPts / ProjPts; the **full

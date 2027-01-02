@@ -43,7 +43,6 @@ from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
-from scipy import optimize, stats
 from scipy.special import ndtr, ndtri
 
 from dfs.dk_scoring import DK_OFFENSE_SCORING, YARDAGE_BONUS_POINTS, YARDAGE_BONUS_THRESHOLDS
@@ -475,6 +474,8 @@ def consensus_lines(book_probs: pd.DataFrame, *, min_books: int = 1) -> pd.DataF
 
 def _count_distribution(mean: float, phi: float):
     """Poisson when phi <= 1, else negative binomial with variance phi * mean."""
+    from scipy import stats  # slow to load: only working out prop lines needs it
+
     if phi <= 1.0 + 1e-9:
         return stats.poisson(mean)
     return stats.nbinom(mean / (phi - 1.0), 1.0 / phi)
@@ -483,6 +484,8 @@ def _count_distribution(mean: float, phi: float):
 def yardage_survival(stat: str, mean: float, phi: float, threshold: float) -> float:
     """P(yards > threshold) for a yardage stat with this mean: a normal (`NORMAL_STATS`) or a gamma with
     variance `phi * mean`."""
+    from scipy import stats
+
     if stat in NORMAL_STATS:
         return float(stats.norm.sf(threshold, loc=mean, scale=math.sqrt(phi * mean)))
     return float(stats.gamma.sf(threshold, a=mean / phi, scale=phi))
@@ -518,6 +521,8 @@ def mean_from_line(stat: str, line: float, p_over: float, phi: float) -> float:
             raise ValueError("mean_from_line did not bracket a root")
     if gap(low) > 0:
         return low
+    from scipy import optimize
+
     return float(optimize.brentq(gap, low, high, xtol=1e-9))
 
 

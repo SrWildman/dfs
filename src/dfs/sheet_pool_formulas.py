@@ -30,7 +30,7 @@ Salary rides alongside Name through both sources so `SORT` has something
 to key on without a second lookup pass in `_name_formula` itself.
 
 **Part 7.10 update (2026-09-18), Sam: "The pool should order players by
-position by salary high to low, but grouped by Both, Cash, GPP."** A
+position by salary high to low, but grouped by" tag (Cash, then GPP).** A
 third helper column joins Name/Salary through both union sources: each
 row's Pool tag, turned into a rank via `MATCH` against
 `sources.edge.POOL_TYPE_SORT_ORDER` (never hand-written into the formula
@@ -65,14 +65,14 @@ _NAME_HEADER = "Name"
 _POSITION_HEADER = "Pos."
 _ID_HEADER = "Id"
 _OVERFLOW_HEADER = "Overflow"
-# Fix 2.11: surfaces EdgeRaw's own Pool value (blank/Cash/GPP/Both) on
+# Fix 2.11: surfaces EdgeRaw's own Pool value (blank/Cash/GPP) on
 # Player Pool too.
 _POOL_TYPE_HEADER = "Pool"
 
 _EDGE_NAME_COL = edge_sheet_letter("Name")
 _EDGE_POSITION_COL = edge_sheet_letter("Position")
 _EDGE_SALARY_COL = edge_sheet_letter("Salary")
-# Part 7.10: `{"Both","Cash","GPP"}`, generated from the one Python list
+# Part 7.10: `{"Cash","GPP"}`, generated from the one Python list
 # that decides the order -- never hand-written into a formula string, so
 # renaming/reordering a tag only ever means editing POOL_TYPE_SORT_ORDER.
 _TAG_RANK_ARRAY = "{" + ",".join(f'"{tag}"' for tag in POOL_TYPE_SORT_ORDER) + "}"
@@ -95,15 +95,15 @@ def _union_array(edge_tab: str, position: str) -> str:
     "nothing here", never a real entry; see `_grouped_with_separators_formula`'s `uArr` step and
     `_overflow_formula`'s `SUMPRODUCT`.
 
-    Pool is a blank/Cash/GPP/Both dropdown, so any non-blank value means "in the pool"; every row this
-    FILTER keeps therefore has a tag in `POOL_TYPE_SORT_ORDER`, and `MATCH` cannot fail. `MATCH` only
-    broadcasts elementwise against a real range because it sits inside FILTER's own array argument (see this
-    module's docstring for why a bare `{range, MATCH(range, ...)}` does not work)."""
+    Any non-blank Pool value means "in the pool". A tag not in `POOL_TYPE_SORT_ORDER` (an old `Both` typed by
+    hand) ranks last through the `IFERROR`: one failed `MATCH` would otherwise empty the whole block.
+    `MATCH` only broadcasts elementwise against a real range because it sits inside FILTER's own array
+    argument (see this module's docstring for why a bare `{range, MATCH(range, ...)}` does not work)."""
     placeholder = '{"",0,0}'
     edge_filter = (
         f"FILTER({{{edge_tab}!${_EDGE_NAME_COL}$2:${_EDGE_NAME_COL},"
         f"{edge_tab}!${_EDGE_SALARY_COL}$2:${_EDGE_SALARY_COL},"
-        f"MATCH({edge_tab}!${POOL_COLUMN}$2:${POOL_COLUMN},{_TAG_RANK_ARRAY},0)}},"
+        f"IFERROR(MATCH({edge_tab}!${POOL_COLUMN}$2:${POOL_COLUMN},{_TAG_RANK_ARRAY},0),{_UNKNOWN_TAG_RANK})}},"
         f'{edge_tab}!${POOL_COLUMN}$2:${POOL_COLUMN}<>"",'
         f'{edge_tab}!${_EDGE_POSITION_COL}$2:${_EDGE_POSITION_COL}="{position}")'
     )
@@ -111,62 +111,23 @@ def _union_array(edge_tab: str, position: str) -> str:
 
 
 def _grouped_with_separators_formula(union: str, cap: int | None = None) -> str:
-    """Week 3 fixes, Fix 3 (A7, 2026-09-23). Sam: "I like the blank line
-    between cash/gpp/both blocks in the pool, but it doesn't seem to
-    consistently work." Root cause: there was no separator logic
-    anywhere in this file -- what he saw was an artifact of how `SORT`
-    happened to lay out ties, not deliberate. This emits exactly one
-    blank row between each pair of ADJACENT NON-EMPTY tag groups (Both/
-    Cash/GPP, `sources.edge.POOL_TYPE_SORT_ORDER`'s order) -- skipping
-    the separator entirely next to an empty group, so (for example) an
-    empty "Both" group this week never leaves a stray leading blank row
-    before Cash's names. Still purely inside the array -- never a real
-    inserted row, so `PLAYER_POOL_NAME_BLOCKS`' fixed ranges don't move.
-    Each separator still consumes one row of the block's own capacity;
-    `_name_formula`'s `ARRAY_CONSTRAIN` below applies the same `cap` it
-    always did, now against this pre-grouped array.
+    """The pooled players of one position as one array: Cash, a blank row, GPP (`POOL_TYPE_SORT_ORDER`),
+    salary high to low in each. Exactly one blank row between two groups that both have someone, and none
+    beside an empty group. Purely inside the array, never an inserted row, so `PLAYER_POOL_NAME_BLOCKS` does
+    not move; a separator still uses one row of the block, and with a `cap` a block whose players plus
+    separators need more rows drops the separators rather than cut a player (sheet repairs Part 2, Dec 6).
 
-    Verified empirically on the template's own throwaway scratch tab
-    before shipping (this codebase's standing discipline for non-obvious
-    array-formula behavior -- see CONTRIBUTING.md), which surfaced two
-    findings not obvious from Sheets' own docs: `IFS`, and a single
-    `IF` used as one argument of another function, do NOT reliably
-    return a spilled multi-row array result (silently `#VALUE!`) the way
-    a bare array does, or the way a plain `IF` used as a top-level
-    formula result does -- every branch below is therefore a nested
-    plain `IF`, never `IFS`. And a `LET` variable name that happens to
-    read as a cell reference (e.g. `g1`, which collides with cell G1)
-    resolves to `#NAME?` even though it's syntactically a normal
-    identifier -- every name below is deliberately not cell-shaped.
+    Two findings from the template's Scratch tab, not obvious from Sheets' own docs: `IFS`, and an `IF` used
+    as one argument of another function, do not reliably return a spilled multi-row array (`#VALUE!`), so
+    every branch is a nested plain `IF`; and a `LET` name shaped like a cell (`g1`) is `#NAME?`, so none
+    here is.
 
-    Generalized only as far as Sam's actual 3-tag order needs (3 nested
-    `IF`s, one per tag's presence) -- if `POOL_TYPE_SORT_ORDER` ever
-    grows past 3 tags, this needs rewriting, not reusing as-is (guarded
-    below, not silently mismatched).
-
-    A 4th, unlabeled catch-all group (`grpOther`) holds any row whose tag
-    rank ISN'T one of the 3 known tags -- `_UNKNOWN_TAG_RANK`, which
-    `_union_array`'s control-cell/added-names sources fall back to for a
-    typed name EdgeRaw can't currently match a real Pool tag for (a bye
-    week, a stale add typed before EdgeRaw's own tick). The original flat
-    `SORT(UNIQUE(union),3,TRUE,2,FALSE)` included these rows too (sorted
-    last); a first version of this rewrite silently dropped them by only
-    ever filtering for tag ranks 1-3, found and fixed before shipping.
-    `grpOther` is appended after the three known groups, with its own
-    leading separator only when at least one known group has content
-    (skipping the same leading-blank problem the 3 known groups already
-    avoid).
-
-    `rawArr,UNIQUE(union)` can now include `_union_array`'s own blank
-    (`{"",0,0}`) placeholder rows for a source that had nothing (see that
-    function's docstring) -- `uArr` filters those back out before any
-    grouping happens, so a placeholder never gets miscategorized as a
-    real "unknown tag" row in `grpOther`. Falls back to the same
-    placeholder, not an error, when NOTHING real survives that filter --
-    the has-checks below already treat that as "empty"."""
-    if len(POOL_TYPE_SORT_ORDER) != 3:
+    `grpOther` is anyone whose tag is neither (`_UNKNOWN_TAG_RANK`), last. Nothing writes such a tag, but one
+    typed on EdgeRaw must show up here rather than vanish. `uArr` drops `_union_array`'s blank placeholder row
+    first, so an empty position stays empty."""
+    if len(POOL_TYPE_SORT_ORDER) != 2:
         raise ValueError(
-            "_grouped_with_separators_formula's separator logic hardcodes exactly 3 pool "
+            "_grouped_with_separators_formula's separator logic hardcodes exactly 2 pool "
             f"tags; POOL_TYPE_SORT_ORDER now has {len(POOL_TYPE_SORT_ORDER)} -- needs "
             "rewriting for the new count, not reusing as-is."
         )
@@ -177,26 +138,17 @@ def _grouped_with_separators_formula(union: str, cap: int | None = None) -> str:
         f'uArr,IFERROR(FILTER(rawArr,INDEX(rawArr,0,1)<>""),{sep}),'
         f"grpOne,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)=1),2,FALSE),{sep}),"
         f"grpTwo,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)=2),2,FALSE),{sep}),"
-        f"grpThree,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)=3),2,FALSE),{sep}),"
-        "grpOther,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)<>1,INDEX(uArr,0,3)<>2,"
-        f"INDEX(uArr,0,3)<>3),2,FALSE),{sep}),"
+        f"grpOther,IFERROR(SORT(FILTER(uArr,INDEX(uArr,0,3)>2),2,FALSE),{sep}),"
         'hasOne,INDEX(grpOne,1,1)<>"",'
         'hasTwo,INDEX(grpTwo,1,1)<>"",'
-        'hasThree,INDEX(grpThree,1,1)<>"",'
         'hasOther,INDEX(grpOther,1,1)<>"",'
         f"sepRow,{sep},"
-        "known,IF(hasOne,"
-        "IF(hasTwo,IF(hasThree,{grpOne;sepRow;grpTwo;sepRow;grpThree},{grpOne;sepRow;grpTwo}),"
-        "IF(hasThree,{grpOne;sepRow;grpThree},grpOne)),"
-        "IF(hasTwo,IF(hasThree,{grpTwo;sepRow;grpThree},grpTwo),IF(hasThree,grpThree,sepRow))"
-        "),"
-        "hasKnown,OR(hasOne,hasTwo,hasThree),"
+        "known,IF(hasOne,IF(hasTwo,{grpOne;sepRow;grpTwo},grpOne),IF(hasTwo,grpTwo,sepRow)),"
+        "hasKnown,OR(hasOne,hasTwo),"
         + (
             "IF(hasOther,IF(hasKnown,{known;sepRow;grpOther},grpOther),known)"
             if cap is None
             else "withSeps,IF(hasOther,IF(hasKnown,{known;sepRow;grpOther},grpOther),known),"
-            # Sheet repairs Part 2 (Dec 6): a block whose players plus separators need more rows than it has
-            # drops the separators (one flat list, same order) rather than cut a player.
             f"IF(ROWS(withSeps)>{cap},SORT(uArr,3,TRUE,2,FALSE),withSeps)"
         )
         + ")"
@@ -204,8 +156,8 @@ def _grouped_with_separators_formula(union: str, cap: int | None = None) -> str:
 
 
 def _name_formula(edge_tab: str, position: str, cap: int) -> str:
-    # Fix 2.10 + Part 7.10 + Fix 3 (A7): grouped by TagRank (Both, then
-    # Cash, then GPP), Salary descending within each group, one blank
+    # Fix 2.10 + Part 7.10 + Fix 3 (A7): grouped by TagRank (Cash, then
+    # GPP), Salary descending within each group, one blank
     # row between adjacent non-empty groups (see
     # `_grouped_with_separators_formula`). ARRAY_CONSTRAIN(...,cap,1)
     # both applies the position cap AND drops every helper column back
@@ -234,7 +186,7 @@ def _overflow_formula(edge_tab: str, position: str, cap: int) -> str:
     # entry); SUMPRODUCT reads a placeholder-only union as 0. INDEX(...,0,1) keeps the Name column only, so
     # the Salary/TagRank helpers are not counted three times.
     #
-    # Sheet repairs Part 2 (Dec 6): `_name_formula` drops the Both/Cash/GPP separators when they would cut a
+    # Sheet repairs Part 2 (Dec 6): `_name_formula` drops the Cash/GPP separator when they would cut a
     # player, so a player is hidden only when there are more of them than rows: the warning compares the
     # player count with the same `cap` (it used to compare the grouped array's ROWS, separators included, so
     # it warned on a block that only lost its separators).

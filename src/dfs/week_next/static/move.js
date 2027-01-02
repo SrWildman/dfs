@@ -1,0 +1,70 @@
+// -- motion. Only what is on screen moves, and only by `transform` and `opacity`, which the browser hands to the
+// graphics chip: moving `left`, `width` or `height` makes it lay the page out again on every frame, for every row.
+// The templates always hold where things END UP. `travel` runs after a draw and plays each piece from where it was.
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), EASE = 'cubic-bezier(.22,.8,.2,1)';
+const at0 = (el) => { const m = new DOMMatrixReadOnly(getComputedStyle(el).transform); return [m.e, m.a]; };
+const playing = new Map(); // element -> [its animation, the left and width it is on its way to]
+
+// from [left, width] to [left, width], stretching from its left end
+function stretch(el, from, to, ms = 280, more = {}) {
+  const was = playing.get(el);
+  let [l, w] = from;
+  if (was) { const [dx, sx] = was[2]; l = was[1][0] + dx; w = was[1][1] * sx; was[0].cancel(); playing.delete(el); } // it was still on its way
+  const dx = l - to[0], sx = to[1] > 0 ? w / to[1] : 1;
+  if (Math.abs(dx) < 0.5 && Math.abs(sx - 1) < 0.01) return;
+  const mid = more.mid || '', o = { transformOrigin: 'left center' };
+  const a = el.animate([{ ...o, transform: `translateX(${dx}px) ${mid} scaleX(${sx})` }, { ...o, transform: `translateX(0px) ${mid} scaleX(1)` }], { duration: ms, easing: EASE });
+  playing.set(el, [a, to, [dx, sx]]);
+  a.onfinish = () => playing.delete(el);
+}
+const slide = (el, dx, ms) => stretch(el, [dx, 1], [0, 1], ms);
+const appear = (el, ms = 180) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' });
+
+// where anything still moving has got to, read before the draw changes what it is moving to
+function pause() { for (const [el, p] of playing) { if (el.isConnected) p[2] = at0(el); else playing.delete(el); } }
+
+const parts = new WeakMap(); // a row's or a heading's own pieces
+function piecesOf(el) {
+  let p = parts.get(el);
+  if (!p || !p.every((x) => x.isConnected)) { p = [...el.querySelectorAll('[data-mv]')]; parts.set(el, p); }
+  return Object.fromEntries(p.map((x) => [x.dataset.mv, x]));
+}
+
+let went = null; // the last draw's rows and headings
+function travel(v) {
+  const was = went, now = { view: v.view, rows: {}, cards: {} };
+  for (const w of v.rows || []) if (w.mv) now.rows[w.id.slice(2)] = w;
+  for (const c of v.cards || []) if (c.mv) now.cards[c.id] = c;
+  went = now;
+  if (!was || calm.matches) return;
+  const same = was.view === now.view;
+  for (const k in now.rows) {
+    const w = now.rows[k], o = was.rows[k];
+    if (!o || !w.seen || (w.mode !== 'go' && w.mode !== 'fly')) continue;
+    const el = $(w.id), p = el && piecesOf(el);
+    if (!p || !p.bar) continue;
+    const ms = w.mode === 'fly' ? (w.dot ? 220 : 380) : 280, off = o.mv.mx - w.mv.mx, mid = { mid: 'translateY(-50%)' };
+    stretch(p.bar, [o.mv.b[0] + off, o.mv.b[1]], w.mv.b, ms, mid);
+    if (w.mv.b2[1] > 0 && o.mv.b2[1] > 0) stretch(p.bar2, [o.mv.b2[0] + off, o.mv.b2[1]], w.mv.b2, ms, mid);
+    else if (w.mv.b2[1] > 0) appear(p.bar2);
+    if (w.mode === 'fly' || !p.nums) continue;
+    if (same) slide(p.nums, o.mv.nx - w.mv.nx); else appear(p.nums);
+  }
+  for (const k in now.cards) {
+    const c = now.cards[k], o = was.cards[k], el = o && c.seen && $(c.id), p = el && piecesOf(el);
+    if (!p) continue;
+    if (p.cols) { if (same) slide(p.cols, o.mv.nx - c.mv.nx); else appear(p.cols); }
+    const line = $('ln-' + k), card = $('cd-' + k);
+    if (card && o.mv.w > c.mv.w) stretch(card, [0, o.mv.w], [0, c.mv.w]); // only its background, and only as it narrows, so the numbers never slide off it
+    if (line) slide(line, o.mv.lx - c.mv.lx);
+  }
+}
+
+// run `change`, then let these elements glide sideways from where they were to where it put them. One that was hidden
+// has no place to come from, so it fades in; the highlights behind the tabs change size with their tabs, at once
+function glide(list, change) {
+  const els = [...document.querySelectorAll(list)], from = els.map((e) => (e.offsetWidth ? e.getBoundingClientRect().left : null)), top = $('top');
+  top.classList.add('still'); change(); void top.offsetWidth; top.classList.remove('still');
+  if (calm.matches) return;
+  els.forEach((e, i) => { if (from[i] === null) { if (e.offsetWidth) appear(e); return; } const dx = from[i] - e.getBoundingClientRect().left; if (e.offsetWidth && Math.abs(dx) > 1) slide(e, dx, 260); });
+}

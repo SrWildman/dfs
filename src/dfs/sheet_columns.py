@@ -317,7 +317,7 @@ _BUILD_DECISION = _with_build_columns(DECISION)
 # -- unchecking Pool there -- is one click away instead of a scroll/search
 # through 743 rows) sits right after IDENTITY now, since it's about
 # managing this row rather than describing the player. "Pool" (the live
-# Cash/GPP/Both control, actions slice 1, 2026-10-09) is the FIRST column,
+# Cash/GPP control, actions slice 1, 2026-10-09) is the FIRST column,
 # left of Name like EdgeRaw's own Pool: it shows the player's EdgeRaw state
 # and is the dropdown the bound Apps Script reads (blank it to remove him
 # from the pool). It used to be appended after "Overflow" (the over-the-cap

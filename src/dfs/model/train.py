@@ -18,13 +18,16 @@ automatic early stopping on large frames), chosen up front and not tuned on the 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
 
 from dfs.model.features import ROW_COLUMNS, build_features, feature_columns
 from dfs.model.history import History
+
+if TYPE_CHECKING:
+    from sklearn.ensemble import HistGradientBoostingRegressor
 
 HGB_PARAMS = {
     "max_iter": 400,
@@ -74,6 +77,8 @@ def build_dataset(history: History, position: str) -> pd.DataFrame:
 
 def fit_gbm(train: pd.DataFrame, position: str) -> HistGradientBoostingRegressor:
     cols = feature_columns(position)
+    from sklearn.ensemble import HistGradientBoostingRegressor  # slow and large to load
+
     model = HistGradientBoostingRegressor(**HGB_PARAMS)
     model.fit(train[cols], train["dk"])
     return model

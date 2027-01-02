@@ -34,7 +34,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import norm
 
 from dfs.paths import DATA_DIR
 
@@ -68,6 +67,8 @@ def lines(
 ) -> np.ndarray:
     """Each draw's cash line from the forecast field mean of that draw (`field_mean`), the herd lineup's
     score in it (`herd`, None: no herd) and `model`. Module docstring for the formula."""
+    from scipy.stats import norm  # slow to load: only a simulation needs it
+
     mu = np.asarray(field_mean, dtype=float)
     rng = np.random.default_rng(seed)
     total = mu + model.shift + (model.shift_sd * rng.standard_normal(len(mu)) if model.shift_sd > 0 else 0.0)

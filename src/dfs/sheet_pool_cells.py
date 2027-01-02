@@ -1,9 +1,9 @@
 """The formulas behind a row's `Pool`, `Do` and `↗` cells, shared by the Edge Finder and the Board.
 
 A player row on those tabs carries his DraftKings `Id` in a hidden cell; every formula finds him on EdgeRaw
-by that `Id`, never by name. `Pool` is the live pool state (EdgeRaw's own tick: blank, Cash, GPP or Both),
+by that `Id`, never by name. `Pool` is the live pool state (EdgeRaw's own tick: blank, Cash or GPP),
 `Do` is the row's verb unless he is already pooled, and `↗` links to his EdgeRaw row. The `Pool` cell is also
-the control: it carries a Cash / GPP / Both dropdown, and the bound Apps Script (`apps_script/Code.gs`) writes
+the control: it carries a Cash / GPP dropdown, and the bound Apps Script (`apps_script/Code.gs`) writes
 EdgeRaw's `Pool` cell for whatever is picked and puts the formula back, so every `Pool` cell for that player
 follows at once.
 """
@@ -19,7 +19,7 @@ from dfs.sources.edge import (  # noqa: F401 - POOL_HEADER re-exported
 
 POOL_TAB = "Player Pool"
 POOL_OPTIONS = [option for option in POOL_TYPE_OPTIONS if option]  # the Pool dropdown; Code.gs POOL_VALUES
-POOL_COLUMN_WIDTH = 70  # px: "Cash" / "Both" and the dropdown arrow never clip
+POOL_COLUMN_WIDTH = 70  # px: "Cash" and the dropdown arrow never clip
 
 
 def edge_letter(name: str) -> str:
@@ -37,7 +37,7 @@ def _match(row: int, edge_tab: str, id_col: str) -> str:
 
 
 def pool_formula(row: int, edge_tab: str, *, id_col: str) -> str:
-    """The player's pool state: EdgeRaw's own Pool tick (Cash / GPP / Both) found by the `Id` in column
+    """The player's pool state: EdgeRaw's own Pool tick (Cash / GPP) found by the `Id` in column
     `id_col` of this row, blank when the row has no Id or EdgeRaw does not have him. The text is the one
     `poolFormula` in `apps_script/Code.gs` writes back after an edit (`tests/test_apps_script.py` pins them
     equal)."""

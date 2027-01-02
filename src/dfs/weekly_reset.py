@@ -141,7 +141,7 @@ PLAYER_POOL_BLOCK_ROWS = {"QB": 17, "RB": 22, "WR": 27, "TE": 17, "DST": 20}
 # beside it resets to each week. (Until the actions round the box fed a hidden, accumulated `Added` list
 # that the Name formulas also read; it is retired, and the box now sets EdgeRaw's `Pool` directly.)
 PLAYER_POOL_CONTROL_HINT = "Add a player: type a name"
-PLAYER_POOL_CONTROL_DEFAULT_TYPE = "Both"
+PLAYER_POOL_CONTROL_DEFAULT_TYPE = "Cash"
 
 # Full-grid tab: clear everything below the header, generously past any
 # row/column count actually seen so far.

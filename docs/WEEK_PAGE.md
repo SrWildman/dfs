@@ -266,6 +266,15 @@ file `dfs week page` writes, except where it names `week_next`.
   backs in my cash pool") make one from the page's own filters (`asked`), only when every word was understood, and its title
   says exactly what it will show. What it cannot place is offered to Ask Claude, which fills the chat box and sends nothing.
   `tests/test_week_next_find.py` holds the phrasings that have to work: add his when one fails.
+- **Side by side** (`compare.js`, panel `compare`). "rattler vs winston" in Find, and "x or y", "compare x and y", up to three
+  names (`versus`), opens the players together: each line of numbers with the better one bright, then why. Salary and
+  ownership are never the better or the worse. Two positions are compared by Flex value. Two teams are a game, never this; and
+  when one of them has no projection, both are listed to open alone.
+- **Motion** (`move.js`). The templates hold where things end up; `travel` runs after a Build draw and plays each piece from where
+  it was, by `transform` and `opacity` only and only for what is on screen. Moving `left` or `width`, a blur behind
+  something that scrolls, or a filter on hover makes the browser draw the whole page again every frame, which is what
+  heated his Mac: don't bring one back. A piece that moves has to be a block (`.mvp`): an inline box ignores a transform.
+  Nothing moves while nobody touches the page, and a hidden tab asks for news once a minute.
 - **The one panel.** Every detail opens in `#panel` (`PANELS`): a player, a game, who is out, the data's health, the chat,
   a command and its output. Focus moves into it and back to where it was; something opened from inside it gets a Back
   button. Arrow keys walk the players in the order shown, Escape closes, `/` opens Find.
@@ -306,7 +315,7 @@ file `dfs week page` writes, except where it names `week_next`.
   targets and carries over its last three or five games or the season, from a game, a player's Weeks tab or More's Usage
   tab, which has targets over carries for every team, striped for anyone out. *The suggested starting pool* (panel `start`): `week_board.starting_pool`, the old
   page's list, behind a grey link beside the pool counts; Add all goes through `setPool` like any other press, and Take
-  those back out removes only what the sheet confirmed it added. Still only at `/old`: comparing players, adding several at once and the
+  those back out removes only what the sheet confirmed it added. Still only at `/old`: adding several at once and the
   entry plan.
 - **What it says about the numbers.** *Lines* (`odds.py`): every total, spread and expected score on the new page is the
   odds feed's newest line, and "was" is that feed's own first line this week, never TFFB's (EdgeRaw's `OverUnder` and

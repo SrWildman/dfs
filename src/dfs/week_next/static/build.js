@@ -363,12 +363,16 @@ class Board {
       this.p1 = { n: COL.length, rw: RW, PL, view, HD: Object.fromEntries(heads.map((h) => [h.sl, h])) };
       this.sg = sig;
       this.gn = (this.gn || 0) + 1;
+      this.vis = this.win; // who is on screen as this layout arrives: only they are animated
+      this.nu = true;
       this.lp = { ...this.lp, ...(this.p0 || {}).PL };
       this.lh = { ...this.lh, ...(this.p0 || {}).HD };
     }
     if (txt !== this.tx) {
       this.t0 = this.t1 || {};
       this.t1 = {};
+      this.tv0 = this.tv1;
+      this.tv1 = view;
       this.tx = txt;
       this.tn = (this.tn || 0) + 1;
     }
@@ -376,23 +380,25 @@ class Board {
     // "Show all" brings in people the charts leave out: they take new rows at the end, so nobody else's row changes hands
     const held = new Set(KEYS);
     KEYS.push(...Object.keys(PL).filter((k0) => !held.has(k0)));
+    const near = ([a, b], ...l) => l.some((z) => z && z.y + (z.h || z.ch || 0) > a && z.y < b), nx = isMap ? 0 : MX + MW + (RW ? RW + 56 : 0), nu = this.nu;
+    this.nu = false;
     const rows = KEYS.map((k0) => {
       const x = BT[k0] || BY[k0],
         p = PL[k0], on = !!p, o = P0 && P0.PL[k0], go = on && o && (fly ? (wasMap || P0.view !== 'Map') : isMap || o.sec === p.sec),
-        mode = !on ? (o && !fly ? 'bye' : 'off') : go ? (fly ? 'fly' : 'go') : 'in';
-      if (mode === 'off' || (mode === 'bye' && (o.y + o.h > y || o.x + (isMap ? 12 : Math.max(o.w || 12, CW)) > LW + 16))) return {
+        mode = !on ? (o && !fly ? 'bye' : 'off') : go ? (fly ? 'fly' : 'go') : 'in', shown0 = near(this.vis, p, o);
+      if (mode === 'off' || (mode === 'bye' && (!shown0 || o.y + o.h > y || o.x + (isMap ? 12 : Math.max(o.w || 12, CW)) > LW + 16))) return {
         on: false, dsp: 'none', cls: 'rw', id: 'h-' + k0, dl: 0, w: 0, h: 0, tr: 'none', bg: 'transparent', sh: 'none', tw: 'transparent', zi: 0
       };
       const q = on ? p : o,
         c = hue(x), isO = on && S.sel === k0, yy = chip(x), v1 = !isMap ? Xm(val(x)) : 0, car = view === 'Workload' ? Xm(x.i[4] || 0) : 0,
         big = q.h === 46, mine = !!mark(x), up = mode === 'go' && !isMap ? Math.round(cl((o.y - p.y) / 400) * 12) : 0,
-        dl = P0 ? 90 + Math.min(200, q.r * 9) : 250 + Math.min(420, q.o * 9);
+        dl = P0 ? Math.min(70, q.r * 5) : 60 + Math.min(160, q.o * 4);
       const bl = isMap ? 0 : Math.min(X0, v1),
         bw = isMap ? 12 : Math.max(1.5, Math.abs(v1 - X0)), was = this.t0[k0], cells = COL.map(([t, f]) => f(x));
       this.t1[k0] = cells;
       let cx = MX + MW + (RW ? RW + 56 : 0);
-      return { ...tog(x), on: true, dsp: 'block', cls: 'rw m-' + mode + g2 + (isMap ? ' dot' : isO ? ' on' : ''), al: x.n + ', ' + say(x) + (isO ? ', close' : ', open'), tt: isMap ? x.n + ', ' + x.p + ' ' + x.t + ', ' + money(x.s) + ': value ' + sg(V(x)) + ', ' + pc(own0(x)) + ' owned, ' + x.c.toFixed(1) + ' points' : '', go: on ? openAt(p.sec, x) : () => {
-      }, exp: !!isO, id: (on ? 'r-' : 'h-') + k0, y: yy, hy: !isMap && !!yy.t, nw: isMap ? p && p.lw || 0 : NW, pe: isMap && !(p && p.lb) ? 'none' : 'auto', tr: `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`, w: isMap ? 12 : (on ? CW : Math.min(o.w || 12, CW)).toFixed(0), h: q.h, dl, zi: !on ? 0 : mode === 'in' ? 1 : isMap ? (isO ? 6 : 2) : 2 + up, bg: isMap ? 'transparent' : 'var(--cd)', sh: 'none', tw: tint(x.t,
+      return { ...tog(x), on: true, dsp: 'block', cls: 'rw m-' + (shown0 ? mode : 'at') + g2 + (isMap ? ' dot' : isO ? ' on' : ''), al: x.n + ', ' + say(x) + (isO ? ', close' : ', open'), tt: isMap ? x.n + ', ' + x.p + ' ' + x.t + ', ' + money(x.s) + ': value ' + sg(V(x)) + ', ' + pc(own0(x)) + ' owned, ' + x.c.toFixed(1) + ' points' : '', go: on ? openAt(p.sec, x) : () => {
+      }, exp: !!isO, dot: isMap, seen: on && near(this.win, p, o) && !(nu && mode === 'in'), mode, mv: on ? { mx: isMap ? 0 : MX, nx, b: isMap ? [0, 12] : view === 'Workload' ? [bl, car] : [bl, bw], b2: [bl + car, view === 'Workload' ? Math.max(0, v1 - car) : 0] } : null, id: (on ? 'r-' : 'h-') + k0, y: yy, hy: !isMap && !!yy.t, nw: isMap ? p && p.lw || 0 : NW, pe: isMap && !(p && p.lb) ? 'none' : 'auto', tr: `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`, w: isMap ? 12 : (on ? CW : Math.min(o.w || 12, CW)).toFixed(0), h: q.h, dl, zi: !on ? 0 : mode === 'in' ? 1 : isMap ? (isO ? 6 : 2) : 2 + up, bg: isMap ? 'transparent' : 'var(--cd)', sh: 'none', tw: tint(x.t,
       isO ? 0.42 : 0.26),
       t: sn(x),
       fs: isMap ? 14 : big ? (open && view === 'Games' && sn(x).length > 11 ? 17 : 21) : 16.5, nc: live && started(x) ? 'var(--mut)' : mine || isO ? 'var(--ink)' : 'var(--nm)',
@@ -414,7 +420,7 @@ class Board {
         if (cc) cx += w;
         return {
           nw: !cc ? 'gone' : mode === 'go' && P0 && j >= P0.n ? 'nw' + g2 : '', t: cc ? cells[j] : '', l: l.toFixed(1), w, o: cc ? 1 : 0,
-          an: mode === 'go' && cc && was && was[j] !== undefined && was[j] !== cells[j] ? 'tk' + t2 : 'none', fs: j ? 14 : big ? 21 : 16,
+          an: mode === 'go' && shown0 && this.tv0 === view && cc && was && was[j] !== undefined && was[j] !== cells[j] ? 'tk' + t2 : 'none', fs: j ? 14 : big ? 21 : 16,
           fw: j ? 450 : 650, c: j ? 'var(--dim)' : 'var(--ink)'
         };
       }) };
@@ -425,7 +431,7 @@ class Board {
       const m = !h ? 'bye' : o ? 'go' : 'in';
       if (!h && (z.y >= y || z.x + z.w > LW + 16)) return { on: false, dsp: 'none', cls: '', id: '', dl: 0, x: 0, y: 0, w: 0, ch: 0, bgi: 'none' };
       return {
-        ...z, ...(h ? {} : { ch: Math.min(z.ch, y - z.y), gh: Math.max(0, Math.min(z.gh, y - z.y - z.nh)), mt: '' }), on: true, dsp: 'block', nz: !z.gz, cls: 'm-' + m + g2, dl: P0 ? 0 : 60 * heads.indexOf(h),
+        ...z, ...(h ? {} : { ch: Math.min(z.ch, y - z.y), gh: Math.max(0, Math.min(z.gh, y - z.y - z.nh)), mt: '' }), on: true, dsp: 'block', nz: !z.gz, cls: 'm-' + (near(this.vis, h, o) ? m : 'at') + g2, seen: !!h && near(this.win, h, o), mv: h ? { nx, lx: +h.lx, w: h.w + 32 } : null, dl: P0 ? 0 : 30 * heads.indexOf(h),
         cols: Array.from(
           { length: NC },
           (_, j) => (
@@ -824,7 +830,7 @@ let leaving = false;
 addEventListener('beforeunload', () => { savePresses(); leaving = true; setTimeout(() => { leaving = false; if (pool.cut) { pool.cut = false; pool.sending = null; sendPool(); } }, 3000); });
 
 // the page, and the suggestions when they are open: both show his pool
-function drawPool() { if (shell.panel && shell.panel.kind === 'start') drawPanel(); else board.setState({}); }
+function drawPool() { if (shell.panel && ['start', 'compare'].includes(shell.panel.kind)) drawPanel(); else board.setState({}); }
 
 function setPool(pairs, whole = false) {
   for (const [x, m] of pairs) {
@@ -901,8 +907,10 @@ function draw() {
   if (onLock) fill('lock', lockBox, lockValues());
   if (shell.view === 'close' || shell.view === 'more') drawSeason();
   if (!shown && !inside) return;
+  const from = -buildBox.getBoundingClientRect().top;
+  board.win = [from - 200, from + innerHeight + 200]; // the board's own rows are measured from its top
   const v = board.values();
-  if (shown) { fill('top', $('sub'), v); fill('build', buildBox, v); }
+  if (shown) { pause(); fill('top', $('sub'), v); fill('build', buildBox, v); travel(v); }
   if (inside) fill('panel', panelBox, v);
 }
 const buildBox = h('div', { id: 'build' });

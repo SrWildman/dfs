@@ -66,7 +66,7 @@ def add_edge_filter_views(client: SheetsClient, edge_tab: str) -> list[str]:
       exact match would miss it; Part 7.9 hid the single-priority "Flag"
       and renamed the all-matches column to "Flags").
     - "Available only" -- Avail blank (no Q/OUT/IR).
-    - "In my pool" -- Pool NOT BLANK (Fix 2.11: a blank/Cash/GPP/Both
+    - "In my pool" -- Pool NOT BLANK (Fix 2.11: a blank/Cash/GPP
       dropdown, not a TRUE/FALSE checkbox).
     - "Cash" -- Avail blank and Hit3x% not blank, sorted by Hit3x% high to low.
     - "GPP" -- Avail blank and Boom% not blank, sorted by Boom% high to low.

@@ -157,7 +157,7 @@ def _check_time_zone(client: DoctorClient) -> list[DoctorIssue]:
 def _check_pool_control_row(
     client: DoctorClient, cfg: Config, tab_titles: set[str], headers_by_tab: dict[str, list[str]]
 ) -> list[DoctorIssue]:
-    """Player Pool's row 1 is the add-a-player control: a type dropdown (Cash / GPP / Both) in the Pool column
+    """Player Pool's row 1 is the add-a-player control: a type dropdown (Cash / GPP) in the Pool column
     and the name box (a dropdown over EdgeRaw's names) in the Name column, holding its hint while empty. The
     Apps Script finds the box from the header, so what matters is that both cells are still there: the type
     valid, the box not blank (a blank box has lost its hint) and both still dropdowns. Found live on Weeks 5
@@ -174,7 +174,7 @@ def _check_pool_control_row(
         problems.append(f"the box {cells['input']} is blank (it should hold {PLAYER_POOL_CONTROL_HINT!r})")
     type_value = values[type_index].strip() if type_index < len(values) else ""
     if type_index != box_index and type_value not in POOL_OPTIONS:
-        problems.append(f"the type in {cells['type']} is not Cash, GPP or Both")
+        problems.append(f"the type in {cells['type']} is not Cash or GPP")
     for what, key in (("type dropdown", "type"), ("name box dropdown", "input")):
         if client.has_data_validation(pool_tab, cells[key]) is False:
             problems.append(f"{cells[key]} has lost its {what}")

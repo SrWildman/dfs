@@ -40,7 +40,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize_scalar
 
 from dfs.derived import OUT_STATUSES
 from dfs.paths import DATA_DIR
@@ -262,6 +261,8 @@ def _cross_entropy(scores: np.ndarray, target: np.ndarray, groups: Sequence[np.n
 def fit_exponent(frame: pd.DataFrame, fmt: str) -> float:
     """`k` for one format: the power on TFFB's Own% that best explains his contests' %Drafted."""
     target, groups, base = _target(frame, fmt), _groups(frame), _log_own(frame)
+    from scipy.optimize import minimize_scalar  # slow to load: only a refit needs it
+
     found = minimize_scalar(
         lambda k: _cross_entropy(k * base, target, groups), bounds=EXPONENT_BOUNDS, method="bounded"
     )

@@ -957,7 +957,7 @@ def _named_for_find(served):
     ("said", "first"),
     [
         ("is gibbs playing", ["Jahmyr Gibbs"]),
-        ("bijan vs gibbs", ["Bijan Robinson", "Jahmyr Gibbs"]),
+        ("bijan vs gibbs", ["Bijan Robinson and Jahmyr Gibbs", "Bijan Robinson", "Jahmyr Gibbs"]),
         ("patrick mahomes", ["Ask Claude"]),  # Tim Patrick is not who he asked for
         ("most owned rbs", ["Running backs, most owned first"]),
         ("my lineups", ["Lock and your lineups"]),

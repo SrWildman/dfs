@@ -110,7 +110,7 @@ FILL_PLAN = tuple((shape, max(4, per_qb // 2), weight) for shape, per_qb, weight
 FILL_SECONDS = 120.0
 FILL_SEARCH_SECONDS = 10.0  # one of them that visits more than this is cut short (it keeps what it found)
 
-# `Both` is a mark the sheet's dropdown still offers; it means Cash (`sources.edge.pool_mark`)
+# `Both` is a mark older pools hold; it means Cash (`sources.edge.pool_mark`)
 CASH_TAGS = frozenset({"Cash", "Both"})
 GPP_TAGS = frozenset({"Cash", "GPP", "Both"})  # a GPP build may use anyone in the pool, whatever the mark
 

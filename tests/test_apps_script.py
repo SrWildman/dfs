@@ -41,7 +41,7 @@ def _list_const(name: str) -> list[str]:
 def test_the_pool_headers_options_and_tabs_match_what_python_writes():
     assert _const("POOL_HEADER") == pc.POOL_HEADER == eft.POOL_HEADER == "Pool"
     assert _const("ID_HEADER") == "Id" and "Id" in eft.TRAILING_HEADERS and BOARD_ID_HEADER == "Id"
-    assert _list_const("POOL_VALUES") == pc.POOL_OPTIONS == ["Cash", "GPP", "Both"]
+    assert _list_const("POOL_VALUES") == pc.POOL_OPTIONS == ["Cash", "GPP"]
     assert _list_const("POOL_TABS") == [eft.EDGE_FINDER_TAB, BOARD_TAB, "Player Pool"]
     assert _const("LINEUPS_TAB") == "Lineups" and _const("PLAYER_POOL_TAB") == "Player Pool"
     assert _const("EDGE_RAW_TAB") == "EdgeRaw" and _const("VERSION_TAB") == ALIAS_TAB
@@ -171,7 +171,7 @@ def test_pool_values_blank_is_a_remove_and_anything_else_is_invalid(node_module)
     assert _run_node(node_module, f"{cases}.map(m.normalizePoolValue)") == [
         {"kind": "set", "value": "Cash"},
         {"kind": "set", "value": "GPP"},
-        {"kind": "set", "value": "Both"},
+        {"kind": "set", "value": "Cash"},  # the mark version 8 dropped
         {"kind": "remove"},
         {"kind": "remove"},
         {"kind": "remove"},
@@ -181,13 +181,13 @@ def test_pool_values_blank_is_a_remove_and_anything_else_is_invalid(node_module)
 
 
 @needs_node
-def test_add_player_type_defaults_to_both_and_the_resolved_name_wins(node_module):
+def test_add_player_type_defaults_to_cash_and_the_resolved_name_wins(node_module):
     assert _run_node(node_module, "['GPP', 'cash', '', 'nope', null].map(m.normalizeAddType)") == [
         "GPP",
         "Cash",
-        "Both",
-        "Both",
-        "Both",
+        "Cash",
+        "Cash",
+        "Cash",
     ]
     assert (
         _run_node(node_module, "m.chooseAddName(' kenneth walker ', 'Kenneth Walker III')")
@@ -235,7 +235,7 @@ def test_header_row_and_column_helpers(node_module):
         "BZ",
     ]
     assert _run_node(
-        node_module, "[m.sameList(['Cash','GPP','Both'], m.POOL_VALUES), m.sameList(['a'], ['a','b'])]"
+        node_module, "[m.sameList(['Cash','GPP'], m.POOL_VALUES), m.sameList(['a'], ['a','b'])]"
     ) == [
         True,
         False,
@@ -246,7 +246,7 @@ def test_header_row_and_column_helpers(node_module):
 
 
 HARNESS = Path(__file__).parent / "js" / "apps_script_harness.cjs"
-POOL_LIST = ["Cash", "GPP", "Both"]
+POOL_LIST = ["Cash", "GPP"]
 
 
 def _scenario(edits, *, edge_ids=(1001, 1002), player_pool_box=None, strict_rejects=False):
@@ -266,7 +266,7 @@ def _scenario(edits, *, edge_ids=(1001, 1002), player_pool_box=None, strict_reje
     formulas = [{"row": r, "col": 1, "value": "", "formula": "=orig"} for r in (4, 5, 6, 7)]
     validations = [{"row": r, "col": 1, "values": POOL_LIST} for r in (4, 5, 6, 7)]
     pool_rows = [
-        ["Both", player_pool_box if player_pool_box is not None else HINT_TEXT, "", "", "Kenneth Walker III"],
+        ["Cash", player_pool_box if player_pool_box is not None else HINT_TEXT, "", "", "Kenneth Walker III"],
         ["Pool", "Name", "Pos.", "Team", "Id"],
     ]
     return {
@@ -315,10 +315,24 @@ def test_picking_a_value_writes_edgeraw_by_id_and_puts_the_pool_formula_back(tmp
 
 
 @needs_node
+def test_a_dropdown_from_before_version_8_still_works_and_its_both_means_cash(tmp_path):
+    """The script and the sheet's dropdowns are replaced one after the other, in either order."""
+    edits = [
+        {"sheet": "Edge Finder", "row": r, "col": 1, "values": [v]} for r, v in ((4, "Both"), (5, "GPP"))
+    ]
+    scenario = _scenario(edits)
+    for rule in scenario["sheets"]["Edge Finder"]["validations"]:
+        rule["values"] = ["Cash", "GPP", "Both"]
+    state = _run_flow(tmp_path, scenario)
+    assert [_cell(state, "EdgeRaw", r, 1)["value"] for r in (2, 3)] == ["Cash", "GPP"]
+    assert _cell(state, "Edge Finder", 4, 1)["formula"].startswith("=IF($D4")
+
+
+@needs_node
 def test_clearing_the_cell_removes_him_from_the_pool_and_still_restores_the_formula(tmp_path):
     scenario = _scenario(
         [
-            {"sheet": "Edge Finder", "row": 4, "col": 1, "values": ["Both"]},
+            {"sheet": "Edge Finder", "row": 4, "col": 1, "values": ["Cash"]},
             {"sheet": "Edge Finder", "row": 4, "col": 1, "values": [None]},  # the Delete key
         ]
     )
@@ -362,9 +376,9 @@ BOX = {"sheet": "Player Pool", "row": 1, "col": 2}  # the box is the Name column
 def test_the_add_a_player_box_sets_edgeraw_pool_to_the_chosen_type_and_puts_the_hint_back(tmp_path):
     scenario = _scenario([{**BOX, "values": ["kenneth walker"]}])
     state = _run_flow(tmp_path, scenario)
-    assert _cell(state, "EdgeRaw", 2, 1)["value"] == "Both"  # the resolved name, the default type
+    assert _cell(state, "EdgeRaw", 2, 1)["value"] == "Cash"  # the resolved name, the default type
     assert _cell(state, "Player Pool", 1, 2)["value"] == HINT_TEXT  # the hint is back, not blank
-    assert any("Added Kenneth Walker III (Both)" in t for t in state["toasts"])
+    assert any("Added Kenneth Walker III (Cash)" in t for t in state["toasts"])
 
     gpp = _scenario([{**BOX, "values": ["kenneth walker"]}])
     gpp["sheets"]["Player Pool"]["rows"][0][0] = "GPP"
@@ -384,7 +398,7 @@ def test_the_box_is_found_from_the_header_so_a_blank_row_one_cannot_kill_it(tmp_
     # the label left it nowhere to look. Here nothing else in row 1 says "add a player" at all.
     scenario = _scenario([{**BOX, "values": ["kenneth walker"]}], player_pool_box="")
     state = _run_flow(tmp_path, scenario)
-    assert _cell(state, "EdgeRaw", 2, 1)["value"] == "Both"
+    assert _cell(state, "EdgeRaw", 2, 1)["value"] == "Cash"
 
 
 @needs_node
@@ -413,7 +427,7 @@ def test_a_strict_dropdown_that_refuses_the_formula_still_gets_it_back_and_keeps
     """Sam's "Pool change failed: The data you entered in cell A741 violates the data validation rules": a
     strict dropdown refused the restoring setFormula and the edit left the cell empty."""
     edits = [
-        {"sheet": "Edge Finder", "row": 4, "col": 1, "values": ["Both"]},
+        {"sheet": "Edge Finder", "row": 4, "col": 1, "values": ["Cash"]},
         {"sheet": "Edge Finder", "row": 4, "col": 1, "values": [None]},  # remove: the result is blank
     ]
     state = _run_flow(tmp_path, _scenario(edits, strict_rejects=True))

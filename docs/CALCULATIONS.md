@@ -1797,7 +1797,7 @@ Everything below is presentation of numbers computed elsewhere; nothing here mov
   block's `GPP_ADD_TOP_QUARTILE` (0.75) quantile; else `GPP option`. A **★** is appended to any of them when the player is *starred*: ownership
   published, `Boom%` top-quartile and `Own%` at or below the block's median (`OWN_STAR_BOTTOM_HALF`, the original definition, unchanged).
   Disagreements: `Look closer ▲` where CalPts > TFFB, `Caution ▼` where lower. Injury: `Bump ▲` confirmed out, `Watch` questionable.
-  Pooled players read `In pool (Cash|GPP|Both)` instead (a formula on `Pool`).
+  Pooled players read `In pool (Cash|GPP)` instead (a formula on `Pool`).
 - **`Lev`, Leverage plays, Chalk (actions round, 2026-10-09).** Ownership (`Own%`, TFFB's `ProjOwn`) is a *large-field* projection: directional for small-field
   GPPs, ignored in cash. `edge_finder_tab.with_leverage` takes, within each position, the rosterable, available players with both a `Boom%` and a real `Own%`
   (`OwnStatus == "real"`), ranks each as a percentile (0-100, `rank(pct=True)`), and sets `Lev = round(Boom% rank - Own% rank)`; `BoomHalf` is `Boom%` at or
@@ -1839,15 +1839,14 @@ Everything below is presentation of numbers computed elsewhere; nothing here mov
 
 ## Player Pool ordering: tag group, then salary (Part 7.10)
 
-Sam, 2026-09-17: *"The pool should order players by position by salary
-high to low, but grouped by Both, Cash, GPP."*
+Sam, 2026-09-17: by position, grouped by tag, salary high to low. (A third tag, `Both`, came first until
+2027-01-01, when he dropped it: "its either cash or gpp".)
 
 Each of Player Pool's five position blocks sorts on two keys, in this
 order:
 
-1. **Pool tag rank**, ascending -- `Both`, then `Cash`, then `GPP`, per
-   `sources.edge.POOL_TYPE_SORT_ORDER`. A `Both` player is usable in
-   either contest type, so he's core and sits first.
+1. **Pool tag rank**, ascending -- `Cash`, then `GPP`, per
+   `sources.edge.POOL_TYPE_SORT_ORDER`.
 2. **Salary**, descending -- within each tag group.
 
 Mechanically, `sheet_pool_formulas._union_array` builds each row as a
@@ -1857,14 +1856,13 @@ Mechanically, `sheet_pool_formulas._union_array` builds each row as a
 SORT(UNIQUE(union), 3, TRUE, 2, FALSE)
 ```
 
-`TagRank` comes from `MATCH(pool_tag, {"Both","Cash","GPP"}, 0)` --
+`TagRank` comes from `IFERROR(MATCH(pool_tag, {"Cash","GPP"}, 0), 3)` --
 generated from `POOL_TYPE_SORT_ORDER`, never hand-written into the
 formula string, so renaming or adding a tag only ever means editing that
 one Python list. **This is deliberately a separate list from
-`POOL_TYPE_OPTIONS`** (the dropdown's own order, `["", "Cash", "GPP",
-"Both"]`): `"Both" < "Cash" < "GPP"` sorts correctly alphabetically too,
-by coincidence -- relying on that would silently break the moment a tag
-is renamed or a fourth one added, with nothing to indicate it broke.
+`POOL_TYPE_OPTIONS`** (the dropdown's own list). A tag that is neither
+ranks last and is still listed: one failed `MATCH` would otherwise empty
+the whole block.
 
 Between non-empty tag groups the block shows one blank separator row. A block holds
 `block_cap(start, end)` = its row count (`weekly_reset.PLAYER_POOL_NAME_BLOCKS`), applied by

@@ -105,8 +105,8 @@
         </div>
       </sc-if>
       <sc-for list="{{cards}}" as="h">
-        <div class="card {{h.cls}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 0; left: calc({{h.x}}px - 16px); top: calc({{h.y}}px - 12px); width: calc({{h.w}}px + 32px); height: {{h.ch}}px; background-image: {{h.bgi}}"></div>
-        <div id="{{h.id}}" class="{{h.cls}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 1; left: {{h.x}}px; width: {{h.w}}px; top: {{h.y}}px; height: 34px; scroll-margin-top: calc(var(--top) + 74px)">
+        <div class="card {{h.cls}}" id="cd-{{h.id}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 0; left: -16px; top: -12px; translate: {{h.x}}px {{h.y}}px; width: calc({{h.w}}px + 32px); height: {{h.ch}}px; background-image: {{h.bgi}}"></div>
+        <div id="{{h.id}}" class="{{h.cls}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 1; left: 0; top: 0; transform: translate({{h.x}}px,{{h.y}}px); width: {{h.w}}px; height: 34px; scroll-margin-top: calc(var(--top) + 74px)">
           <sc-if value="{{h.on}}">
             <sc-if value="{{h.hasG}}">
               <div style="position: absolute; left: 0; top: -50px; width: {{h.lw}}px; height: 32px; display: flex; align-items: center; gap: 22px; white-space: nowrap">
@@ -138,7 +138,7 @@
             <sc-for list="{{h.news}}" as="k">
               <span style="position: absolute; left: 0; top: {{k.y}}px; font-size: 14px; line-height: 20px; white-space: nowrap; color: {{k.c}}"><sc-said of="{{k.t}}" team="{{k.tm}}"></sc-said></span>
             </sc-for>
-            <span class="mk" style="position: absolute; left: {{h.lx}}px; top: 8px; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">{{h.lt}}</span>
+            <span style="position: absolute; left: {{h.lx}}px; top: 8px; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">{{h.lt}}</span>
             <sc-if value="{{h.wk}}">
               <span style="position: absolute; left: {{h.lx}}px; top: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">
                 <span style="width: 10px; height: 10px; border-radius: 2px; background: #4f5662"></span>
@@ -150,9 +150,9 @@
             <sc-for list="{{h.rt}}" as="k">
               <span aria-hidden="true" style="position: absolute; left: {{k.x}}px; top: 8px; transform: translateX(-50%); font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">{{k.t}}</span>
             </sc-for>
-            <sc-for list="{{h.cols}}" as="k">
+            <span class="mvp" data-mv="cols"><sc-for list="{{h.cols}}" as="k">
               <span class="mk {{k.nw}}" style="position: absolute; left: {{k.x}}px; width: {{k.w}}px; top: 8px; text-align: right; opacity: {{k.o}}; font-size: 13px; line-height: 16px; color: var(--dim); white-space: nowrap">{{k.t}}</span>
-            </sc-for>
+            </sc-for></span>
           </sc-if>
         </div>
       </sc-for>
@@ -166,10 +166,10 @@
               </span>
             </span>
             <button type="button" title="{{w.tt}}" aria-expanded="{{w.exp}}" aria-label="{{w.al}}" data-click="{{w.go}}" style="position: absolute; inset: 0; width: 100%; text-align: left">
-              <span class="nn mk" style="pointer-events: {{w.pe}}; position: absolute; left: {{w.nl}}px; top: {{w.ny}}px; height: {{w.nh}}; width: {{w.nw}}px; color: {{w.nc}}; opacity: {{w.no}}">
+              <span class="nn" style="pointer-events: {{w.pe}}; position: absolute; left: {{w.nl}}px; top: {{w.ny}}px; height: {{w.nh}}; width: {{w.nw}}px; color: {{w.nc}}; opacity: {{w.no}}">
                 <span class="lt" style="height: 100%; display: flex; flex-direction: column; justify-content: center; white-space: nowrap">
                   <span style="display: flex; align-items: baseline; gap: 6px">
-                    <span class="mk" style="font-family: var(--head); font-stretch: 88%; font-size: {{w.fs}}px; line-height: 20px; font-weight: 600">{{w.t}}</span>
+                    <span style="font-family: var(--head); font-stretch: 88%; font-size: {{w.fs}}px; line-height: 20px; font-weight: 600">{{w.t}}</span>
                     <span style="font-size: 13px; color: var(--dim)">{{w.ps}}</span>
                     <b style="font-size: 13px; font-weight: 650; color: {{w.qc}}">{{w.q}}</b>
                   </span>
@@ -178,13 +178,13 @@
                   </sc-if>
                 </span>
               </span>
-              <span class="mk bx" style="position: absolute; left: {{w.mx}}px; top: 50%; height: 0">
-                <span class="mk bar" style="position: absolute; left: {{w.bl}}px; width: {{w.bcw}}px; top: 0; height: {{w.bh}}px; transform: translateY(-50%); transform-origin: {{w.og}}; background-color: {{w.c1}}; border-radius: {{w.br1}}; box-shadow: {{w.rg}}"></span>
-                <span class="mk bar" style="position: absolute; left: {{w.tl}}px; width: {{w.tw}}px; top: 0; height: {{w.bh}}px; transform: translateY(-50%); transform-origin: left; background-color: {{w.c}}; border-radius: 0 3px 3px 0; opacity: {{w.to}}"></span>
+              <span class="bx" style="position: absolute; left: {{w.mx}}px; top: 50%; height: 0">
+                <span class="bar" data-mv="bar" style="position: absolute; left: {{w.bl}}px; width: {{w.bcw}}px; top: 0; height: {{w.bh}}px; transform: translateY(-50%); transform-origin: {{w.og}}; background-color: {{w.c1}}; border-radius: {{w.br1}}; box-shadow: {{w.rg}}"></span>
+                <span class="bar" data-mv="bar2" style="position: absolute; left: {{w.tl}}px; width: {{w.tw}}px; top: 0; height: {{w.bh}}px; transform: translateY(-50%); transform-origin: left; background-color: {{w.c}}; border-radius: 0 3px 3px 0; opacity: {{w.to}}"></span>
                 <span class="mk {{w.rn}}" style="position: absolute; left: {{w.rl}}px; width: {{w.rw}}px; top: -1px; height: 2px; background: #6b7380; opacity: {{w.ro}}"></span>
                 <span class="mk {{w.rn}}" style="position: absolute; left: {{w.rc}}px; width: 2px; top: -7px; height: 14px; margin-left: -1px; background: var(--ink); opacity: {{w.ro}}"></span>
               </span>
-              <span class="lt">
+              <span class="lt mvp" data-mv="nums">
                 <sc-for list="{{w.v}}" as="v">
                   <span class="mk {{v.nw}}" style="position: absolute; left: {{v.l}}px; width: {{v.w}}px; top: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; font-size: {{v.fs}}px; font-weight: {{v.fw}}; color: {{v.c}}; opacity: {{v.o}}">
                     <span class="{{v.an}}">{{v.t}}</span>
@@ -196,7 +196,7 @@
         </div>
       </sc-for>
       <sc-for list="{{cards}}" as="h">
-        <div class="{{h.cls}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 20; pointer-events: none; left: {{h.x}}px; width: {{h.w}}px; top: {{h.y}}px; height: 1px">
+        <div class="{{h.cls}}" style="display: {{h.dsp}}; --d: {{h.dl}}ms; position: absolute; z-index: 20; pointer-events: none; left: 0; top: 0; transform: translate({{h.x}}px,{{h.y}}px); width: {{h.w}}px; height: 1px">
           <sc-if value="{{h.on}}">
             <sc-for list="{{h.ticks}}" as="k">
               <span style="position: absolute; left: {{k.x}}px; top: {{h.nh}}px; width: 1px; height: {{h.gh}}px; background: var(--ln)"></span>
@@ -204,7 +204,7 @@
             <sc-for list="{{h.rt}}" as="k">
               <span style="position: absolute; left: {{k.x}}px; top: {{h.nh}}px; width: 1px; height: {{h.gh}}px; background: var(--ln)"></span>
             </sc-for>
-            <span class="pl mk" style="position: absolute; left: {{h.lx}}px; top: {{h.nh}}px; width: 2px; margin-left: -1px; height: {{h.gh}}px"></span>
+            <span class="pl" id="ln-{{h.id}}" style="position: absolute; left: {{h.lx}}px; top: {{h.nh}}px; width: 2px; margin-left: -1px; height: {{h.gh}}px"></span>
             <sc-if value="{{h.mt}}">
               <button type="button" class="hv" data-click="{{h.mg}}" style="position: absolute; pointer-events: auto; left: 56px; top: {{h.my}}px; height: 28px; white-space: nowrap; color: var(--dim); font-weight: 550">{{h.mt}}</button>
             </sc-if>

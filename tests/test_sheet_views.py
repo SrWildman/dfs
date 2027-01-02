@@ -675,14 +675,14 @@ def test_stack_candidates_reference_current_edge_columns():
     assert _rng("EdgeRaw", "TmRank") in stack_row[_ix(BOARD_STACK_COLHEADER, "WR1")]
 
 
-def test_pool_summary_counts_cash_and_gpp_from_player_pool_with_both_counting_for_each():
+def test_pool_summary_counts_cash_and_gpp_from_player_pool():
     client = _build_board()
     qb = client.rows[BOARD_POOL_FIRST_ROW - 1]
     pos, pooled, cash, gpp = (qb[_ix(BOARD_POOL_COLHEADER, n)] for n in ("Pos", "Pooled", "Cash", "GPP"))
     assert pos == "QB" and qb[0] == ""  # the gutter stays blank on a row that is not a player
     assert "Player Pool" in pooled and "EdgeRaw" not in pooled
-    assert "COUNTIF" in cash and '"Cash"' in cash and '"Both"' in cash
-    assert '"GPP"' in gpp and '"Both"' in gpp
+    assert "COUNTIF" in cash and '"Cash"' in cash
+    assert '"GPP"' in gpp and "Both" not in cash + gpp
     assert BOARD_POOL_COL["Cash"] == "D" and BOARD_POOL_COL["GPP"] == "E"
 
 

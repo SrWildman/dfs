@@ -1089,7 +1089,7 @@ def test_style_board_gives_every_player_row_a_pool_dropdown_in_the_gutter_and_no
         f"{pool}{BOARD_LIKES_FIRST_ROW}:{pool}{BOARD_LIKES_LAST_ROW}",
         f"{pool}{BOARD_CHALK_FIRST_ROW}:{pool}{BOARD_CHALK_LAST_ROW}",
     }  # not Slate shape, Pool summary, Your stacks or Stack candidates; the Queue's go on its player rows
-    assert all(options == ["Cash", "GPP", "Both"] for _, options in client.dropdown_calls)
+    assert all(options == ["Cash", "GPP"] for _, options in client.dropdown_calls)
     assert all("Remove" not in options for _, options in client.dropdown_calls)  # blank is the remove
     assert client.dropdown_strict and not any(
         client.dropdown_strict
@@ -1793,10 +1793,10 @@ def test_player_pool_and_lineups_colour_only_what_decides_something():
 
 
 def test_the_pool_dropdown_wears_the_week_pages_colours():
-    from dfs.sheet_style import INK, _rgb
+    from dfs.sheet_style import _rgb
 
     fg = {tag: fmt["textFormat"]["foregroundColor"] for tag, fmt in POOL_TYPE_CHIPS.items()}
-    assert fg == {"Cash": _rgb("#1F56D6"), "GPP": _rgb("#7A3FC4"), "Both": INK}
+    assert fg == {"Cash": _rgb("#1F56D6"), "GPP": _rgb("#7A3FC4")}
     assert {tag: fmt["backgroundColor"] for tag, fmt in POOL_TYPE_CHIPS.items()} == POOL_TAG_TINTS
 
 
@@ -1931,7 +1931,7 @@ def test_lineups_identity_cells_found_by_header_text_not_position():
 
 def test_polish_builder_tab_tints_every_pool_tag_defined_in_pool_tag_tints():
     # Part 7.10: bands Player Pool's own `Pool` column by tag
-    # (Both/Cash/GPP) so the new sort groups read visually.
+    # (Cash/GPP) so the new sort groups read visually.
     client = FakeBuilderTabClient(["Name", "Pool"])
     polish_builder_tab(client, "Player Pool", last_row=100, header_row=1)
 
@@ -1948,8 +1948,8 @@ def test_polish_builder_tab_makes_player_pools_pool_column_the_dropdown_control_
     polish_builder_tab(client, "Player Pool", last_row=40, header_row=2, band_blocks=[(3, 10), (12, 40)])
 
     assert client.dropdown_calls == [
-        ("A3:A10", ["Cash", "GPP", "Both"]),
-        ("A12:A40", ["Cash", "GPP", "Both"]),
+        ("A3:A10", ["Cash", "GPP"]),
+        ("A12:A40", ["Cash", "GPP"]),
     ]
     assert any(a1 == "A3:A10" and "backgroundColor" in fmt for a1, fmt in client.format_calls)
     assert client.dropdown_strict == [False, False]  # warnings: Apps Script writes the formula back

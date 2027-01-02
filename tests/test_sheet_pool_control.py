@@ -111,7 +111,7 @@ def test_fresh_sheet_inserts_one_row_at_the_top():
 
 
 def test_already_migrated_sheet_does_not_insert_again():
-    client = SpyClient(row1=["Both", HINT_TEXT])
+    client = SpyClient(row1=["Cash", HINT_TEXT])
     result = ensure_pool_control_row(client, "Player Pool", "EdgeRaw")
 
     assert client.insert_calls == []
@@ -130,7 +130,7 @@ def test_a_blank_box_gets_its_hint_back_without_inserting_another_row():
 
 
 def test_the_old_layout_is_converted_the_label_becomes_the_hint_and_the_old_box_cell_is_cleared():
-    client = SpyClient(row1=["Both", "Add a player", ""])
+    client = SpyClient(row1=["Cash", "Add a player", ""])
     ensure_pool_control_row(client, "Player Pool", "EdgeRaw")
 
     assert client.insert_calls == []
@@ -149,21 +149,21 @@ def test_a_name_typed_over_the_label_is_added_to_the_pool_not_lost():
 
 
 def test_a_name_edgeraw_does_not_have_stays_in_the_box_through_a_repair():
-    client = SpyClient(row1=["Both", "Nobody Real"], header_below=True)
+    client = SpyClient(row1=["Cash", "Nobody Real"], header_below=True)
     ensure_pool_control_row(client, "Player Pool", "EdgeRaw")
 
     assert client.edge_updates == []
     assert (f"B{_ROW}", [[HINT_TEXT]]) not in client.update_calls
 
 
-def test_writes_the_type_dropdown_defaulting_to_both_the_hint_and_the_validated_box_every_time():
+def test_writes_the_type_dropdown_defaulting_to_cash_the_hint_and_the_validated_box_every_time():
     client = SpyClient()
     ensure_pool_control_row(client, "Player Pool", "EdgeRaw")
 
     cells = control_cells(_HEADER)
     assert (cells["input"], [[HINT_TEXT]]) in client.update_calls
-    assert (cells["type"], [["Both"]]) in client.update_calls
-    assert client.dropdown_calls == [(cells["type"], ["Cash", "GPP", "Both"])]
+    assert (cells["type"], [["Cash"]]) in client.update_calls
+    assert client.dropdown_calls == [(cells["type"], ["Cash", "GPP"])]
     assert cells["type"] in client.notes and cells["input"] in client.notes
     a1, source = client.range_dropdown_calls[0]
     assert a1 == cells["input"] and source == f"EdgeRaw!${_EDGE_NAME_COL}$2:${_EDGE_NAME_COL}"
@@ -247,11 +247,11 @@ def test_a_typed_name_is_set_on_edgeraw_pool_as_the_chosen_type_and_the_hint_goe
     assert "Kenneth Walker III" in result and "GPP" in result
 
 
-def test_the_type_defaults_to_both_when_blank_or_not_a_pool_value():
+def test_the_type_defaults_to_cash_when_blank_or_not_a_pool_value():
     for pool_type in ("", "Remove", "nonsense"):
         client = AddSpyClient(typed="Cooper Kupp", pool_type=pool_type)
         add_typed_player_to_pool(client, "Player Pool", "EdgeRaw")
-        assert client.update_calls[0] == ("EdgeRaw", "A2", [["Both"]])
+        assert client.update_calls[0] == ("EdgeRaw", "A2", [["Cash"]])
 
 
 def test_a_name_edgeraw_does_not_have_is_left_in_the_box():

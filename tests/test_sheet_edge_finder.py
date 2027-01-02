@@ -191,7 +191,7 @@ def test_the_writer_adds_pool_dropdowns_notes_hides_id_and_key_and_shows_the_all
     assert "player rows" in message and client.tab_written[0] == "Edge Finder"
     assert client.hidden == [(eft.ID_COL, eft.LAST_COLUMN)]  # Id, the group key and the favourites lists
     assert client.cleared_validation.startswith("A1:")  # the old layout's Set dropdowns are cleared first
-    assert client.validations and all(o == ["Cash", "GPP", "Both"] for _, o in client.validations)
+    assert client.validations and all(o == ["Cash", "GPP"] for _, o in client.validations)
     assert all(rng.startswith(eft.POOL_COL) for rng, _ in client.validations)
     # warnings, not rejections: a strict rule made Apps Script refuse the formula it writes back
     assert all(k.get("strict") is False for k in client.validation_kwargs)

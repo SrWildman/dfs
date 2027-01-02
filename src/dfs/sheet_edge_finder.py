@@ -3,7 +3,7 @@
 The tab is rebuilt from scratch by every write (nothing on it is typed): its values come from the sync; its
 `Pool` and `Do` cells are live formulas keyed on the hidden `Id` cell (the player's DraftKings id, never his
 name).
-The `Pool` cell, first on every player row, is also the control: it carries a Cash / GPP / Both dropdown, and
+The `Pool` cell, first on every player row, is also the control: it carries a Cash / GPP dropdown, and
 the bound Apps Script (`apps_script/Code.gs`) writes EdgeRaw's `Pool` for the pick and puts the formula back.
 `Why` is the last visible column, short, with the full reason as the cell's note. Formatting is static for
 section/header/note rows; the probability colour is a gradient per position block, and the muting of thin
@@ -270,7 +270,7 @@ def fit_widths(layout: eft.Layout) -> dict[str, int]:
     edge_i, do_i, name_i, why_i = (_index(c) for c in (eft.EDGE_COL, eft.DO_COL, eft.NAME_COL, eft.WHY_COL))
     # the chip columns: the longest real value (and the longest value the Do formula can show instead)
     widths[edge_i] = min(EDGE_MAX, max(60, _longest_px([str(r[edge_i]) for r in players] + ["Edge"])))
-    widths[do_i] = min(DO_MAX, max(90, _longest_px([str(r[do_i]) for r in players] + ["In pool (Both)"])))
+    widths[do_i] = min(DO_MAX, max(90, _longest_px([str(r[do_i]) for r in players] + ["In pool (Cash)"])))
     widths[name_i] = min(NAME_MAX, max(NAME_MIN, _longest_px([str(r[name_i]) for r in players])))
     fitted = fitted_widths(
         rows,
