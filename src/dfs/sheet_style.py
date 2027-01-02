@@ -83,7 +83,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from dfs import perf
+from dfs import perf, sheet_scales
 from dfs.cash_core import UNDER
 from dfs.derived import (
     ALL_PCT_COLUMNS,
@@ -577,6 +577,41 @@ OWNERSHIP_ORANGE_COLUMNS = ("CashOwn", "GppOwn")
 # (imported above), alongside FIELD_COLOR_SCALES itself.
 
 
+def field_scale_specs(
+    tab: str,
+    columns: list[tuple[int, str]],
+    data_start: int,
+    last_row: int,
+    *,
+    header: list,
+    stored: bool = False,
+) -> tuple[list[dict], list[str], list[dict]]:
+    """`(gradient_specs, their column names, boolean_specs)` for `columns` (index, name) of one tab."""
+    gradients: list[dict] = []
+    names: list[str] = []
+    booleans: list[dict] = []
+    for i, name in columns:
+        found, rules = column_rule_specs(
+            name,
+            column_letter(i),
+            data_start,
+            last_row,
+            header=header,
+            anchors_on=sheet_scales.quoted(tab) if stored else "",
+        )
+        gradients += found
+        names += [name] * len(found)
+        booleans += rules
+    return gradients, names, booleans
+
+
+def stored_anchor_rows(tab: str, header: list, last_row: int, *, skip: frozenset[str] = frozenset()) -> list:
+    """What `Scales` must hold for `tab` (`sheet_scales.drift` compares it with the sheet)."""
+    columns = [(i, n) for i, n in enumerate(header) if FIELD_COLOR_SCALES.get(n) and n not in skip]
+    specs, names, _ = field_scale_specs(tab, columns, 2, last_row, header=header, stored=True)
+    return sheet_scales.anchor_rows(specs, names)
+
+
 def apply_field_color_scales(
     client: SheetsClient,
     tab: str,
@@ -585,6 +620,7 @@ def apply_field_color_scales(
     header_row: int,
     last_row: int,
     skip: frozenset[str] = frozenset(),
+    store_anchors: bool = False,
 ) -> int:
     """Colour-scale every column in `header` whose text is a
     FIELD_COLOR_SCALES key (except any name in `skip` -- see
@@ -609,6 +645,10 @@ def apply_field_color_scales(
     `polish_guardrails`/`polish_builder_tab` itself with different scoping)
     but never any colour scale. Scoping the clear to both column and row
     range means each caller's own clear can only ever touch its own rule.
+    `store_anchors` works each gradient's ends and middle out once, on the hidden `Scales` tab
+    (`sheet_scales`), instead of in the rule: for EdgeRaw and PlayerPoolRaw, where Sheets otherwise works
+    them out again for every coloured cell and a sync waits over a minute for it.
+
     Returns how many columns matched, for callers' own status lines.
     """
     data_start = header_row + 1
@@ -623,12 +663,11 @@ def apply_field_color_scales(
     # One gradient per column over the whole column (value-based, so it follows any sort or
     # filter) plus the grey zero chip, collected and sent in two batched calls. Gradients
     # first, then booleans, so the chip lands above any gradient on the same column.
-    gradient_specs: list[dict] = []
-    boolean_specs: list[dict] = []
-    for i, name in scaled_columns:
-        gradients, booleans = column_rule_specs(name, column_letter(i), data_start, last_row, header=header)
-        gradient_specs += gradients
-        boolean_specs += booleans
+    gradient_specs, gradient_names, boolean_specs = field_scale_specs(
+        tab, scaled_columns, data_start, last_row, header=header, stored=store_anchors
+    )
+    if store_anchors:
+        gradient_specs = sheet_scales.store_anchors(client, tab, gradient_specs, gradient_names)
     client.add_color_scales(tab, gradient_specs)
     client.add_boolean_rules(tab, boolean_specs)
     return len(scaled_columns)
@@ -1470,7 +1509,9 @@ def polish_edge(client: SheetsClient, edge_tab: str) -> str:
     # percentile, the rest banded on their own value or by PERCENTRANK -- so a sort or
     # a filter can never put a colour on the wrong player, and nothing needs
     # re-polishing after a sync. (This used to add ~1,400 per-position row-run rules.)
-    n_scaled = apply_field_color_scales(client, edge_tab, edge_header, header_row=1, last_row=EDGE_ROWS)
+    n_scaled = apply_field_color_scales(
+        client, edge_tab, edge_header, header_row=1, last_row=EDGE_ROWS, store_anchors=True
+    )
 
     _apply_wind_chip(client, edge_tab, edge_header, data_start=2, last_row=EDGE_ROWS)
     _apply_position_tint(
@@ -1794,7 +1835,9 @@ def polish_builder_tab(
         )
         scaled += apply_ownership_orange(client, tab, header, color_scale_groups)
     else:
-        scaled = apply_field_color_scales(client, tab, header, header_row=header_row, last_row=last_row)
+        scaled = apply_field_color_scales(
+            client, tab, header, header_row=header_row, last_row=last_row, store_anchors=True
+        )
 
     # Flag/Avail/Venue/Pool chips, same as EdgeRaw's own (Flag/Avail were
     # found missing entirely by `dfs setup audit-style`; Venue is new --
@@ -2830,6 +2873,8 @@ HIDE_TABS = [
     "TeamMetricsRaw",
     # Round 5 item 6: static DST alias lookup (`sheet_names.NameAlias`).
     "NameAlias",
+    # Every colour scale's anchors, worked out once (`sheet_scales`, 2027-01-01).
+    sheet_scales.SCALES_TAB,
     "SoSQB",
     "SoSRB",
     "SoSWr",

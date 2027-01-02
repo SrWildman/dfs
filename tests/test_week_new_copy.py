@@ -60,7 +60,7 @@ TEMPLATE_TABS = (
     "Instructions, Slate Grid, Board, Edge Finder, EdgeRaw, Player Pool, Suggested, Stacks, Lineups, "
     "DK Upload, Exposure, Movement, Bankroll, Season, Results, Model Check, Contests, SoSComb, "
     "PlayerPoolRaw, DKSalRaw, DkSalClean, oddsraw, oddsFinal, TFFBOptoRaw, GamesRaw, WeatherRaw, GPSRaw, "
-    "TeamMetricsRaw, NameAlias, "
+    "TeamMetricsRaw, NameAlias, Scales, "
     "SoSQB, SoSRB, SoSWr, SoSTE, SoSDef, SleeperRaw, FantasyProsRaw, SnapsRaw"
 ).split(", ")
 SYNCED_TABS = {
