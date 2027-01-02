@@ -122,6 +122,11 @@ class FakeDoctorClient:
             return [[str(w)] for w in range(1, 19)]  # weeks 1-18 labelled unless a test says otherwise
         return self._rows.get((tab_name, a1_range), [])
 
+    gradients: list[list[str]] | None = None  # a test sets this to give the tabs colour scales to read
+
+    def gradient_anchors(self, tab_name: str):
+        return self.gradients
+
     def has_data_validation(self, tab_name: str, a1_cell: str) -> bool:
         return (tab_name, a1_cell) not in self.no_dropdown
 
@@ -1256,3 +1261,13 @@ def test_doctor_warns_when_the_colour_anchors_are_missing_or_stale():
     assert "O/U low end" in moved.detail and "dfs setup polish" in moved.detail
     assert "No 'Scales' tab" in gone.detail and "dfs setup polish" in gone.detail
     assert _check_scales(client, cfg, {"Board"}, {"Board": ["x"]}) == []
+
+    # The rules themselves: reading `Scales` is fine, working it out in the rule (an older polish) or no rule
+    # left at all (a polish that died halfway) is not.
+    client.gradients = [['=INDIRECT("Scales!$B$2")', "0", '=INDIRECT("Scales!$B$3")']]
+    assert _check_scales(client, cfg, titles, {"EdgeRaw": header}) == []
+    client.gradients = [*client.gradients, ["=MIN($B$2:$B$1000)", "", ""]]
+    (slow,) = _check_scales(client, cfg, titles, {"EdgeRaw": header})
+    client.gradients = []
+    (none,) = _check_scales(client, cfg, titles, {"EdgeRaw": header})
+    assert "1 colour scale(s) on EdgeRaw" in slow.detail and "has no colour scales" in none.detail

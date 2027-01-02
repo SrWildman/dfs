@@ -1854,6 +1854,16 @@ class SheetsClient:
                     return True
         return False
 
+    def gradient_anchors(self, tab_name: str) -> list[list[str]]:
+        """Each colour-scale rule of the tab as its end and middle values (formula text included)."""
+        sheet, ws = self._ws(tab_name)
+        points = ("minpoint", "midpoint", "maxpoint")
+        return [
+            [str(rule["gradientRule"].get(p, {}).get("value", "")) for p in points]
+            for rule in self._conditional_format_rules(sheet, ws)
+            if "gradientRule" in rule
+        ]
+
     def rendered_backgrounds(self, tab_name: str, a1_range: str) -> list[tuple[object, dict]]:
         """Each cell of a one-column `a1_range` as (its effective value, its EFFECTIVE background colour):
         what the sheet draws, conditional formatting included. Plan N item 16: a gradient whose anchor

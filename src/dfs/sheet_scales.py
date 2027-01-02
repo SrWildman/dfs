@@ -19,6 +19,7 @@ from __future__ import annotations
 from dfs.sheets import SheetsClient, column_letter
 
 SCALES_TAB = "Scales"
+READS = f'=INDIRECT("{SCALES_TAB}'  # how every rule that reads the tab begins
 ANCHOR_KEYS = ("min_value", "mid_value", "max_value")
 _WORDS = {"min_value": "low end", "mid_value": "middle", "max_value": "high end"}
 NOTE = "Where each colour scale starts, turns and ends. The colours on EdgeRaw and PlayerPoolRaw read these."
@@ -79,30 +80,45 @@ def store_anchors(client: SheetsClient, tab: str, specs: list[dict], names: list
         for key in ANCHOR_KEYS:
             if str(spec.get(key) or "").startswith("="):
                 row += 1
-                spec[key] = f'=INDIRECT("{SCALES_TAB}!${value}${row}")'
+                spec[key] = f'{READS}!${value}${row}")'
         out.append(spec)
     return out
 
 
 def drift(client, tab: str, want: list[list[str]]) -> str | None:
-    """What is wrong with `tab`'s anchors on the sheet, or None. `want` is `anchor_rows` for its columns."""
+    """What is wrong with `tab`'s anchors on the sheet, or None. `want` is `anchor_rows` for its columns. The
+    cells are matched by label, not by place: a column moved on `tab` takes its formula along, and the rule
+    still reads the right cell."""
     header = _header(client)
     if tab not in header:
         return f"has no column for {tab}"
     first = header.index(tab)
     label, value = column_letter(first), column_letter(first + 1)
-    got = client.read_formula(SCALES_TAB, f"{label}2:{value}{len(want) + 1}")
-    got = [[*(str(c) for c in row), "", ""][:2] for row in got]
-    got += [["", ""]] * (len(want) - len(got))
-    wrong = [w[0] for w, g in zip(want, got, strict=False) if _plain(g) != _plain(w)]
+    rows = client.read_formula(SCALES_TAB, f"{label}2:{value}{len(want) + 1}")
+    got = {str(r[0]): _plain(str(r[1])) for r in rows if len(r) > 1}
+    wrong = [name for name, formula in want if got.get(name) != _plain(formula)]
     if wrong:
         return f"does not hold {tab}'s {wrong[0]}" + (f" and {len(wrong) - 1} more" if len(wrong) > 1 else "")
     return None
 
 
-def _plain(row: list[str]) -> list[str]:
+def rules_drift(client, tab: str) -> str | None:
+    """What is wrong with `tab`'s colour rules, or None: gone (a `dfs setup polish` that stopped halfway), or
+    working an anchor out themselves again (an older version's polish), which is the slow way."""
+    rules = client.gradient_anchors(tab)
+    if rules is None:
+        return None
+    if not rules:
+        return f"{tab} has no colour scales"
+    own = sum(any(v.startswith("=") and not v.startswith(READS) for v in rule) for rule in rules)
+    if own:
+        return f"{own} colour scale(s) on {tab} work themselves out cell by cell, which makes a sync wait"
+    return None
+
+
+def _plain(formula: str) -> str:
     """Sheets drops the quotes round a tab name that does not need them, and spaces after a comma."""
-    return [row[0], row[1].replace("'", "").replace(" ", "").upper()]
+    return formula.replace("'", "").replace(" ", "").upper()
 
 
-__all__ = ["SCALES_TAB", "anchor_rows", "drift", "quoted", "store_anchors"]
+__all__ = ["SCALES_TAB", "anchor_rows", "drift", "quoted", "rules_drift", "store_anchors"]

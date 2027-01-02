@@ -121,6 +121,10 @@ class DoctorClient:
         """The workbook's time zone; None (not checked) for a client that cannot say."""
         return None
 
+    def gradient_anchors(self, tab_name: str) -> list[list[str]] | None:  # pragma: no cover
+        """Each colour scale's end and middle values; None (not checked) for a client that cannot say."""
+        return None
+
     def read_protection(self, tab_name: str) -> list[dict] | None:  # pragma: no cover
         """The tab's protected ranges (`SheetsClient.read_protection`); None (not checked) for a client that
         cannot say."""
@@ -976,6 +980,8 @@ def _check_scales(
             issues.append(
                 DoctorIssue("scales", f"{SCALES_TAB!r} {wrong}, so colours there can be off. {fix}", "warn")
             )
+        if want and (slow := sheet_scales.rules_drift(client, tab)):
+            issues.append(DoctorIssue("scales", f"{slow}. {fix}", "warn"))
     return issues
 
 

@@ -755,6 +755,25 @@ def test_polish_edge_own_pct_midpoint_is_the_chalk_threshold_not_the_median():
     assert own_pct["mid_value"] == str(CHALK_OWNERSHIP_THRESHOLD)
 
 
+def _own_formulas(specs):
+    """The anchors a rule works out itself (the slow way) instead of reading from `Scales`."""
+    values = [str(kw.get(k) or "") for _rng, kw in specs for k in ("min_value", "mid_value", "max_value")]
+    return [v for v in values if v.startswith("=") and not v.startswith('=INDIRECT("Scales!')]
+
+
+def test_the_two_big_tabs_read_every_colour_anchor_from_the_hidden_scales_tab():
+    """What keeps a sync from waiting a minute (`sheet_scales`): no rule on EdgeRaw or PlayerPoolRaw works a
+    percentile out for itself."""
+    edge = FakeEdgeClient()
+    polish_edge(edge, "EdgeRaw")
+    raw = FakeBuilderTabClient(["Name", "ProjPts", "O/U", "GPS", "Own%"])
+    polish_builder_tab(raw, "PlayerPoolRaw", last_row=987)
+    assert len(edge.color_scale_calls) > 25 and len(raw.color_scale_calls) == 3
+    assert _own_formulas(edge.color_scale_calls) == _own_formulas(raw.color_scale_calls) == []
+    assert edge.scales[0] == "Value" and all(v.startswith("=") for v in edge.scales[1:])
+    assert "Scales" in HIDE_TABS
+
+
 def test_polish_edge_wind_chip_matches_slate_grid_threshold():
     from dfs.sheet_style import WARN_BG, WARN_FG, WIND_CHIP_THRESHOLD
 
