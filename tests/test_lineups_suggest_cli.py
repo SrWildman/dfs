@@ -251,7 +251,7 @@ def test_the_saved_round_keeps_the_calibrated_cash_percent_as_p_cash_shown(cfg, 
     monkeypatch.setattr(
         cli,
         "with_shown_cash",
-        lambda builds, specs, field: [dataclasses.replace(b, p_cash=0.42) for b in builds],
+        lambda builds, specs, field, draws=None: [dataclasses.replace(b, p_cash=0.42) for b in builds],
     )
     monkeypatch.setattr(cli, "write_suggested", lambda *a, **k: "Suggested: ok")
     out = run(cfg, edge, dict.fromkeys(edge["Name"], "Both"), capsys)

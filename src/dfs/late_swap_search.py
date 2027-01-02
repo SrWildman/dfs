@@ -362,6 +362,7 @@ class _Search:
         self.stages = [slot for pos in _STAGE_ORDER for slot in slots if slot == pos]
         self.need = {pos: slots.count(pos) for pos in ("QB", "RB", "WR", "TE", "DST") if slots.count(pos)}
         self.flex = "FLEX" in slots
+        self.names_repeat = len({p.name for p in candidates}) < len(candidates)
         # What is still to fill after each stage: the same for every branch, so worked out once.
         self.rests = [self.stages[d + 1 :] for d in range(len(self.stages))]
         self.rest_needs = [{p: rest.count(p) for p in self.need if rest.count(p)} for rest in self.rests]
@@ -474,9 +475,15 @@ class _Search:
         the other positions are read once here rather than once a candidate. The same numbers are added in the
         same order as `best_sum`, so the bound is the same to the last bit."""
         need, flex = self.rest_needs[depth], self.rest_flex[depth]
-        if self.stages[depth] == "FLEX":  # never followed by another slot; here so the method stands alone
+        # FLEX is never followed by another slot (here so the method stands alone). Two players of one name are
+        # both out once either is picked, which only `best_sum` looks for.
+        if self.stages[depth] == "FLEX" or self.names_repeat:
             return lambda i: self.bound.best_sum(
-                need, flex, used | {self.by_position[pos][i].name}, floor, self.by_position
+                need,
+                flex,
+                used | {self.by_position[pos][i].name},
+                floor if self.stages[depth] == "FLEX" else {**floor, pos: i},
+                self.by_position,
             )
         ranked, by_position = self.bound.ranked, self.by_position
 

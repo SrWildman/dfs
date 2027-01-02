@@ -3,6 +3,7 @@ once a candidate: the same number to the last bit, so the same branches are cut 
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import random
 
@@ -78,6 +79,18 @@ def test_the_bound_is_best_sum_for_every_candidate_the_search_weighs():
         if state.open:
             _Checked(state, candidates, None, k=rng.choice((1, 4))).run()
     assert _Checked.checked > 2000
+
+
+def test_the_bound_holds_when_two_players_share_a_name():
+    rng = random.Random(3)
+    _Checked.checked = 0
+    for _ in range(40):
+        slate = _slate(rng)
+        slate[-1] = dataclasses.replace(slate[-1], name=slate[0].name)
+        state, candidates = _open_state(slate, rng)
+        if state.open:
+            _Checked(state, candidates, None, k=2).run()
+    assert _Checked.checked > 200
 
 
 def test_the_best_lineup_is_the_one_trying_every_lineup_finds():

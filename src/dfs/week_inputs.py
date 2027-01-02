@@ -494,7 +494,9 @@ class WeekInputs:
     decisions_log: list[dict] | None = None
     close: dict | None = None  # blueprint Phase D: `close_view.payload`, saved by `week_review` (the close)
     edge_at_lock: dict | None = None  # blueprint Phase D: `edge_at_lock.summary`, saved by `week_review`
-    consensus: dict | None = field(default=None, repr=False, compare=False)  # `week_money.consensus_view`
+    consensus: dict | None = field(
+        default=None, init=False, repr=False, compare=False
+    )  # `week_money.consensus_view`
 
 
 def load_changes(data_dir: Path, season: int, week: int) -> list[dict] | None:
