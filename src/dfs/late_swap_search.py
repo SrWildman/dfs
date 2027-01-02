@@ -475,8 +475,8 @@ class _Search:
         the other positions are read once here rather than once a candidate. The same numbers are added in the
         same order as `best_sum`, so the bound is the same to the last bit."""
         need, flex = self.rest_needs[depth], self.rest_flex[depth]
-        # FLEX is never followed by another slot (here so the method stands alone). Two players of one name are
-        # both out once either is picked, which only `best_sum` looks for.
+        # FLEX is never followed by another slot (here so the method stands alone). Two players of one name
+        # are both out once either is picked, which only `best_sum` looks for.
         if self.stages[depth] == "FLEX" or self.names_repeat:
             return lambda i: self.bound.best_sum(
                 need,
